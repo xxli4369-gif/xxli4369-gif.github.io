@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "name": "RS485 双端通信",
+  "type": "create",
+  "example": "rs485",
+  "parts": [
+    {
+      "id": "part-1",
+      "key": "esp",
+      "x": 0,
+      "y": 100
+    },
+    {
+      "id": "part-2",
+      "key": "max3485",
+      "x": 440,
+      "y": 0
+    },
+    {
+      "id": "part-3",
+      "key": "max3485",
+      "x": 440,
+      "y": 371
+    }
+  ],
+  "wires": [
+    [
+      "part-1:D23",
+      "part-2:DI"
+    ],
+    [
+      "part-1:3V3",
+      "part-2:DE"
+    ],
+    [
+      "part-1:3V3",
+      "part-2:RE"
+    ],
+    [
+      "part-1:3V3",
+      "part-2:VCC"
+    ],
+    [
+      "part-1:GND-R",
+      "part-2:GND"
+    ],
+    [
+      "part-1:RX2",
+      "part-3:RO"
+    ],
+    [
+      "part-1:GND-R",
+      "part-3:DE"
+    ],
+    [
+      "part-1:GND-R",
+      "part-3:RE"
+    ],
+    [
+      "part-1:3V3",
+      "part-3:VCC"
+    ],
+    [
+      "part-1:GND-R",
+      "part-3:GND"
+    ],
+    [
+      "part-2:A",
+      "part-3:A"
+    ],
+    [
+      "part-2:B",
+      "part-3:B"
+    ]
+  ],
+  "custom": [],
+  "target": "part-1",
+  "ide": "arduino",
+  "drafts": [
+    [
+      "part-1:arduino",
+      "int n = 0;\n\nvoid setup() {\n  Serial.begin(115200);\n  Serial1.begin(9600, SERIAL_8N1, 26, 23);\n  Serial2.begin(9600, SERIAL_8N1, 16, 17);\n}\n\nvoid loop() {\n  Serial1.println(\"RS485 #\" + String(n));\n  n = n + 1;\n  delay(100);\n  if (Serial2.available()) {\n    Serial.println(Serial2.readStringUntil('\\n'));\n  } else {\n    Serial.println(\"No data\");\n  }\n  delay(700);\n}\n"
+    ]
+  ],
+  "preferences": [],
+  "values": {
+    "weather-temperature": "26.5",
+    "weather-humidity": "58",
+    "weather-address": "60",
+    "mic-level": "30",
+    "car-surface": "light"
+  }
+}

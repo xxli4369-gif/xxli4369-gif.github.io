@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "name": "4G 模拟注册",
+  "type": "create",
+  "example": "sim7600",
+  "parts": [
+    {
+      "id": "part-1",
+      "key": "esp",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "part-2",
+      "key": "sim7600",
+      "x": 452,
+      "y": 109,
+      "params": {
+        "sim": true,
+        "network": true,
+        "csq": 21
+      }
+    },
+    {
+      "id": "part-3",
+      "key": "dc5",
+      "x": 453,
+      "y": 354
+    }
+  ],
+  "wires": [
+    [
+      "part-1:TX2",
+      "part-2:RX"
+    ],
+    [
+      "part-1:RX2",
+      "part-2:TX"
+    ],
+    [
+      "part-1:GND-R",
+      "part-2:GND"
+    ],
+    [
+      "part-3:+ 正极",
+      "part-2:VCC"
+    ],
+    [
+      "part-3:− 负极",
+      "part-2:GND"
+    ]
+  ],
+  "custom": [],
+  "target": "part-1",
+  "ide": "arduino",
+  "drafts": [
+    [
+      "part-1:arduino",
+      "// 已上电的开发板模拟，支持 AT、AT+CSQ、AT+CEREG?、AT+CPIN?\n\nvoid setup() {\n  Serial.begin(115200);\n  Serial2.begin(115200, SERIAL_8N1, 16, 17);\n}\n\nvoid loop() {\n  Serial2.println(\"AT+CEREG?\");\n  delay(100);\n  if (Serial2.available()) {\n    Serial.println(Serial2.readString());\n  }\n  delay(900);\n}\n"
+    ]
+  ],
+  "preferences": [],
+  "values": {
+    "weather-temperature": "26.5",
+    "weather-humidity": "58",
+    "weather-address": "60",
+    "mic-level": "30",
+    "car-surface": "light"
+  }
+}

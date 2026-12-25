@@ -1,0 +1,21 @@
+{
+  "pololu100": "https://www.pololu.com/product/2381/specs",
+  "pololu2981": "https://www.pololu.com/product/2981/specs",
+  "pololu713": "https://www.pololu.com/product/713",
+  "e91": "https://data.energizer.com/pdfs/e91.pdf",
+  "ecr2032": "https://data.energizer.com/pdfs/cr2032.pdf",
+  "e522": "https://data.energizer.com/pdfs/522.pdf",
+  "bh1750a": "https://www.rohm.com/datasheet/BH1750FVI/bh1750fvi-e.pdf",
+  "mq2b": "https://www.winsen-sensor.com/product/mq-2.html",
+  "dht11c": "https://www.aosong.com/en/products-21.html",
+  "aht20": "https://asairsensors.com/wp-content/uploads/2021/09/Data-Sheet-AHT20-Humidity-and-Temperature-Sensor-ASAIR-V1.0.03.pdf",
+  "mg995": "https://towerpro.com.tw/product/mg995/",
+  "vs1838": "https://www.vishay.com/docs/82491/tsop382.pdf",
+  "lm35": "https://www.ti.com/lit/ds/symlink/lm35.pdf",
+  "tmp36": "https://www.analog.com/media/en/technical-documentation/data-sheets/tmp35_36_37.pdf",
+  "lm358": "https://www.ti.com/lit/ds/symlink/lm358.pdf",
+  "lm393": "https://www.ti.com/lit/ds/symlink/lm393.pdf",
+  "ne555": "https://www.ti.com/lit/ds/symlink/ne555.pdf",
+  "uln2003": "https://www.ti.com/lit/ds/symlink/uln2003a.pdf",
+  "mpu6050a": "https://invensense.tdk.com/wp-content/uploads/2015/02/MPU-6000-Datasheet.pdf"
+}

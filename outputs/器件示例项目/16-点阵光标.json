@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "name": "点阵光标",
+  "type": "create",
+  "example": "max7219",
+  "parts": [
+    {
+      "id": "part-1",
+      "key": "esp",
+      "x": 75,
+      "y": 0
+    },
+    {
+      "id": "part-2",
+      "key": "max7219",
+      "x": 500,
+      "y": 144
+    },
+    {
+      "id": "part-3",
+      "key": "usb5v",
+      "x": 336,
+      "y": 449
+    }
+  ],
+  "wires": [
+    [
+      "part-1:D23",
+      "part-2:DIN"
+    ],
+    [
+      "part-1:D18",
+      "part-2:CLK"
+    ],
+    [
+      "part-1:D5",
+      "part-2:CS"
+    ],
+    [
+      "part-1:GND-R",
+      "part-2:GND"
+    ],
+    [
+      "part-3:5V",
+      "part-2:VCC"
+    ],
+    [
+      "part-3:GND",
+      "part-2:GND"
+    ]
+  ],
+  "custom": [],
+  "target": "part-1",
+  "ide": "arduino",
+  "drafts": [
+    [
+      "part-1:arduino",
+      "#include <LedControl.h>\nLedControl matrix(23, 18, 5, 1);\nint i = 0;\n\nvoid setup() {\n  Serial.begin(115200);\n  matrix.shutdown(0, false);\n  matrix.setIntensity(0, 9);\n}\n\nvoid loop() {\n  matrix.clearDisplay(0);\n  matrix.setLed(0, i / 8, i % 8, true);\n  Serial.println(i);\n  i = (i + 1) % 64;\n  delay(180);\n}\n"
+    ]
+  ],
+  "preferences": [],
+  "values": {
+    "weather-temperature": "26.5",
+    "weather-humidity": "58",
+    "weather-address": "60",
+    "mic-level": "30",
+    "car-surface": "light"
+  }
+}

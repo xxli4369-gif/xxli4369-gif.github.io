@@ -1,0 +1,316 @@
+// Pin coordinates measured on proportional previews; names remain the project's net identifiers.
+import batch482 from "./mapped-482.mjs";
+const map = {};
+let collection;
+export const line = (ids,positions,fixed,side="bottom")=>{
+  const list=Array.isArray(ids)?ids:ids.split(" ");
+  if(list.length!==positions.length)throw new Error("Incomplete row "+ids);
+  return Object.fromEntries(list.map((id,i)=>[id,["bottom","top"].includes(side)?[positions[i],fixed,side]:[fixed,positions[i],side]]));
+};
+const col=(ids,x,ys,side="left")=>line(ids,ys,x,side);
+function part(id,width,w,h,pins,options={}){
+  if(map[id])throw new Error("Duplicate image "+id);
+  const percent=(v,d)=>Math.round(v/d*10000)/100;
+  map[id]={width,collection,ratio:w/h,points:Object.fromEntries(Object.entries(pins).map(([name,[x,y,side]])=>[name,[percent(x,w),percent(y,h),side]])),...options};
+}
+part("hm10",176,1024,1536,line("STATE RX TX GND VCC EN",[222,340,456,572,689,804],1451));
+part("hc12",153,206,344,line("VCC GND RX TX SET",[42,72,103,133,163],324));
+part("zigbee",164,229,344,line("VCC GND TX RX",[45,92,139,183],314));
+part("bme280",205,344,229,line("VCC GND SCL SDA",[83,142,201,259],194));
+part("relay1",248,344,176,{...col("VCC GND IN1",34,[69,89,109]),...col("NC1 COM1 NO1",309,[57,91,125],"right")});
+part("pump",148,229,344,line("M+ M-",[92,108],335));
+part("drv8825",188,314,344,{...col("EN M0 M1 M2 RST SLP STEP DIR",31,[36,79,120,158,198,234,271,308]),...col("VMOT GND-M B2 B1 A1 A2 FAULT GND",282,[36,79,120,158,198,234,271,308],"right")});
+part("dc5",190,344,172,col(["+ 正极","− 负极"],335,[80,99],"right"));
+part("dc12",207,344,172,line(["+ 正极","− 负极"],[126,218],122));
+part("mcp2515",284,344,172,{...col("INT SCK MOSI MISO CS GND VCC",16,[36,54,72,91,109,128,146]),...col("CANH CANL",314,[64,113],"right")});
+part("pn532",246,344,229,line("VCC GND SCL SDA IRQ RST",[103,130,157,184,211,238],211));
+part("max7219",220,344,319,{...col("VCC GND DIN CS CLK",13,[102,128,154,180,207]),DOUT:[331,154,"right"]},{face:[50,52.4,86.2,97.6]});
+part("sim7600",253,344,220,line("VCC GND TX RX PWRKEY RST",[76,114,153,191,229,268],199));
+part("dht22",142,229,344,line("VDD DATA NC GND",[73,100,128,155],337));
+part("max3485",252,344,147,{...col("VCC GND RO RE DE DI",18,[17,38,60,81,102,124]),...col("A B",290,[42,102],"right")});
+part("tm1637",298,344,115,col("CLK DIO VCC GND",16,[33,48,64,79]),{face:[50,50,100,100]});
+export {map as frontLayouts};
+const stepPins=[32,72,113,153,193,232,272,311];
+part("a4988",171,229,344,{...col("EN MS1 MS2 MS3 RST SLP STEP DIR",21,stepPins),...col("VMOT GND-M 2B 2A 1A 1B VDD GND",208,stepPins,"right")},{source:"a4988v2"});
+function i2c(id,x,y,h=229){part(id,192,344,h,line("VCC GND SCL SDA",x,y));}
+i2c("bmp280",[60,134,208,282],188);
+i2c("sht31",[82,143,203,263],197);
+i2c("aht10",[75,140,204,269],192);
+i2c("aht20",[79,141,202,264],193);
+i2c("bh1750",[86,144,202,259],145,172);
+part("hc05",141,172,344,line("STATE RX TX GND VCC EN",[24,49,74,99,124,149],327));
+part("hc06",140,172,344,line("VCC GND TX RX",[34,69,103,137],321));
+part("fc51",125,172,344,line("VCC GND OUT",[57,86,115],322));
+part("flame",129,172,344,line("AO GND VCC DO",[38,70,101,133],326));
+part("ttp223",173,344,344,line("GND OUT VCC",[125,172,219],314));
+part("ky038",124,172,344,line("AO GND VCC DO",[35,68,102,135],317));
+const poles=["+ 正极","− 负极"];
+function wired(ids,pins){
+  for(const [id,w,h,x1,x2,y] of ids){
+    part(id,Math.round(Math.min(w/h*216,200)),w,h,line(pins,[x1,x2],y));
+  }
+}
+wired([["n20",229,344,68,159,337],["motor130",314,344,89,220,336],["motor775",229,344,60,169,339],
+ ["peristaltic",324,344,107,215,337],["airpump",229,344,71,157,338],["vibrator",314,344,98,209,337]],"M+ M-");
+wired([["fan2",344,344,113,228,337],["magnet",335,344,107,226,336],["solenoid",229,344,65,164,337],
+ ["tec",324,344,100,220,337],["valve",344,314,111,230,307]],"+ -");
+wired([["lipo3",229,344,69,157,337],["lipo4",344,229,116,226,223],["cell18650",229,344,67,160,338],["cell21700",229,344,75,152,337]],poles);
+part("lead12",234,344,172,line(poles,[35,310],36,"top"));
+part("aa1",144,229,344,line(poles,[69,159],337),{source:"aa1v2"});
+part("thermosw",144,229,344,line("COM NO",[69,157],337),{source:"thermoswv2"});
+wired([["aa2",229,344,63,164,337],["aa3",324,344,100,221,337],
+ ["aa2dry",229,344,64,163,337],["aaa2",229,344,71,156,337],["aa6",344,229,115,229,223],["lifepo4",229,344,64,165,338]],poles);
+wired([["linear",229,344,67,138,337]],"M+ M-");
+wired([["heater",324,344,101,216,335]],"+ -");
+wired([["growlight",344,115,115,227,110],["mist",324,344,90,229,337],["diaphragm",314,344,96,216,338],
+ ["exhaust",344,344,112,231,337],["lockcoil",229,344,68,158,337],["peltfan",322,344,104,205,339]],"V+ GND");
+wired([["ledlamp",337,344,100,233,337],["dosing",314,344,98,213,337],["vacuum",229,344,63,155,337],["dcclutch",344,344,116,220,337]],"V+ GND");
+wired([["footsw",314,344,89,224,337],["float",229,344,77,151,337],["pullsw",229,344,70,159,337],
+ ["membrane",314,344,98,209,337],["brakecontact",314,344,93,220,337],["weightlimit",229,344,65,161,337],["doorsw",229,344,63,148,337]],"COM NO");
+function gas(id,w,y,...xs){part("mq"+id,162,w,344,line("VCC GND DO AO",xs,y));}
+gas(3,229,323,45,92,139,184);
+gas(4,258,322,67,109,150,190);
+gas(5,258,322,64,107,150,192);
+gas(6,229,321,49,93,136,180);
+gas(7,229,323,49,93,136,180);
+gas(8,229,323,48,92,137,182);
+gas(9,258,321,69,110,150,190);
+gas(135,229,320,49,92,136,180);
+gas(136,258,324,66,108,150,193);
+gas(137,229,321,51,93,136,178);
+gas(138,229,321,51,93,136,178);
+for(const [name,x,y,k,l,w=229] of [
+  ["green",100,336,130,264],["blue",98,337,130,277],["yellow",100,336,130,289],["orange",99,336,131,293],
+  ["uv",99,337,130,282],["pink",70,337,101,279,172],["ice",99,336,130,289],["amber",98,337,131,293]
+])part(name+"led",w===172?100:124,w,344,{A:[x,y,"left"],K:[k,l,"right"]},{light:[50,16]});
+function servo(id,h,x,y,a,b,c,pinY) {
+  part(id,h===172?266:245,344,h,line("PWM VCC GND",[a,b,c],pinY),{pivot:[x/3.44,100*y/h]});
+}
+servo("mg90",229,222,51,156,171,186,217);
+servo("sg92",229,129,61,135,151,166,214);
+servo("mg996",172,255,61,184,197,210,150);
+servo("ds3218",172,222,44,161,172,183,162);
+servo("sg90s",229,127,62,159,174,189,208);
+servo("sg5010",172,119,59,152,168,184,160);
+servo("mg995",172,121,63,220,233,246,158);
+servo("fs90r",229,134,55,154,168,182,216);
+servo("ds3225",172,234,59,174,189,203,158);
+part("dc33",210,344,176,line(poles,[131,212],125));
+part("dc9",210,344,172,line(poles,[134,209],127));
+part("dc24",210,344,176,line(poles,[136,208],129));
+function gps(id,h,y,...xs){part(id,190,344,h,line("VCC GND TX RX PPS",xs,y));}
+gps("neo7",335,304,86,129,172,216,259);
+gps("atgm",344,314,83,128,172,216,259);
+gps("lc76",344,309,89,132,174,216,259);
+gps("lc29",344,315,84,128,171,216,260);
+gps("neo8",340,311,87,130,172,215,257);
+gps("sam10",340,309,80,126,172,217,263);
+gps("neo9",344,311,91,132,171,211,251);
+function bt(id,y,...xs){part(id,164,229,344,line("VCC GND TX RX",xs,y));}
+bt("jdym",318,51,93,135,179);
+bt("at09",320,56,95,134,172);
+bt("bt24",310,56,95,134,173);
+gps("um980",344,311,81,127,172,218,263);
+bt("bt05",317,60,96,132,168);
+bt("jdy08",320,54,94,134,174);
+bt("jdy31",319,52,94,135,176);
+bt("rn4871",315,54,94,135,175);
+bt("bt12",318,58,96,134,172);
+part("max485",245,344,176,{...col("VCC GND RO RE DE DI",23,[31,54,77,99,121,144]),...col("A B",306,[66,122],"right")});
+part("sp3485",245,344,172,{...col("VCC GND RO RE DE DI",22,[25,50,74,98,123,147]),...col("A B",290,[59,113],"right")});
+part("ttl485",245,344,176,{...col("VCC GND TX RX",22,[44,75,106,137]),...col("A B",304,[66,122],"right")});
+part("scd40",200,600,400,line("VCC GND SCL SDA",[172.5,256.5,340.5,425],344.1));
+part("scd41",200,600,400,line("VCC GND SCL SDA",[149,250,350.5,451.5],354.5));
+part("sgp30",200,600,400,line("VCC GND SCL SDA",[145,247,349.5,452],343.6));
+part("sgp40",200,600,400,line("VCC GND SCL SDA",[152.5,250.5,348,446.5],348.3));
+part("ens160",200,600,400,line("VCC GND SCL SDA",[120,239.5,359.5,479],346.1));
+part("ccs811",200,600,400,line("VCC GND SCL SDA",[129.5,243,356,468.5],342.3));
+part("bmp180",200,600,400,line("VCC GND SCL SDA",[117.5,238.5,360,481.5],337.5));
+part("bmp388",200,600,400,line("VCC GND SCL SDA",[141.5,247,353,458.5],343.5));
+part("bme680",200,600,400,line("VCC GND SCL SDA",[127.5,242.5,357,471.5],340.3));
+part("bme688",200,600,400,line("VCC GND SCL SDA",[127.5,241.5,355.5,469],342));
+part("mpl3115",200,600,400,line("VCC GND SCL SDA",[121.5,240.5,359,478],342.6));
+part("sht20",200,600,400,line("VCC GND SCL SDA",[143,247,352,457.5],340));
+part("sht40",200,600,400,line("VCC GND SCL SDA",[133.5,244.5,355,466.5],337.4));
+part("si7021",200,600,400,line("VCC GND SCL SDA",[137,245.5,353.5,461.5],344.1));
+part("lm75",200,600,400,line("VCC GND SCL SDA",[126,241.5,356,471.5],344.9));
+part("htu21d",200,600,400,line("VCC GND SCL SDA",[117,238.5,359.5,481.5],331.5));
+part("sht35",200,600,400,line("VCC GND SCL SDA",[113.5,238.5,363,487.5],340));
+part("sht30",200,600,400,line("VCC GND SCL SDA",[129.5,243.5,357.5,471.5],336.5));
+part("mlx90614",200,600,400,line("VCC GND SCL SDA",[170,256.5,343.5,429.5],354.3));
+part("tmp117",200,600,400,line("VCC GND SCL SDA",[126.5,241.5,356.5,472],338.5));
+part("mlx90640",200,600,400,line("VCC GND SCL SDA",[159.5,253,346.5,440.5],355.5));
+part("amg8833",200,600,400,line("VCC GND SCL SDA",[138,245.5,352.5,459.5],352.9));
+part("ltr390",200,600,400,line("VCC GND SCL SDA",[123.5,241,357,473.5],333.8));
+part("tsl2561",200,600,400,line("VCC GND SCL SDA",[149,250,350,452.5],342.4));
+part("as7341",200,600,400,line("VCC GND SCL SDA",[154.5,250.5,345.5,441.5],347.5));
+part("tcs34725",204,600,400,line("VCC GND SCL SDA INT",[90.5,195.5,299,402,507],334.8));
+part("apds9960",204,600,400,line("VCC GND SCL SDA INT",[88,193.5,298.5,404,509],333.4));
+part("tsl2591",200,600,400,line("VCC GND SCL SDA",[141.5,246.5,352,457.5],339.9));
+part("icm20948",204,600,400,line("VCC GND SCL SDA INT",[109,205,300,396,491],343));
+part("veml7700",200,600,400,line("VCC GND SCL SDA",[126,242,358,473],335.6));
+part("mpu6500",204,600,400,line("VCC GND SCL SDA INT",[100,200,300,400.5,501],344.4));
+part("mpu9250",204,600,400,line("VCC GND SCL SDA INT",[110.5,205.5,300,394.5,489.5],334.3));
+part("veml6075",200,600,400,line("VCC GND SCL SDA",[130.5,243,356,468.5],337.1));
+part("bmi160",204,600,400,line("VCC GND SCL SDA INT",[107.5,202.5,298,394,489],340.5));
+part("bno055",204,600,400,line("VCC GND SCL SDA INT",[112.5,205.5,299.5,393.5,485.5],348.9));
+part("qmc5883",200,600,400,line("VCC GND SCL SDA",[137.5,245,352.5,458.5],342.8));
+part("lsm6ds3",204,600,400,line("VCC GND SCL SDA INT",[100.5,200,300,399.5,499.5],340));
+part("mmc5603",200,600,400,line("VCC GND SCL SDA",[144.5,247,350,453.5],338.4));
+part("max30102",204,600,400,line("VCC GND SCL SDA INT",[108,204,300,396.5,492],347.2));
+part("adxl345",204,600,400,line("VCC GND SCL SDA INT",[96.5,198.5,299.5,400,501.5],338.3));
+part("max30100",204,600,400,line("VCC GND SCL SDA INT",[77,189,300,412,524],350.5));
+part("lis3dh",204,600,400,line("VCC GND SCL SDA INT",[103,201.5,300,398.5,496.5],349.6));
+part("hmc5883",200,600,400,line("VCC GND SCL SDA",[130,243,355.5,468.5],347.3));
+part("sh1106",200,600,400,line("VCC GND SCL SDA",[215.5,271.5,327.5,383.5],370.6));
+part("oled091",200,600,300,line("VCC GND SCL SDA",[189.5,262,335.5,408.5],265));
+part("oled042",200,600,400,line("VCC GND SCL SDA",[184.5,261.5,338.5,414.5],365.4));
+part("lcd2004",200,600,307,line("VCC GND SCL SDA",[216.5,272.5,329,385.5],279.5));
+part("ht16k",200,600,480,line("VCC GND SCL SDA",[189.5,263.5,338,412],448));
+part("htseg",200,600,300,line("VCC GND SCL SDA",[200,264.5,329.5,394.5],266.9));
+part("scd30",200,600,400,line("VCC GND SCL SDA",[165,254,344,432.5],356.8));
+part("sgp41",200,600,400,line("VCC GND SCL SDA",[134,244.5,354.5,465],341.1));
+part("sps30",200,600,400,line("VCC GND SCL SDA",[194.5,265.5,336,406.5],359.5));
+part("sen54",200,600,400,line("VCC GND SCL SDA",[184.5,261.5,338.5,415.5],363));
+part("bme690",200,600,400,line("VCC GND SCL SDA",[142,247,352,457],340.8));
+part("sen55",200,600,400,line("VCC GND SCL SDA",[185,263,339.5,416],360.8));
+part("mlx90632",200,600,400,line("VCC GND SCL SDA",[147,248,349.5,451.5],345));
+part("ens210",200,600,400,line("VCC GND SCL SDA",[139,246.5,354,462],341));
+part("tmp102",200,600,400,line("VCC GND SCL SDA",[135.5,244.5,353.5,462.5],337.4));
+part("as6212",200,600,400,line("VCC GND SCL SDA",[136,243.5,352.5,461.5],336));
+part("mcp9808",200,600,400,line("VCC GND SCL SDA",[136.5,245,353,462],348));
+part("dht20",200,600,400,line("VCC GND SCL SDA",[131.5,242.5,354.5,466.5],344.5));
+part("ags10",200,600,400,line("VCC GND SCL SDA",[146.5,248,349.5,451.5],339.9));
+part("hdc1000",200,600,400,line("VCC GND SCL SDA",[114,238,362,486],344));
+part("as6221",200,600,400,line("VCC GND SCL SDA",[137,244.5,353.5,461.5],342.8));
+part("dht12",200,600,400,line("VCC GND SCL SDA",[135,243,352,460],352.1));
+part("hdc3020",200,600,400,line("VCC GND SCL SDA",[130,242.5,356,470.5],344.9));
+part("ds1624",200,600,400,line("VCC GND SCL SDA",[142,247,352,456.5],343.8));
+part("bmp085",200,600,400,line("VCC GND SCL SDA",[128,242.5,356.5,473],340.5));
+part("ms8607",200,600,400,line("VCC GND SCL SDA",[143,248,353,458],339));
+part("bmp390",200,600,400,line("VCC GND SCL SDA",[122.5,239.5,358,476],340));
+part("bmp585",200,600,400,line("VCC GND SCL SDA",[139,245,352,458],337.4));
+part("lps28dfw",200,600,400,line("VCC GND SCL SDA",[155,250.5,347.5,444.5],338.3));
+part("lps35hw",200,600,400,line("VCC GND SCL SDA",[126.5,240.5,357,470.5],337));
+part("lps22hb",200,600,400,line("VCC GND SCL SDA",[146,248,350.5,452.5],344.5));
+part("bmp384",200,600,400,line("VCC GND SCL SDA",[132,244,355.5,467.5],337));
+part("ms5611",200,600,400,line("VCC GND SCL SDA",[133.5,244,354.5,465.5],345.4));
+part("opt4048",200,600,400,line("VCC GND SCL SDA",[125,241,356.5,472.5],342));
+part("lps25hb",200,600,400,line("VCC GND SCL SDA",[139.5,242.5,347.5,452.5],347.5));
+part("ms5837",200,600,400,line("VCC GND SCL SDA",[146.5,248.5,349,451],351.5));
+part("as7331",200,600,400,line("VCC GND SCL SDA",[129.5,243.5,358,472],338.4));
+part("as7343",200,600,400,line("VCC GND SCL SDA",[126.5,241,356.5,472],340));
+part("bh1749",200,600,400,line("VCC GND SCL SDA",[132.5,242,352,462],340.5));
+part("ltr308",200,600,400,line("VCC GND SCL SDA",[141,245,352,458],342.3));
+part("ltr329",200,600,400,line("VCC GND SCL SDA",[122,240.5,359.5,478],343.1));
+part("si1145",200,600,400,line("VCC GND SCL SDA",[137.5,244,351.5,460],343));
+part("veml3328",200,600,400,line("VCC GND SCL SDA",[125,241.5,358,475],340.5));
+part("max44009",200,600,400,line("VCC GND SCL SDA",[139,245,351,457],341.6));
+part("tcs3430",200,600,400,line("VCC GND SCL SDA",[147,248.5,350,451],343.5));
+part("opt3001",200,600,400,line("VCC GND SCL SDA",[138,245,352.5,459.5],345.5));
+part("veml6040",200,600,400,line("VCC GND SCL SDA",[129,242.5,356,470],332.6));
+part("paj7620",200,600,400,line("VCC GND SCL SDA",[149.5,249.5,348.5,448.5],346.3));
+part("veml6070",200,600,400,line("VCC GND SCL SDA",[128,242.5,358,472],333.9));
+part("bmi270",204,600,400,line("VCC GND SCL SDA INT",[104,204,300,397.5,494.5],343.7));
+part("bmi323",204,600,400,line("VCC GND SCL SDA INT",[98.5,199,299,399,499.5],343.7));
+part("bma400",204,600,400,line("VCC GND SCL SDA INT",[104.5,201.5,298.5,395.5,493.5],334.9));
+part("bno085",204,600,400,line("VCC GND SCL SDA INT",[103,202,300,399,497],344.8));
+part("lis331",204,600,400,line("VCC GND SCL SDA INT",[101.5,201.5,301.5,401,501],341.8));
+part("lsm303agr",204,600,400,line("VCC GND SCL SDA INT",[93.5,197.5,299.5,401.5,505.5],342.6));
+part("mlx90393",204,600,400,line("VCC GND SCL SDA INT",[101,201,300,399.5,499.5],341.7));
+part("icm42688",204,600,400,line("VCC GND SCL SDA INT",[105.5,202.5,299.5,397.5,494],344.9));
+part("lsm6dsox",204,600,400,line("VCC GND SCL SDA INT",[93.5,196.5,299,401.5,505.5],345.6));
+part("sh1107",200,600,480,line("VCC GND SCL SDA",[201,267,333,399],445.1));
+part("ssd1309",200,600,400,line("VCC GND SCL SDA",[193.5,264,334.5,404.5],361.5));
+part("ssd1327",200,600,400,line("VCC GND SCL SDA",[200,267.5,334,401],360));
+part("st7032",200,600,307,line("VCC GND SCL SDA",[209.5,269.5,329.5,389.5],277.4));
+part("max30105",204,600,400,line("VCC GND SCL SDA INT",[92,195.5,298.5,401,506],347.9));
+part("dupont",244,344,117,{A:[7,60,"left"],B:[337,60,"right"]});
+part("rocker",122,344,314,line("1 2",[119,224],279));
+part("f9p",288,344,229,line("VCC GND TX RX PPS TX2 RX2 SDA SCL",[62,90,118,146,173,201,228,256,284],207));
+part("reedsw",200,344,115,{"1":[4,57,"left"],"2":[340,57,"right"]});
+part("tiltball",73,115,344,line("1 2",[40,74],337));
+part("relay2",275,344,229,{...line("VCC GND IN1 IN2",[137,161,183,207],212),...line("NC1 COM1 NO1 NC2 COM2 NO2",[86,117,148,196,227,258],36,"top")});
+part("keylock",142,314,344,line("COM NO",[130,183],325));
+part("limit",159,344,229,line("COM NO NC",[93,165,240],206));
+part("slidespdt",132,344,229,line("NO COM NC",[98,171,244],206));
+part("e18",175,229,344,line("VCC GND OUT",[97,114,131],336));
+part("sharp",256,344,172,line("VCC GND AO",[155,171,188],164));
+part("am2301",144,229,344,line("VDD DATA NC GND",[49,92,136,179],321));
+part("toggle",104,275,344,line("NO COM NC",[90,137,184],333));
+part("push",102,229,344,line("1 2",[85,143],319));
+const relayContacts=n=>Array.from({length:n},(_,i)=>["NC"+(i+1),"COM"+(i+1),"NO"+(i+1)]).flat();
+part("relay4",352,344,229,{...line("VCC GND IN1 IN2 IN3 IN4",[117,139,161,183,204,226],213),...line(relayContacts(4),[36,59,82,112,135,158,188,211,234,264,287,310],38,"top")});
+part("relay8",486,344,172,{...line("VCC GND IN1 IN2 IN3 IN4 IN5 IN6 IN7 IN8",[110,124,138,152,166,179,193,207,221,235],150),...line(relayContacts(8),[21,33,45,61,73,85,101,113,125,142,154,166,182,194,206,222,234,246,262,274,286,302,314,326],30,"top")});
+part("track",275,344,115,{});
+part("gripper",209,344,324,{});
+part("pan",189,344,344,{});
+part("arm",352,344,229,{});
+part("belt",256,344,115,{});
+part("screw",282,344,115,{});
+part("bracket",195,344,229,{});
+part("mecanum",167,344,344,{});
+part("coupler",160,344,344,{});
+part("rack",272,344,115,{});
+part("caster",130,344,314,{});
+part("chassis4",398,344,229,{});
+part("wheelhub",125,344,344,{});
+part("ttwheel",236,344,229,{});
+part("bearing",142,344,229,{});
+part("pcb",302,344,247,{});
+part("foot",151,344,314,{"NO":[89,299,"bottom"],"COM":[171,299,"bottom"],"NC":[254,299,"bottom"]},{"source":"footv2"});
+part("cement",175,344,115,{"1":[6,57.5,"left"],"2":[337,57.5,"right"]});
+part("carbon",156,344,115,{"1":[6,57.5,"left"],"2":[337,57.5,"right"]});
+part("1n4733",154,344,115,{"A":[6,57.5,"left"],"K":[337,57.5,"right"]});
+part("resistor",160,344,115,{"1":[6,57.5,"left"],"2":[337,57.5,"right"]});
+part("fuse",190,344,115,{"1":[6,57.5,"left"],"2":[337,57.5,"right"]});
+part("inductor",152,344,115,{"1":[6,57.5,"left"],"2":[337,57.5,"right"]});
+part("r0603",78,344,172,{"1":[32,86,"left"],"2":[313,86,"right"]});
+part("c0603",78,344,172,{"1":[32,86,"left"],"2":[313,86,"right"]});
+part("r0805",94,344,172,{"1":[31,86,"left"],"2":[311,86,"right"]});
+part("r1206",113,344,115,{"1":[36,57.5,"left"],"2":[306,57.5,"right"]});
+
+for(const id of ["1n4007","1n4148","1n5819","fr107"]){
+  part(id,154,344,115,{A:[6,58,"left"],K:[337,58,"right"]});
+}
+part("ss14",121,344,115,{A:[29,58,"left"],K:[314,58,"right"]});
+part("tantalum",114,344,172,{"+":[16,86,"left"],"-":[327,86,"right"]});
+part("c0805",94,344,172,{"1":[31,86,"left"],"2":[311,86,"right"]});
+part("ferrite",103,344,115,{"1":[23,57,"left"],"2":[320,57,"right"]});
+part("smdcoil",115,344,314,{"1":[17,157,"left"],"2":[325,157,"right"]});
+part("ntc",90,314,344,line("1 2",[120,193],336));
+
+// Individually generated front views of devices with manufacturer specifications.
+collection="specFront";
+// Pin names are stable even if the picture uses a different silkscreen convention.
+part("pololu2381",252,2172,724,col("M+ M-",2098,[170,549],"right"));
+part("energizer2032",154,1254,1254,line(["+ 正极","− 负极"],[264,959],1183));
+part("ina219",215,1402,1122,{...line("VCC GND SCL SDA VIN+ VIN-",[161,382,596,808,1022,1240],965),...line("IN+ IN-",[556,839],255,"top")});
+part("ina226",213,1536,1024,line("VCC GND SCL SDA VIN+ VIN-",[215,434,654,878,1098,1320],860));
+part("ina260",224,400,267,{...line("VCC GND SCL SDA",[115,170,228,285],236),...line("VIN+ VIN-",[168,232],46,"top")});
+part("ina228",248,400,200,{...line("VCC GND SCL SDA ALERT",[113,157,199,242,285],181),...line("IN+ IN-",[174,225],32,"top")});
+part("ina238",218,400,267,{...line("VCC GND SCL SDA ALERT",[99,150,200,251,301],239),...line("IN+ IN-",[168,233],48,"top")});
+part("ina229",248,1536,1024,{...line("VCC GND SCK MOSI MISO CS ALERT",[340,482,626,770,912,1056,1200],915),...line("IN+ IN-",[673,863],152,"top")});
+part("ads1115",262,1774,887,line("VCC GND SCL SDA ADDR ALRT A0 A1 A2 A3",[149,318,485,653,822,990,1154,1315,1477,1636],765));
+part("ads1015",262,1774,887,line("VCC GND SCL SDA ADDR ALRT A0 A1 A2 A3",[132,302,470,640,809,977,1143,1312,1481,1648],757));
+part("lm2596",238,1774,887,{...col("IN+ IN-",116,[128,750]),...col("OUT+ OUT-",1656,[128,750],"right")});
+part("lm35",158,1024,1536,line("VCC OUT GND",[374,507,637],1502));
+part("tmp36",164,1024,1536,line("VCC OUT GND",[394,511,630],1477));
+part("ne555",146,1216,1293,{...col("GND TRIG OUT RESET",53,[243,513,786,1058]),...col("VCC DISCH THR CTRL",1161,[243,513,786,1058],"right")});
+part("lm358",144,1188,1324,{...col("OUT1 IN1- IN1+ V-",57,[257,538,816,1094]),...col("V+ IN2+ IN2- OUT2",1131,[257,538,816,1094],"right")});
+part("lm393",144,1230,1279,{...col("OUT1 IN1- IN1+ V-",68,[226,501,783,1060]),...col("V+ IN2+ IN2- OUT2",1159,[226,501,783,1060],"right")});
+const q595=[350,588,798,1007,1224,1438,1652,1865];
+part("hc595",117,724,2172,{...col("QB QC QD QE QF QG QH GND",52,q595),...col("VCC QA SER OE RCLK SRCLK SRCLR QH'",669,q595,"right")});
+part("ds3231",207,1536,1024,line("VCC GND SCL SDA SQW BAT",[258,462,666,871,1074,1279],859));
+part("ds1307",207,1536,1024,line("VCC GND SCL SDA SQW BAT",[221,440,658,876,1097,1318],851));
+part("drv8871",177,1145,1374,{...line("OUT1 OUT2",[446,697],208,"top"),...line("VM GND IN1 IN2",[306,482,663,841],1259)});
+const dualDriverY=[185,335,473,606,738,869,998,1138];
+part("tb713",193,1199,1312,{...col("PWMA AIN2 AIN1 STBY BIN1 BIN2 PWMB GND-A",107,dualDriverY),...col("VMOT VCC GND AO1 AO2 BO2 BO1 GND-B",1094,dualDriverY,"right")});
+part("pcf8574",244,1568,1003,{...line("VCC GND SCL SDA INT A0 A1 A2",[131,324,515,707,895,1077,1258,1443],115,"top"),...line("P0 P1 P2 P3 P4 P5 P6 P7",[129,320,509,699,883,1068,1255,1441],877)});
+const muxX=[104,271,439,601,761,914,1059,1211,1361,1512,1664,1816];
+part("tca9548",344,1920,819,{...line("VIN GND SDA SCL RST A0 A1 A2 SD0 SC0 SD1 SC1",muxX,82,"top"),...line("SD2 SC2 SD3 SC3 SD4 SC4 SD5 SC5 SD6 SC6 SD7 SC7",muxX,723)});
+collection=undefined;
+for(const [key,layout] of Object.entries(batch482)){
+  if(map[key])throw Error("Duplicate image "+key);
+  map[key]=layout;
+}

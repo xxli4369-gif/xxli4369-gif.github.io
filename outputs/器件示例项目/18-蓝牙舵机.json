@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "name": "蓝牙舵机",
+  "type": "create",
+  "example": "ble",
+  "parts": [
+    {
+      "id": "part-1",
+      "key": "esp",
+      "x": 176,
+      "y": 0
+    },
+    {
+      "id": "part-2",
+      "key": "hm10",
+      "x": -120,
+      "y": 75
+    },
+    {
+      "id": "part-3",
+      "key": "servo",
+      "x": 591,
+      "y": 60
+    },
+    {
+      "id": "part-4",
+      "key": "usb5v",
+      "x": 602,
+      "y": 300
+    }
+  ],
+  "wires": [
+    [
+      "part-1:3V3",
+      "part-2:VCC"
+    ],
+    [
+      "part-1:GND-L",
+      "part-2:GND"
+    ],
+    [
+      "part-1:TX2",
+      "part-2:RX"
+    ],
+    [
+      "part-1:RX2",
+      "part-2:TX"
+    ],
+    [
+      "part-1:D18",
+      "part-3:PWM 橙线"
+    ],
+    [
+      "part-1:GND-R",
+      "part-4:GND"
+    ],
+    [
+      "part-4:5V",
+      "part-3:VCC 红线"
+    ],
+    [
+      "part-4:GND",
+      "part-3:GND 棕线"
+    ]
+  ],
+  "custom": [],
+  "target": "part-1",
+  "ide": "arduino",
+  "drafts": [
+    [
+      "part-1:arduino",
+      "#include <ESP32Servo.h>\nServo arm;\n\nvoid setup() {\n  Serial.begin(115200);\n  Serial2.begin(9600, SERIAL_8N1, 16, 17);\n  arm.attach(18);\n  arm.write(0);\n  Serial.println(\"HM-10 ready\");\n}\n\nvoid loop() {\n  if (Serial2.available()) {\n    int angle = Serial2.read();\n    if (angle <= 180) {\n      arm.write(angle);\n      Serial2.println(angle);\n      Serial.println(angle);\n    }\n  }\n  delay(30);\n}\n"
+    ]
+  ],
+  "preferences": [],
+  "values": {
+    "weather-temperature": "26.5",
+    "weather-humidity": "58",
+    "weather-address": "60",
+    "mic-level": "30",
+    "car-surface": "light"
+  }
+}

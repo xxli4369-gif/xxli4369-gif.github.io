@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="star-art" viewBox="210 201 868 868" aria-hidden="true" focusable="false" fill="#000">
+  <defs>
+    <mask id="xiaoxin-cut" maskUnits="userSpaceOnUse" x="200" y="190" width="900" height="900">
+      <rect x="200" y="190" width="900" height="900" fill="#fff"/>
+      <path class="star-orbit" fill="#000" d="M440 797 Q704 723 916 577 L949 579 Q723 736 444 822Z"/>
+    </mask>
+  </defs>
+  <path mask="url(#xiaoxin-cut)" d="M627 227C611 529 567 610 320 630C563 650 608 742 627 1045C647 742 692 650 935 630C688 610 643 529 627 227Z"/>
+  <g class="star-orbit">
+    <path d="M728 488C871 428 998 429 1014 484C1028 544 894 632 767 690C894 620 971 541 967 494C962 442 856 445 728 488Z"/>
+    <path d="M379 691C243 787 242 846 357 839C470 833 666 748 767 690C654 747 463 817 367 814C282 812 292 760 379 691Z"/>
+  </g>
+  <g class="star-gaze" fill="#fff">
+    <g class="star-blink">
+      <ellipse cx="583" cy="598.5" rx="15.4" ry="29.5"/>
+      <ellipse cx="670.5" cy="598.5" rx="15.4" ry="29.5"/>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>项目实时成果 · 芯创工坊</title>
+  <link rel="icon" type="image/svg+xml" href="/brand.svg">
+  <link rel="stylesheet" href="/site.css">
+  <link rel="stylesheet" href="/results-view.css">
+  <script defer src="/results-view.js"></script>
+  <script type="module" src="/viewer.js"></script>
+</head>
+<body class="viewer-page">
+  <main id="project-viewer">
+    <header>
+      <img class="site-mark" src="/brand.svg" width="44" height="44" alt="芯创工坊">
+      <div><h1>项目实时成果</h1><p data-view-source></p></div>
+    </header>
+    <section class="view-transport" data-ble-controls hidden aria-label="连接 BLE 设备">
+      <button type="button" data-ble-connect>选择附近的 BLE 设备</button>
+      <button type="button" data-ble-disconnect hidden>断开连接</button>
+      <p>支持广播环境感知服务（0x181A）的温湿度设备。</p>
+    </section>
+    <p class="connection-status" data-view-link aria-live="polite">正在连接</p>
+    <section class="remote-pad" data-remote-controls hidden aria-label="授权遥控仿真"></section>
+    <p data-command-status hidden aria-live="polite"></p>
+    <section data-stage-live class="view-readings" hidden>
+      <div class="view-readings-head"><strong data-stage-label></strong><span data-stage-speed></span></div>
+      <canvas data-stage-map style="display:block;width:100%;height:clamp(155px,28vh,280px);border-radius:12px;margin-top:10px" aria-label="实时演示场景"></canvas>
+    </section>
+    <section class="view-readings" aria-label="实时读数">
+      <div class="view-readings-head"><strong data-monitor-board>等待项目数据</strong><span data-monitor-state>等待数据</span></div>
+      <dl class="monitor-fields" data-monitor-fields></dl>
+      <div data-monitor-charts hidden></div>
+    </section>
+  </main>
+</body>
+</html>

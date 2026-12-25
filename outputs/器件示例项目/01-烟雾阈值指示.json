@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "name": "烟雾阈值指示",
+  "type": "create",
+  "example": "mq2",
+  "parts": [
+    {
+      "id": "part-1",
+      "key": "esp",
+      "x": 232,
+      "y": 0
+    },
+    {
+      "id": "part-2",
+      "key": "mq2",
+      "x": -35,
+      "y": 39,
+      "level": 50,
+      "params": {
+        "threshold": 50
+      }
+    },
+    {
+      "id": "part-3",
+      "key": "resistor220",
+      "x": 597,
+      "y": 59
+    },
+    {
+      "id": "part-4",
+      "key": "redled",
+      "x": 669,
+      "y": 204
+    }
+  ],
+  "wires": [
+    [
+      "part-1:VIN",
+      "part-2:VCC"
+    ],
+    [
+      "part-1:GND-L",
+      "part-2:GND"
+    ],
+    [
+      "part-1:D34",
+      "part-2:AO"
+    ],
+    [
+      "part-1:D27",
+      "part-2:DO"
+    ],
+    [
+      "part-1:D18",
+      "part-3:端子 1"
+    ],
+    [
+      "part-3:端子 2",
+      "part-4:A 阳极"
+    ],
+    [
+      "part-1:GND-R",
+      "part-4:K 阴极"
+    ]
+  ],
+  "custom": [],
+  "target": "part-1",
+  "ide": "arduino",
+  "drafts": [
+    [
+      "part-1:arduino",
+      "// 相对量演示，真实 5 V 信号须做电平转换\n\nvoid setup() {\n  Serial.begin(115200);\n  pinMode(27, INPUT);\n  pinMode(18, OUTPUT);\n}\n\nvoid loop() {\n  int smoke = analogRead(34);\n  int alarm = digitalRead(27);\n  digitalWrite(18, alarm);\n  Serial.print(\"ADC = \");\n  Serial.println(smoke);\n  delay(50);\n}\n"
+    ]
+  ],
+  "preferences": [],
+  "values": {
+    "weather-temperature": "26.5",
+    "weather-humidity": "58",
+    "weather-address": "60",
+    "mic-level": "30",
+    "car-surface": "light"
+  }
+}

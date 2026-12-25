@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "name": "旋钮数码管",
+  "type": "create",
+  "example": "tm1637",
+  "parts": [
+    {
+      "id": "part-1",
+      "key": "esp",
+      "x": 220,
+      "y": 0
+    },
+    {
+      "id": "part-2",
+      "key": "pot10k",
+      "x": 0,
+      "y": 32,
+      "level": 50
+    },
+    {
+      "id": "part-3",
+      "key": "tm1637",
+      "x": 573,
+      "y": 117
+    }
+  ],
+  "wires": [
+    [
+      "part-1:3V3",
+      "part-2:VCC"
+    ],
+    [
+      "part-1:GND-L",
+      "part-2:GND"
+    ],
+    [
+      "part-1:D34",
+      "part-2:SIG"
+    ],
+    [
+      "part-1:D18",
+      "part-3:CLK"
+    ],
+    [
+      "part-1:D19",
+      "part-3:DIO"
+    ],
+    [
+      "part-1:3V3",
+      "part-3:VCC"
+    ],
+    [
+      "part-1:GND-R",
+      "part-3:GND"
+    ]
+  ],
+  "custom": [],
+  "target": "part-1",
+  "ide": "arduino",
+  "drafts": [
+    [
+      "part-1:arduino",
+      "#include <TM1637Display.h>\nTM1637Display digits(18, 19);\n\nvoid setup() {\n  Serial.begin(115200);\n  digits.setBrightness(6);\n}\n\nvoid loop() {\n  int value = analogRead(34);\n  digits.showNumberDec(value, true);\n  Serial.println(value);\n  delay(70);\n}\n"
+    ]
+  ],
+  "preferences": [],
+  "values": {
+    "weather-temperature": "26.5",
+    "weather-humidity": "58",
+    "weather-address": "60",
+    "mic-level": "30",
+    "car-surface": "light"
+  }
+}

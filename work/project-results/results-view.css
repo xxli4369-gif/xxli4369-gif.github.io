@@ -1,0 +1,43 @@
+[data-monitor-charts] { display: grid; gap: 8px; margin-top: 12px; }
+[data-monitor-charts][hidden] { display: none; }
+[data-monitor-charts] figure { margin: 0; min-width: 0; padding-top: 6px; border-top: 1px solid var(--line); }
+[data-monitor-charts] figcaption, .monitor-chart-axis { color: var(--muted); font-size: 12px; }
+[data-monitor-charts] svg { display: block; width: 100%; height: 58px; margin: 3px 0; }
+.monitor-chart-axis { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.monitor-axis-line { stroke: var(--line); vector-effect: non-scaling-stroke; }
+.monitor-trend-line { fill: none; stroke: var(--blue); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.monitor-trend-dot { fill: var(--blue); }
+
+.remote-pad {display:grid;gap:12px;padding:14px;margin:10px 0;background:#f5f9ff;border:1px solid #d4e5fb;border-radius:14px;min-width:0;color:#192f4c;font-size:14px}
+.remote-pad[hidden] {display:none!important}
+.remote-pad .remote-heading {font-size:15px;letter-spacing:.02em}
+.remote-pad small {color:#536a86;font-size:12px;line-height:1.55}
+.remote-line,.remote-track {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.remote-line span {min-width:0;overflow-wrap:anywhere}
+.remote-row {min-width:0}
+.remote-track,.drive-pad {margin-top:8px}
+.remote-pad output {color:#0067d2;font-weight:700;font-variant-numeric:tabular-nums}
+#studio-workbench .remote-pad input[type=range],.remote-pad input[type=range] {flex:1;min-width:30px;width:100%;padding:0;cursor:pointer;accent-color:#087bf0}
+#studio-workbench .remote-pad button,.remote-pad button {border:1px solid #ccdef7;border-radius:10px;background:#fff;color:#0663cb;font:inherit;font-size:14px;font-weight:600;line-height:1.2;padding:8px 11px;min-height:38px;min-width:42px;flex:none;cursor:pointer;touch-action:manipulation}
+#studio-workbench .remote-pad button:hover,.remote-pad button:hover {background:#e6f1ff}
+.remote-pad button:active {transform:scale(.97)}
+#studio-workbench .remote-pad [aria-pressed=true],.remote-pad [aria-pressed=true] {background:#e1f0ff;color:#0858ae}
+.drive-pad {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.drive-1,.drive-4 {grid-column:2}
+.drive-2 {grid-column:1}
+#studio-workbench .remote-pad .drive-0,.remote-pad .drive-0 {background:#fff0ee;color:#bb3024;border-color:#ffccc2}
+#project-viewer [data-command-status] {margin:12px 0;font-size:14px}
+#project-viewer .remote-pad button {min-height:44px;font-weight:600}
+
+
+.monitor-fields .with-dial {position:relative;padding-right:95px!important;min-height:58px}
+.dial-readout {width:76px;height:38px;position:absolute;right:6px;bottom:8px;border:5px solid #dceaff;border-bottom:0;border-radius:50px 50px 0 0}
+.dial-readout:before {content:"";position:absolute;bottom:-4px;left:calc(50% - 5px);width:10px;height:10px;border-radius:50%;background:#056cd4}
+.dial-readout i {position:absolute;bottom:0;left:50%;width:32px;height:3px;background:#056cd4;transform-origin:0 50%;border-radius:3px}
+.led-readout,.motor-readout>div {height:8px;margin-top:9px;background:#edf2f9;border-radius:8px;overflow:hidden}
+.led-readout {background:linear-gradient(to right,var(--lamp) var(--brightness),#e8eff8 var(--brightness))}
+.motor-readout {display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px}
+.motor-readout>div {position:relative;background:linear-gradient(to right,#e8eff8 49.5%,#98acc4 49.5%,#98acc4 50.5%,#e8eff8 50.5%)}
+.motor-readout i {position:absolute;top:0;bottom:0;background:#0974d9}
+.motor-readout .back {right:50%;background:#df861b}
+.motor-readout .ahead {left:50%}

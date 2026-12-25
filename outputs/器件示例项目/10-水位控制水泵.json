@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "name": "水位控制水泵",
+  "type": "create",
+  "example": "relay",
+  "parts": [
+    {
+      "id": "part-1",
+      "key": "esp",
+      "x": 218,
+      "y": 0
+    },
+    {
+      "id": "part-2",
+      "key": "water",
+      "x": -67,
+      "y": 77,
+      "level": 50
+    },
+    {
+      "id": "part-3",
+      "key": "relay1",
+      "x": 608,
+      "y": 123
+    },
+    {
+      "id": "part-4",
+      "key": "pump",
+      "x": 988,
+      "y": 103
+    },
+    {
+      "id": "part-5",
+      "key": "dc5",
+      "x": 807,
+      "y": 355
+    }
+  ],
+  "wires": [
+    [
+      "part-1:3V3",
+      "part-2:+"
+    ],
+    [
+      "part-1:GND-L",
+      "part-2:-"
+    ],
+    [
+      "part-1:D34",
+      "part-2:S"
+    ],
+    [
+      "part-1:D18",
+      "part-3:IN1"
+    ],
+    [
+      "part-1:GND-R",
+      "part-3:GND"
+    ],
+    [
+      "part-5:+ 正极",
+      "part-3:VCC"
+    ],
+    [
+      "part-5:− 负极",
+      "part-3:GND"
+    ],
+    [
+      "part-5:+ 正极",
+      "part-3:COM1"
+    ],
+    [
+      "part-3:NO1",
+      "part-4:M+"
+    ],
+    [
+      "part-5:− 负极",
+      "part-4:M-"
+    ]
+  ],
+  "custom": [],
+  "target": "part-1",
+  "ide": "arduino",
+  "drafts": [
+    [
+      "part-1:arduino",
+      "\nvoid setup() {\n  Serial.begin(115200);\n  pinMode(18, OUTPUT);\n}\n\nvoid loop() {\n  int level = analogRead(34);\n  digitalWrite(18, level < 2048);\n  Serial.println(level);\n  delay(80);\n}\n"
+    ]
+  ],
+  "preferences": [],
+  "values": {
+    "weather-temperature": "26.5",
+    "weather-humidity": "58",
+    "weather-address": "60",
+    "mic-level": "30",
+    "car-surface": "light"
+  }
+}

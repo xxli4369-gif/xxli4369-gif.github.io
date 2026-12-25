@@ -1,0 +1,11 @@
+{
+  "name": "workbench-project-results",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "qrcode-generator": "2.0.4"
+  }
+}

@@ -1,0 +1,567 @@
+<div id="studio-workbench" data-default-project="oled" aria-label="实物仿真工作台">
+  <header class="studio-header">
+    <a class="studio-brand" href="/" aria-label="芯创工坊首页">
+      <span class="studio-mark" aria-hidden="true">__BRAND_MARK__</span>
+      <div><strong>芯创工坊</strong><small>电子仿真工作台</small></div>
+    </a>
+    <nav class="project-links" aria-label="项目导航" hidden>
+      <a href="/create">生成项目</a><a href="/library">器件库</a><a href="/explore">项目广场</a><a href="/projects">我的项目</a>
+    </nav>
+    <div class="studio-header-actions">
+      <button type="button" data-files data-icon="folder">项目</button>
+      <button type="button" data-stage-open hidden>演示空间</button>
+      <button type="button" data-monitor-toggle aria-expanded="false" aria-controls="studio-monitor" data-icon="share">连接与遥控</button>
+     </div>
+  </header>
+  <dialog class="save-login" aria-label="登录并保存项目"><button data-icon="close" data-dismiss-login aria-label="关闭登录"></button><iframe title="登录并保存"></iframe></dialog>
+  <dialog class="photo-inspect" aria-labelledby="front-title">
+    <header><div><h2 id="front-title"></h2><p data-front-info></p></div><button type="button" data-front-close>关闭</button></header>
+    <div class="front-grid">
+      <div class="front-view"><div class="front-stage"><img alt=""><span data-front-marker hidden></span></div></div>
+      <section class="front-contacts"><h3 data-front-count></h3><div data-front-keys></div><p>点击引脚名，在图上查看对应接点。实际接线请核对板卡版本和厂商资料。</p></section>
+    </div>
+    <footer><span data-front-label></span><button type="button" data-front-add class="primary">添加到画布</button></footer>
+  </dialog>
+  <dialog class="files-panel composer">
+    <header><h2>多路联动</h2><button data-cancel-rules data-icon="close" aria-label="关闭"></button></header>
+    <p>共用一块 ESP32。重复选择同一个输入时，多路输出会共享这个信号。</p>
+    <div data-rules></div>
+    <button data-more-rule data-icon="plus">添加联动</button>
+    <p data-rule-note role="status"></p>
+    <button type="button" data-apply-rules class="primary">生成新项目</button>
+  </dialog>
+  <dialog class="files-panel inspector-report">
+    <header><h2>检查接线</h2><button type="button" data-close-check data-icon="close" aria-label="关闭检查"></button></header>
+    <strong data-check-message></strong>
+    <ol data-check-list></ol>
+    <p>根据画布连通关系和初始方案核对。修改 GPIO 或电路后，请以自己的设计为准。仿真不校验真机电流和全部电气限制。</p>
+  </dialog>
+  <dialog class="files-panel">
+    <header><h2>我的项目</h2><button type="button" data-dismiss aria-label="关闭" data-icon="close"></button></header>
+    <div data-current-file>
+      <label>项目名称<input data-title maxlength="50" placeholder="未命名项目"></label>
+      <div class="file-actions"><button class="primary" data-save>登录并保存</button><button data-export>导出项目</button><button data-bom>器件清单</button><button data-code-download>下载代码</button></div>
+      <p data-file-status role="status"></p>
+      <button data-recompose type="button">新建多路联动项目</button>
+    </div>
+    <header><strong data-storage-label>登录后查看历史项目</strong><button data-import data-icon="upload">导入项目</button></header>
+    <div data-recents></div>
+    <a class="new-link" href="/projects" data-manage-space>查看我的项目</a>
+    <a href="/create" class="new-link" data-icon="plus">新建空白项目</a>
+  </dialog>
+  <input type="file" accept=".json,application/json" data-load hidden>
+  <div class="studio-grid">
+    <section class="canvas-panel" aria-label="接线画布">
+      <div class="canvas-toolbar">
+        <details class="part-library" data-library>
+          <summary><span aria-hidden="true">＋</span> 添加器件</summary>
+          <div class="library-body">
+            <div class="library-tabs" aria-label="器件快捷分类">
+              <button type="button" data-family="" aria-pressed="true">全部</button><button type="button" data-family="主控">主控</button>
+              <button type="button" data-family="树莓派">树莓派</button><button type="button" data-family="STM32">STM32</button>
+              <button type="button" data-family="Espressif">ESP</button><button type="button" data-family="Arduino">Arduino</button>
+            </div>
+            <label>搜索<input type="search" data-part-search placeholder="搜名称、型号或规格，如 步进电机、LoRa、4.7kΩ" autocomplete="off"></label>
+            <div class="category-filter"><label>分类<select data-part-category></select></label>
+              <label>支持能力<select data-capability><option value="">全部能力</option><option value="demo">有运行示例</option><option value="live">交互仿真</option><option value="wire">仅接线或摆放</option></select></label>
+              <label>外观<select data-appearance><option value="">全部外观</option><option value="new">本次新增器件</option><option value="peripheral482">外围器件 · 新增正面图</option><option value="specFront">前批补图 · 23 款</option><option value="fronts">已定位正面图</option><option value="recent">首批外围器件图</option><option value="photo">有正面图</option><option value="diagram">引脚示意图</option><option value="card">待配图</option></select></label>
+            </div>
+            <output class="note" data-catalog-count aria-live="polite"></output>
+            <ul data-catalog></ul>
+            <div class="catalog-page"><button type="button" data-prev>上一页</button><span data-catalog-page></span><button type="button" data-next>下一页</button></div>
+            <details class="custom-form">
+              <summary>自定义器件 · 支持无图接线</summary>
+              <label>器件照片（可选）<input type="file" accept="image/jpeg,image/png,image/webp" data-custom-photo></label>
+              <label>器件名称<input type="text" data-custom-name maxlength="42"></label>
+              <label>仿真行为<select data-custom-behavior><option value="">只接线或摆放</option><option value="digital">开关量输入</option><option value="analog">模拟量输入</option><option value="pwm">数字或 PWM 输出指示</option></select></label>
+              <p class="note" data-custom-help>没有照片时自动生成引脚卡。上传正面图后可逐个定位。</p>
+              <label>引脚名称<input type="text" data-custom-pins placeholder="例如 VCC, GND, OUT" maxlength="120"></label>
+              <button type="button" data-custom-add>添加到画布</button>
+              <output data-custom-note class="note" aria-live="polite"></output>
+            </details>
+          </div>
+        </details>
+        <div class="history">
+          <button type="button" data-undo data-icon="undo" title="撤销接线或器件操作" aria-label="撤销"></button>
+          <button type="button" data-redo data-icon="redo" title="重做" aria-label="重做"></button>
+        </div>
+        <button type="button" data-project-name title="管理和导出项目"></button>
+        <span data-save-status role="status"></span>
+        <div class="canvas-actions">
+          <div class="canvas-zoom" role="group" aria-label="画布缩放">
+            <button type="button" data-zoom-out aria-label="缩小画布">−</button>
+            <output data-zoom-level aria-label="缩放比例" aria-live="off">100%</output>
+            <button type="button" data-zoom-in aria-label="放大画布">+</button>
+            <button type="button" class="quiet" data-fit-view data-icon="fit" aria-label="适应画布" title="适应画布"></button>
+          </div>
+          <button type="button" class="quiet" data-clear data-icon="trash" aria-label="清空导线" title="清空导线"></button>
+        </div>
+      </div>
+      <div class="scene">
+        <div class="empty-canvas" hidden>
+          <button type="button" data-all-parts data-icon="plus">添加第一个器件</button>
+        </div>
+        <div class="scene-world">
+          <svg class="wires" width="100%" height="100%" aria-hidden="true"></svg>
+          <div data-devices></div>
+        </div>
+      </div>
+      <div class="wiring-footer">
+        <span data-device-total></span>
+        <button type="button" data-wire-total aria-controls="wire-picker" aria-expanded="false"></button>
+        <button type="button" data-delete-wire data-icon="cut" aria-controls="wire-picker" aria-expanded="false" title="选择并删除单根导线">删除导线</button>
+        <button type="button" data-check>检查接线</button>
+        <p class="note" data-wire-note aria-live="polite">滚轮缩放，拖动空白处平移。点击两端引脚接线。</p>
+        <section class="pin-tools" data-pin-tools aria-label="引脚接线">
+          <label>起点<select data-from></select></label>
+          <label>终点<select data-to></select></label>
+          <button type="button" data-join>接线</button>
+        </section>
+        <section id="wire-picker" aria-label="删除单根导线" hidden>
+          <div class="wire-head"><strong>删除导线</strong><span data-cut-count></span><button type="button" data-cut-all hidden>查看全部</button><button type="button" aria-label="关闭导线列表" data-close-wire data-icon="close"></button></div>
+          <input type="search" data-wire-search placeholder="搜索器件或引脚，如 D21、GND" aria-label="搜索器件或引脚">
+          <div class="wire-list" data-wire-list aria-label="已连接的导线"></div>
+          <p data-no-wire hidden>没有匹配的导线</p>
+        </section>
+        <details class="pin-inspector">
+          <summary>器件引脚</summary>
+          <div class="pin-inspector-head">
+            <label>器件<select data-pin-part></select></label>
+            <label class="pin-toggle"><input type="checkbox" data-pin-labels checked> 在画布标注</label>
+          </div>
+          <p class="note" data-pin-status></p>
+          <div data-pin-map></div>
+        </details>
+      </div>
+    </section>
+    <section class="program" aria-label="程序和烧录">
+      <div class="program-head"><h2 data-program-title>程序和烧录</h2><button type="button" data-start class="primary">烧录并运行</button></div>
+      <div class="no-board" hidden><strong>还没有主控</strong><p>添加主控后，就可以在这里编写程序。</p><button data-add-board>添加 ESP32</button></div>
+      <div class="programming" data-programming>
+      <label>开发环境
+        <select data-ide></select>
+      </label>
+      <label>目标主控<select data-target></select></label>
+      <div class="hardware-tools">
+        <label>编程语言<select data-language aria-label="编程语言"></select></label>
+        <button type="button" data-hardware>实机准备</button>
+        <small data-build-tool hidden></small>
+      </div>
+      <div class="editor-heading">
+        <label data-editor-label for="studio-code">sketch.ino</label>
+        <button type="button" class="quiet" data-assistant-undo hidden>撤销助手写入</button>
+        <button type="button" data-copy-code data-icon="copy" aria-label="复制程序" title="复制程序"></button>
+      </div>
+      <div class="editor-wrap">
+        <pre aria-hidden="true" data-lines></pre>
+        <pre aria-hidden="true" data-highlight></pre>
+        <textarea id="studio-code" data-sketch wrap="off" spellcheck="false" autocapitalize="none" autocomplete="off"></textarea>
+      </div>
+      <div class="program-actions">
+        <button type="button" data-flash>烧录</button>
+        <button type="button" class="primary" data-run disabled>运行</button>
+      </div>
+      <small data-flash-state>虚拟 Flash 未加载</small>
+      </div>
+      <output class="note status" data-log aria-live="polite">烧录后运行，文字直接显示在画布里的 OLED 上。</output>
+      <section class="remote-pad" data-local-remote hidden aria-label="虚拟无线终端"></section>
+      <div data-live-inputs hidden></div>
+      <fieldset class="weather-settings" data-weather-settings hidden>
+        <legend>仿真输入</legend>
+        <div>
+          <label>DHT11 温度（°C）<input data-weather-temperature type="number" value="26.5" min="0" max="50" step="0.1"></label>
+          <label>DHT11 湿度（%）<input data-weather-humidity type="number" value="58" min="0" max="100" step="1"></label>
+        </div>
+        <label>OLED 地址（重新运行后检测）
+          <select data-weather-address><option value="60">0x3C</option><option value="61">0x3D</option></select>
+        </label>
+      </fieldset>
+      <fieldset class="weather-settings" data-car-settings hidden>
+        <legend>小车输入</legend>
+        <div class="car-remote-tools" aria-label="红外遥控">
+          <button type="button" data-car-command="forward">前进</button>
+          <button type="button" data-car-command="left">左转</button>
+          <button type="button" data-car-command="stop">停车</button>
+          <button type="button" data-car-command="right">右转</button>
+          <button type="button" data-car-command="reverse">后退</button>
+        </div>
+        <label>传感器前的表面<select data-car-surface>
+          <option value="light">浅色地面</option><option value="dark">黑线</option>
+        </select></label>
+      </fieldset>
+      <fieldset class="weather-settings" data-generator-settings hidden>
+        <legend>函数发生器</legend>
+        <label>当前仪表<select data-generator-part></select></label>
+        <div>
+          <label>波形<select data-generator-shape>
+            <option value="sine">正弦波</option><option value="square">方波</option>
+            <option value="triangle">三角波</option><option value="sawtooth">锯齿波</option>
+          </select></label>
+          <label>频率（Hz）<input data-generator-frequency type="number" min="20" max="40000" step="1" value="440"></label>
+        </div>
+        <button type="button" data-generator-run>开启输出</button>
+        <button type="button" data-sound aria-pressed="false">开启声音</button>
+      </fieldset>
+      <fieldset class="weather-settings" data-mic-settings hidden>
+        <legend>麦克风环境输入</legend>
+        <label>模拟声强<input data-mic-level type="range" value="30" min="0" max="100"></label>
+      </fieldset>
+    </section>
+  </div>
+  <div class="mobile-switch" hidden><button data-show-scene>接线画布</button><button data-show-code>程序与输入</button></div>
+  <section id="studio-monitor" class="monitor" aria-label="手机和电脑成果预览" hidden>
+    <div class="monitor-heading">
+      <div><h2>连接与遥控</h2><p class="note" data-monitor-context>仿真数据预览</p></div>
+      <button type="button" class="quiet" data-monitor-close>收起</button>
+    </div>
+    <div class="monitor-grid">
+      <div class="monitor-settings">
+        <label>查看设备<select data-monitor-format><option value="phone">手机</option><option value="desktop">电脑</option></select></label>
+        <label>连接方案<select data-monitor-route><option value="wifi">Wi‑Fi · 局域网分享</option><option value="ble">BLE · 附近设备</option></select></label>
+        <p class="note" data-monitor-route-note></p>
+        <p class="note" data-monitor-capability></p>
+        <div class="monitor-transport" data-monitor-transport="wifi" hidden>
+          <label>分享数据来源<select data-share-source><option value="simulation">当前仿真</option><option value="device">实物 Wi‑Fi 上报</option></select></label>
+          <button type="button" data-share-start>生成只读链接</button>
+          <div data-share-details hidden>
+            <div data-grant-controls hidden>
+              <button type="button" data-grant>授权遥控仿真</button>
+              <p class="note" data-grant-note></p>
+            </div>
+            <img data-share-qr width="139" height="139" alt="手机扫码打开实时成果页">
+            <a data-share-link target="_blank" rel="noopener">打开成果页</a>
+            <label><span data-url-label>只读查看链接</span><input data-share-url readonly></label>
+            <button data-share-copy type="button">复制链接</button>
+            <button data-share-stop type="button">停止分享</button>
+            <details data-share-upload hidden><summary>实物 Wi‑Fi 上报设置</summary>
+              <label>上报地址<input data-share-endpoint readonly></label>
+              <label>写入令牌<input data-share-token readonly></label>
+            </details>
+          </div>
+        </div>
+        <div class="monitor-transport" data-monitor-transport="ble" hidden>
+          <a data-ble-view href="/ble" target="_blank" rel="noopener">打开 BLE 设备查看页</a>
+        </div>
+        <p class="note" data-monitor-connection aria-live="polite" hidden></p>
+      </div>
+      <div class="monitor-preview" data-monitor-preview data-format="phone">
+        <div class="monitor-preview-head"><strong>项目实时数据</strong><span class="note" data-monitor-state>待运行</span></div>
+        <p class="note" data-monitor-board></p>
+        <section class="remote-pad" data-preview-remote hidden aria-label="仿真遥控预览"></section>
+        <dl class="monitor-fields" data-monitor-fields aria-live="polite"></dl>
+        <div data-monitor-charts hidden></div>
+      </div>
+    </div>
+  </section>
+  <button type="button" class="assistant-launcher" data-assistant-toggle aria-label="小芯 AI 助手" aria-expanded="false" aria-controls="studio-assistant" aria-describedby="xiaoxin-help">
+    <span class="pet-lift"><span class="pet-float">__PET_STAR__</span></span>
+    <span class="pet-hint" id="xiaoxin-help">问问小芯 · 可拖动</span>
+  </button>
+  <aside id="studio-assistant" class="assistant-panel" aria-labelledby="studio-assistant-title" hidden>
+    <header class="assistant-heading">
+      <span class="assistant-avatar" aria-hidden="true">__ASSISTANT_AVATAR__</span>
+      <div><h2 id="studio-assistant-title">小芯 <small>AI 助手</small></h2><p class="note" data-assistant-mode>本地指引</p></div>
+      <button type="button" class="quiet assistant-close" data-assistant-close aria-label="关闭小芯">×</button>
+    </header>
+    <button type="button" class="assistant-context" data-assistant-context title="查看画布上的器件和导线"></button>
+    <ol class="assistant-messages" data-assistant-messages role="log" aria-label="助手对话" aria-live="polite">
+      <li class="assistant-message assistant-welcome" data-role="assistant"><strong>你好，我是小芯</strong><p>告诉我你想做的项目，我会从器件库里列出所需器件。也可以根据画布上的接线写程序。</p><button type="button" data-assistant-prompt="我想做一个自动浇水系统，帮我列出器件清单。">试试「自动浇水需要哪些器件？」</button></li>
+    </ol>
+    <div class="assistant-suggestions" data-assistant-suggestions aria-label="常用问题">
+      <button type="button" data-assistant-prompt="这个项目需要哪些器件？">器件清单</button>
+      <button type="button" data-assistant-prompt="根据当前画布告诉我怎么接线，用什么烧录环境？">接线与环境</button>
+      <button type="button" data-assistant-prompt="根据当前画布和刚才的需求生成代码文件，先预览。">生成代码</button>
+    </div>
+    <form class="assistant-form" data-assistant-form>
+      <textarea data-assistant-question rows="2" maxlength="1600" aria-label="向小芯提问" placeholder="描述项目，或询问画布上的器件…"></textarea>
+      <button type="submit" class="primary" data-assistant-send>发送</button>
+    </form>
+    <p class="note assistant-status" data-assistant-status role="status" hidden></p>
+  </aside>
+  <dialog class="assistant-source" aria-labelledby="assistant-file-title">
+    <header><div><h2 id="assistant-file-title"></h2><p data-code-meta></p></div><button type="button" data-file-dismiss aria-label="关闭代码文件">×</button></header>
+    <div data-code-libraries></div>
+    <pre tabindex="0"><code data-code-body></code></pre>
+    <p data-code-warning></p>
+    <footer><button type="button" data-file-download>下载文件</button><button type="button" class="primary" data-file-insert>一键填入烧录区</button></footer>
+  </dialog>
+  <dialog class="hardware-sheet" aria-labelledby="hardware-title">
+    <header><div><h2 id="hardware-title">实机准备</h2><p data-hardware-meta></p></div><button type="button" data-hardware-close aria-label="关闭实机准备">×</button></header>
+    <div data-hardware-body tabindex="0"></div>
+    <footer><button type="button" data-hardware-export>下载核对单</button><button type="button" data-hardware-source class="primary">下载源码</button></footer>
+  </dialog>
+  __FRONT_PHOTOS__
+</div>
+<style>
+#studio-workbench {
+  color-scheme: light; --ink: #162235; --muted: #526478; --line: #c9dff9; --white: #fff;
+  --blue: #0667cf; --soft: #f5f9ff;
+  position: relative; color: var(--ink); background: var(--white); border: 1px solid var(--line); border-radius: 16px;
+  overflow: hidden; font: 14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;
+}
+#studio-workbench * { box-sizing: border-box; }
+#studio-workbench [hidden] { display: none !important; }
+#studio-workbench h2, #studio-workbench p { margin: 0; }
+#studio-workbench h2 { font-size: 15px; }
+#studio-workbench button, #studio-workbench select, #studio-workbench input, #studio-workbench textarea {
+  color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 8px;
+  padding: 5px 8px; font: inherit; min-width: 0;
+}
+#studio-workbench button, #studio-workbench select, #studio-workbench input { min-height: 34px; }
+#studio-workbench button:not(:disabled), #studio-workbench summary { cursor: pointer; }
+#studio-workbench button:disabled { opacity: .5; }
+#studio-workbench label { color: var(--muted); display: grid; gap: 3px; font-size: 12px; min-width: 0; }
+#studio-workbench .studio-header { padding: 12px 15px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+#studio-workbench .studio-header-actions { display: flex; align-items: center; gap: 6px; }
+#studio-workbench .studio-brand { display: flex; align-items: center; gap: 9px; }
+#studio-workbench .studio-brand strong { display: block; font-size: 16px; }
+#studio-workbench .studio-brand small { display: block; color: var(--muted); font-size: 11px; }
+#studio-workbench .studio-mark { display: block; flex: none; width: 34px; height: 34px; }
+#studio-workbench .studio-mark svg { display: block; width: 100%; height: 100%; }
+#studio-workbench .studio-grid { display: grid; grid-template-columns: minmax(0,2.28fr) minmax(230px,1fr); }
+#studio-workbench .canvas-panel { min-width: 0; }
+#studio-workbench .canvas-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 13px 6px; }
+#studio-workbench .canvas-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+#studio-workbench .canvas-zoom { display: flex; align-items: center; gap: 3px; }
+#studio-workbench .canvas-zoom button[aria-label] { min-width: 34px; font-size: 16px; padding: 2px 6px; }
+#studio-workbench .canvas-zoom output { min-width: 43px; text-align: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#studio-workbench .part-library { position: relative; z-index: 8; }
+#studio-workbench .part-library > summary, #studio-workbench .primary {
+  border: 1px solid var(--blue); background: var(--blue); color: #fff; border-radius: 8px; font-weight: 650;
+}
+#studio-workbench .part-library > summary { list-style: none; padding: 6px 10px; }
+#studio-workbench summary::-webkit-details-marker { display: none; }
+#studio-workbench .library-body {
+  position: absolute; left: 0; top: calc(100% + 7px); width: min(354px, calc(100vw - 36px));
+  background: #fff; border-radius: 12px; border: 1px solid var(--line);
+  box-shadow: 0 8px 22px #14447c22; padding: 10px;
+}
+#studio-workbench .library-body > label input, #studio-workbench .custom-form input { width: 100%; }
+#studio-workbench .library-tabs { display: flex; gap: 5px; margin-bottom: 5px; }
+#studio-workbench .library-tabs button { font-size: 12px; }
+#studio-workbench .library-tabs button[aria-pressed="true"] { background: var(--soft); color: var(--blue); font-weight: 650; }
+#studio-workbench .category-filter { margin-top: 4px; }
+#studio-workbench [data-catalog-count] { margin-top: 4px; }
+#studio-workbench .catalog-page { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 11px; }
+#studio-workbench .catalog-page button { min-height: 26px; }
+#studio-workbench [data-catalog] { padding: 0; margin: 7px 0; list-style: none; }
+#studio-workbench .catalog-item {
+  width: 100%; text-align: left; display: grid; grid-template-columns: 36px minmax(0,1fr) auto;
+  align-items: center; gap: 8px; margin-bottom: 4px; padding: 4px 7px;
+}
+#studio-workbench .catalog-item:hover { background: var(--soft); }
+#studio-workbench .catalog-item img { width: 36px; height: 30px; object-fit: contain; }
+#studio-workbench .catalog-item strong { display: block; font-size: 12px; }
+#studio-workbench .catalog-item small { display: block; color: var(--muted); font-size: 11px; }
+#studio-workbench .catalog-item .add-text { color: var(--blue); font-size: 12px; font-weight: 600; }
+#studio-workbench .source-link { display: inline-block; font-size: 11px; color: var(--blue); margin: 0 0 5px 7px; }
+#studio-workbench .catalog-item.index-item { grid-template-columns: minmax(0,1fr) auto; }
+#studio-workbench .catalog-item.index-item { border: 1px solid var(--line); border-radius: 8px; }
+#studio-workbench .catalog-item.index-item strong { overflow-wrap: anywhere; }
+#studio-workbench .custom-form { border-top: 1px solid var(--line); padding-top: 7px; font-size: 12px; }
+#studio-workbench .library-body:has(.custom-form[open]) > :not(.custom-form) { display: none; }
+#studio-workbench .custom-form[open] { border-top: 0; padding-top: 0; }
+#studio-workbench .custom-form label, #studio-workbench .custom-form button { margin-top: 4px; }
+#studio-workbench .note { color: var(--muted); font-size: 11px; display: block; }
+#studio-workbench .quiet { color: var(--muted); font-size: 12px; }
+#studio-workbench .scene {
+  position: relative; height: clamp(300px, 57vw, 620px); isolation: isolate; overflow: hidden; overflow: clip;
+  touch-action: none; user-select: none; cursor: grab;
+  background: radial-gradient(#dfeeff 1px,transparent 1px) 0 0 / 18px 18px;
+}
+#studio-workbench[data-live-web] .scene { height: clamp(300px, min(57vw, 100svh - 150px), 620px); }
+#studio-workbench .scene-world { position: absolute; inset: 0; transform-origin: 0 0; pointer-events: none; }
+#studio-workbench .device { position: absolute; margin: 0; pointer-events: auto; }
+#studio-workbench .photo { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab; }
+#studio-workbench .scene.is-panning, #studio-workbench .scene.is-panning .photo, #studio-workbench .photo:active { cursor: grabbing; }
+#studio-workbench .photo img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }
+#studio-workbench .device-caption {
+  position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 3px; white-space: nowrap; max-width: 99%;
+  color: var(--muted); font-size: 11px; background: #fff;
+}
+#studio-workbench .device-caption span { overflow: hidden; text-overflow: ellipsis; }
+#studio-workbench .device-caption button { min-height: 20px; padding: 0 3px; font-size: 11px; color: var(--blue); }
+#studio-workbench .device-caption button[aria-pressed="true"] { color: #fff; background: var(--blue); }
+#studio-workbench .pixels {
+  position: absolute; inset: 16.6% 4% 31.7% 2.4%; pointer-events: none;
+  padding: 12% 5% 4%; background: #030506; color: #84eaff; text-shadow: 0 0 7px #54d3fb;
+  font: 700 clamp(8px,1.32vw,15px)/1.2 Consolas,monospace; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden;
+}
+#studio-workbench .wires { position: absolute; width: 100%; height: 100%; inset: 0; overflow: visible; z-index: 3; pointer-events: none; }
+#studio-workbench .wires path { fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+#studio-workbench .pin {
+  position: absolute; transform: translate(-50%,-50%); z-index: 4; display: grid; place-items: center;
+  width: 13px; height: 13px; min-height: 0; padding: 0; border: 0; background: transparent;
+}
+#studio-workbench .pin b {
+  height: 5px; width: 5px; border-radius: 50%; background: #fff; border: 1px solid #394962;
+  box-shadow: 0 0 0 1px #ffffffa0;
+}
+#studio-workbench .pin .pin-label {
+  position: absolute; z-index: 1; display: none; pointer-events: none;
+  background: #fff; border: 1px solid var(--line); border-radius: 4px; color: var(--ink);
+  font: 600 10px/1.25 Consolas,monospace; white-space: nowrap; padding: 1px 3px;
+}
+#studio-workbench .device.show-labels .pin .pin-label { display: block; }
+#studio-workbench .device[data-layout="bottom"].show-labels .device-caption { top: calc(100% + 20px); }
+#studio-workbench .device[data-layout="wide"].show-labels .pin[data-edge="top"] .pin-label,
+#studio-workbench .device[data-layout="wide"].show-labels .pin[data-edge="bottom"] .pin-label { writing-mode: vertical-rl; font-size: 9px; }
+#studio-workbench .pin[data-edge="left"] .pin-label { right: calc(100% + 1px); }
+#studio-workbench .pin[data-edge="right"] .pin-label { left: calc(100% + 1px); }
+#studio-workbench .pin[data-edge="top"] .pin-label,
+#studio-workbench .pin[data-edge="bottom"] .pin-label { left: 50%; transform: translateX(-50%); }
+#studio-workbench .pin[data-edge="top"] .pin-label { bottom: calc(100% + var(--label-gap, 0px)); }
+#studio-workbench .pin[data-edge="bottom"] .pin-label { top: calc(100% + var(--label-gap, 0px)); }
+#studio-workbench .pin[data-connected="true"] b, #studio-workbench .pin[aria-pressed="true"] b { height: 8px; width: 8px; border-color: var(--blue); }
+#studio-workbench .pin[aria-pressed="true"] b { box-shadow: 0 0 0 2px #0667cf80; }
+#studio-workbench .wiring-footer { border-top: 1px solid var(--line); padding: 9px 13px 12px; }
+#studio-workbench .wire-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+#studio-workbench .wire-list button { min-height: 26px; font: 11px/1.3 Consolas,monospace; padding-inline: 6px; }
+#studio-workbench .wire-list b { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 4px; }
+#studio-workbench .pin-tools { display: none; }
+#studio-workbench .pin-inspector { margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--line); }
+#studio-workbench .pin-inspector summary { color: var(--blue); font-size: 12px; }
+#studio-workbench .pin-inspector-head { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 5px 0; }
+#studio-workbench .pin-inspector-head .pin-toggle { display: flex; align-items: center; gap: 4px; }
+#studio-workbench .pin-toggle input { min-height: 20px; }
+#studio-workbench [data-pin-map] { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+#studio-workbench [data-pin-map] button { font: 11px/1.4 Consolas,monospace; min-height: 28px; }
+#studio-workbench [data-build-tool] { color: var(--muted); font-size: 11px; }
+#studio-workbench .program {
+  min-width: 0; border-left: 1px solid var(--line); padding: 12px 13px; display: flex; flex-direction: column; gap: 9px;
+}
+#studio-workbench .program select { width: 100%; }
+#studio-workbench textarea {
+  width: 100%; min-height: 312px; resize: vertical; background: var(--soft);
+  font: 11px/1.55 Consolas,monospace; overflow-wrap: anywhere;
+}
+#studio-workbench .program-actions { display: flex; gap: 6px; }
+#studio-workbench .program-actions button { flex: 1; }
+#studio-workbench .weather-settings { margin: 0; padding: 6px 8px 8px; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+#studio-workbench .weather-settings legend { color: var(--muted); padding: 0 4px; font-size: 12px; }
+#studio-workbench .weather-settings > div { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin-bottom: 5px; }
+#studio-workbench .pixels.weather-frame { padding: 0; display: block; }
+#studio-workbench .weather-frame svg { display: block; width: 100%; height: 100%; }
+#studio-workbench .weather-frame text { white-space: pre; text-shadow: none; }
+#studio-workbench .project-links { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+#studio-workbench .project-links a { color: var(--blue); text-underline-offset: 3px; }
+#studio-workbench .project-links a[aria-current] { color: var(--ink); font-weight: 700; }
+#studio-workbench .car-remote-tools { grid-template-columns: repeat(auto-fit,minmax(55px,1fr)); }
+#studio-workbench .device-output {
+  position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); top: 4%; max-width: 96%;
+  padding: 1px 5px; border-radius: 5px; background: #fff; color: var(--blue);
+  font-size: 10px; white-space: nowrap; box-shadow: 0 1px 4px #16223525; pointer-events: none;
+}
+#studio-workbench .device-output[data-live="true"] { background: #eaf4ff; font-weight: 650; }
+#studio-workbench .device .remote-key {
+  position: absolute; z-index: 5; padding: 0; min-height: 0; width: 22%; aspect-ratio: 1;
+  transform: translate(-50%,-50%); color: transparent; border-color: transparent; background: transparent;
+}
+#studio-workbench .device .remote-key:active { background: #6ec5ff45; }
+#studio-workbench .programming { display: grid; gap: 8px; }
+#studio-workbench .editor-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+#studio-workbench .editor-heading button { min-height: 26px; padding-block: 2px; }
+#studio-workbench [data-breadboard] .pin { width: 9px; height: 9px; }
+#studio-workbench [data-breadboard] .pin:not([data-connected="true"]):not([aria-pressed="true"]) b { border-color: transparent; background: transparent; box-shadow: none; }
+#studio-workbench [data-breadboard].show-labels .pin:not(:hover):not(:focus-visible) .pin-label { display: none; }
+#studio-workbench .generator-wave {
+  position: absolute; top: 29.8%; left: 15.2%; width: 37.3%; height: 23.3%;
+  z-index: 1; color: #81e9ff; pointer-events: none;
+}
+#studio-workbench .generator-wave svg { width: 100%; height: 100%; display: block; }
+#studio-workbench .car-wheel {
+  position: absolute; z-index: 1; top: 25%; width: 12%; height: 30%; border-radius: 30%;
+  opacity: .84; pointer-events: none;
+  background: repeating-linear-gradient(to bottom,#8cd5ff 0px,#8cd5ff 3px,transparent 3px,transparent 10px);
+  animation: studio-wheel var(--wheel-period,.45s) linear infinite;
+}
+#studio-workbench .car-wheel[data-reverse="true"] { animation-direction: reverse; }
+#studio-workbench .car-wheel[data-wheel="left"] { left: 8.2%; }
+#studio-workbench .car-wheel[data-wheel="right"] { right: 8.2%; }
+@keyframes studio-wheel { to { background-position-y: 20px; } }
+@media (prefers-reduced-motion: reduce) {
+  #studio-workbench .car-wheel { animation: none; }
+}
+#studio-workbench [data-flash-state] { color: var(--muted); font-size: 11px; }
+#studio-workbench .monitor { border-top: 1px solid var(--line); padding: 13px 15px 16px; }
+#studio-workbench .monitor-heading, #studio-workbench .monitor-preview-head {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 5px 12px;
+}
+#studio-workbench .monitor-grid { display: grid; grid-template-columns: minmax(175px, 1fr) minmax(0, 2.2fr); gap: 16px; margin-top: 9px; }
+#studio-workbench .monitor-settings { display: grid; align-content: start; gap: 8px; min-width: 0; }
+#studio-workbench .monitor-preview { border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; background: var(--soft); min-width: 0; }
+#studio-workbench .monitor-preview[data-format="phone"] { max-width: 300px; border-radius: 17px; border-width: 2px; }
+#studio-workbench .monitor-fields { display: grid; gap: 4px; margin: 6px 0 0; }
+#studio-workbench .monitor-fields > div { border-top: 1px solid var(--line); padding-top: 4px; }
+#studio-workbench .monitor-fields dt { font-size: 12px; color: var(--muted); }
+#studio-workbench .monitor-fields dd { margin: 2px 0; color: var(--blue); white-space: pre-line; overflow-wrap: anywhere; font: 600 15px/1.4 Consolas,monospace; }
+#studio-workbench .monitor-transport a { color: var(--blue); }
+#studio-workbench .monitor-transport { display: grid; gap: 6px; }
+#studio-workbench [data-share-details] { display: grid; justify-items: start; gap: 6px; }
+#studio-workbench [data-share-details] details { width: 100%; }
+#studio-workbench [data-share-details] label { width: 100%; }
+#studio-workbench [data-share-details] input { width: 100%; }
+#studio-workbench .assistant-panel {
+  position: absolute; z-index: 22; top: 64px; right: 13px; width: min(402px, 100% - 26px);
+  display: flex; flex-direction: column; gap: 8px; max-height: min(530px, 100% - 78px);
+  padding: 12px; border: 1px solid var(--line); border-radius: 15px; background: var(--white);
+  box-shadow: 0 12px 34px #173a6229;
+}
+#studio-workbench[data-live-web] .assistant-panel {
+  position: fixed; top: auto; bottom: 70px; right: 18px;
+  width: min(402px, 100vw - 36px); max-height: min(570px, 100svh - 85px);
+}
+#studio-workbench .assistant-heading { display: flex; align-items: center; gap: 9px; }
+#studio-workbench .assistant-heading .assistant-close { margin-left: auto; min-width: 34px; padding: 1px; font-size: 20px; }
+#studio-workbench .assistant-context {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 6px; border-bottom: 1px solid var(--line);
+}
+#studio-workbench .assistant-messages {
+  display: flex; flex: 1 1 auto; flex-direction: column; gap: 8px; list-style: none;
+  margin: 0; padding: 0 3px 2px 0; min-height: 68px; overflow: auto; overscroll-behavior: contain;
+}
+#studio-workbench .assistant-message {
+  align-self: flex-start; width: fit-content; max-width: 100%; padding: 8px 10px;
+  background: var(--soft); border-radius: 9px; font-size: 12px; overflow-wrap: anywhere;
+}
+#studio-workbench .assistant-message > p { white-space: pre-wrap; }
+#studio-workbench .assistant-message[data-role="user"] { align-self: flex-end; max-width: 86%; background: #e9f3ff; }
+#studio-workbench .assistant-message ul { margin: 5px 0 0; padding-left: 18px; }
+#studio-workbench .assistant-message details { margin-top: 6px; }
+#studio-workbench .assistant-message details summary { color: var(--blue); }
+#studio-workbench .assistant-message pre {
+  margin: 5px 0; max-height: 150px; overflow: auto; padding: 6px; border-radius: 5px;
+  background: var(--white); font: 11px/1.5 Consolas,monospace;
+}
+#studio-workbench .assistant-message [data-assistant-insert] { margin-top: 6px; min-height: 29px; font-size: 12px; }
+#studio-workbench .assistant-suggestions { display: flex; flex-wrap: wrap; gap: 4px; }
+#studio-workbench .assistant-suggestions button { min-height: 27px; padding: 2px 6px; font-size: 11px; color: var(--blue); }
+#studio-workbench .assistant-form { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px; align-items: end; }
+#studio-workbench .assistant-form textarea { min-height: 42px; max-height: 72px; resize: none; font: inherit; }
+#studio-workbench .assistant-form button { min-height: 38px; }
+#studio-workbench .assistant-status { color: var(--blue); }
+__RESULTS_CSS__
+@media (max-width: 580px) {
+  #studio-workbench .monitor-grid { grid-template-columns: minmax(0,1fr); }
+  #studio-workbench .monitor-preview[data-format="phone"] { width: 100%; }
+}
+@media (max-width: 750px) {
+  #studio-workbench .studio-grid { grid-template-columns: minmax(0,1fr); }
+  #studio-workbench .program { border-left: 0; border-top: 1px solid var(--line); }
+  #studio-workbench .pin-tools { display: flex; align-items: end; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  #studio-workbench .pin-tools select { width: 111px; }
+  #studio-workbench .pin-tools select, #studio-workbench .pin-tools button { min-height: 44px; }
+  #studio-workbench .pin { width: clamp(7px,1.5vw,13px); height: clamp(7px,1.5vw,13px); }
+  #studio-workbench .device.show-labels .pin .pin-label { display: none; }
+}
+@media (pointer: coarse) {
+  #studio-workbench .canvas-zoom button { min-width: 44px; min-height: 44px; }
+  #studio-workbench .assistant-form button { min-height: 44px; }
+  #studio-workbench .assistant-form textarea { font-size: 16px; }
+}
+__CREATION_CSS__
+</style>
+<script>
+__STUDIO_SCRIPT__
+</script>

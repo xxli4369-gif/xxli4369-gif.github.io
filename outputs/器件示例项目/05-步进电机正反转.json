@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "name": "步进电机正反转",
+  "type": "create",
+  "example": "stepper",
+  "parts": [
+    {
+      "id": "part-1",
+      "key": "esp",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "part-2",
+      "key": "a4988",
+      "x": 365,
+      "y": 126
+    },
+    {
+      "id": "part-3",
+      "key": "nema17",
+      "x": 720,
+      "y": -8
+    },
+    {
+      "id": "part-4",
+      "key": "dc12",
+      "x": 695,
+      "y": 341
+    }
+  ],
+  "wires": [
+    [
+      "part-1:D19",
+      "part-2:DIR"
+    ],
+    [
+      "part-1:D18",
+      "part-2:STEP"
+    ],
+    [
+      "part-1:GND-R",
+      "part-2:EN"
+    ],
+    [
+      "part-1:3V3",
+      "part-2:RST"
+    ],
+    [
+      "part-1:3V3",
+      "part-2:SLP"
+    ],
+    [
+      "part-1:3V3",
+      "part-2:VDD"
+    ],
+    [
+      "part-1:GND-R",
+      "part-2:GND"
+    ],
+    [
+      "part-2:1A",
+      "part-3:A+"
+    ],
+    [
+      "part-2:1B",
+      "part-3:A-"
+    ],
+    [
+      "part-2:2A",
+      "part-3:B+"
+    ],
+    [
+      "part-2:2B",
+      "part-3:B-"
+    ],
+    [
+      "part-2:VMOT",
+      "part-4:+ 正极"
+    ],
+    [
+      "part-2:GND-M",
+      "part-4:− 负极"
+    ]
+  ],
+  "custom": [],
+  "target": "part-1",
+  "ide": "arduino",
+  "drafts": [
+    [
+      "part-1:arduino",
+      "// 整步演示 · 200 步为一圈，每 4 秒改变方向\nconst int STEP_PIN = 18;\nconst int DIR_PIN = 19;\n\nvoid setup() {\n  pinMode(STEP_PIN, OUTPUT);\n  pinMode(DIR_PIN, OUTPUT);\n}\n\nvoid loop() {\n  int forward = (millis() / 4000) % 2 == 0;\n  digitalWrite(DIR_PIN, forward);\n  digitalWrite(STEP_PIN, HIGH);\n  delay(40);\n  digitalWrite(STEP_PIN, LOW);\n  delay(40);\n}"
+    ]
+  ],
+  "preferences": [],
+  "values": {
+    "weather-temperature": "26.5",
+    "weather-humidity": "58",
+    "weather-address": "60",
+    "mic-level": "30",
+    "car-surface": "light"
+  }
+}

@@ -1,0 +1,14 @@
+{$DOMAIN} {
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        X-Frame-Options SAMEORIGIN
+        Strict-Transport-Security "max-age=2592000"
+    }
+    @static path / /library /explore /projects /catalog.json *.css *.js
+    encode @static zstd gzip
+    reverse_proxy studio:8765 {
+        header_up X-Real-IP {remote_host}
+        flush_interval -1
+    }
+}

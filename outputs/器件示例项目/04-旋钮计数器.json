@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "name": "旋钮计数器",
+  "type": "create",
+  "example": "ky040",
+  "parts": [
+    {
+      "id": "part-1",
+      "key": "esp",
+      "x": 241,
+      "y": 0
+    },
+    {
+      "id": "part-2",
+      "key": "ky040",
+      "x": -30,
+      "y": 71,
+      "level": 0,
+      "pressed": false
+    },
+    {
+      "id": "part-3",
+      "key": "oled",
+      "x": 621,
+      "y": 89
+    }
+  ],
+  "wires": [
+    [
+      "part-1:D26",
+      "part-2:CLK"
+    ],
+    [
+      "part-1:D27",
+      "part-2:DT"
+    ],
+    [
+      "part-1:D25",
+      "part-2:SW"
+    ],
+    [
+      "part-1:GND-L",
+      "part-2:GND"
+    ],
+    [
+      "part-1:3V3",
+      "part-2:+"
+    ],
+    [
+      "part-1:D21",
+      "part-3:SDA"
+    ],
+    [
+      "part-1:D22",
+      "part-3:SCL"
+    ],
+    [
+      "part-1:3V3",
+      "part-3:VCC"
+    ],
+    [
+      "part-1:GND-R",
+      "part-3:GND"
+    ]
+  ],
+  "custom": [],
+  "target": "part-1",
+  "ide": "arduino",
+  "drafts": [
+    [
+      "part-1:arduino",
+      "#include <Wire.h>\n#include <Adafruit_GFX.h>\n#include <Adafruit_SSD1306.h>\nAdafruit_SSD1306 screen(128, 64, &Wire, -1);\nint position = 0;\nint previous = 0;\n\nvoid setup() {\n  Serial.begin(115200);\n  pinMode(26, INPUT);\n  pinMode(27, INPUT);\n  pinMode(25, INPUT_PULLUP);\n  Wire.begin(21, 22);\n  screen.begin(SSD1306_SWITCHCAPVCC, 0x3C);\n  screen.setTextColor(SSD1306_WHITE);\n  screen.setTextSize(1);\n}\n\nvoid loop() {\n  int clk = digitalRead(26);\n  int dt = digitalRead(27);\n  if (clk && !previous) {\n    position = position + (dt ? 1 : -1);\n  }\n  previous = clk;\n  if (!digitalRead(25)) position = 0;\n  screen.clearDisplay();\n  screen.setCursor(0, 0);\n  screen.println(\"COUNT\");\n  screen.println(position);\n  screen.display();\n  Serial.println(position);\n  delay(20);\n}\n"
+    ]
+  ],
+  "preferences": [],
+  "values": {
+    "weather-temperature": "26.5",
+    "weather-humidity": "58",
+    "weather-address": "60",
+    "mic-level": "30",
+    "car-surface": "light"
+  }
+}

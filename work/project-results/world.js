@@ -1,0 +1,932 @@
+import {types,actions,slots,colors,isShape,accepts,senses,worldData,object,isBelow,prepare,advanceScene,reposition,createEnergy,supplies,branchParts,deviceSpec,automaticValues} from "./world-model.js";
+import {clamp,round,modes,compareRun} from "./stage-model.js";
+import {drawMap} from "./stage-map.js";
+function el(tag,cls,text){
+ const node=document.createElement(tag);if(cls)node.className=cls;if(text!=null)node.textContent=text;return node;
+}
+function btn(text,fn,cls){const b=el("button",cls,text);b.type="button";b.onclick=fn;return b;}
+function select(title,pairs,current,fn){
+ const sel=el("select");sel.setAttribute("aria-label",title);for(const [id,text] of pairs)sel.add(new Option(text,id));
+ sel.value=current||"";sel.onchange=()=>fn(sel.value);return sel;
+}
+function field(label,input){const f=el("label","we-field");f.append(el("span",null,label),input);return f;}
+const note=text=>el("p","we-note",text),title=text=>el("h3",null,text);
+const join=(...items)=>{const row=el("div","we-row");row.append(...items);return row;};
+const moving=o=>["rover","flight"].includes(o.kind);
+// The workbench owns routing. Reuse its pin positions and paths in a read-only view.
+function circuitView(A,card){
+ const ns="http://www.w3.org/2000/svg";
+ function make(parent,name,attrs,text){
+   const item=document.createElementNS(ns,name);
+   for(const [key,val] of Object.entries(attrs))item.setAttribute(key,val);
+   if(text!=null)item.textContent=text;
+   parent.append(item);return item;
+ }
+ const svg=make(card,"svg",{class:"we-wiring",role:"img","aria-label":"当前项目的器件和接线"});
+ const g=make(svg,"g",{});
+ const textStyle={fill:"#182e49","font-weight":"600","font-size":18,"text-anchor":"middle"};
+ for(const p of A.items){
+   const {x,y,model:{width,height,src}}=p;
+   if(src)make(g,"image",{href:src,x,y,width,height});
+   else make(g,"rect",{x,y,width,height,rx:10,fill:"#e8f2ff",stroke:"#99bbec"});
+   const label=make(g,"text",{...textStyle,x:x+width/2,y:src?y+height+45:y+height/2},p.label);
+   if(label.getComputedTextLength()>width+42){label.setAttribute("textLength",width+42);label.setAttribute("lengthAdjust","spacingAndGlyphs");}
+ }
+ for(const path of A.root.querySelectorAll(".scene-world .wires path")){
+   const color=path.getAttribute("stroke");
+   const line=make(g,"path",{d:path.getAttribute("d"),stroke:color,"stroke-width":3,"stroke-linejoin":"round",fill:"none"});
+   for(const n of [0,line.getTotalLength()]){
+     const {x,y}=line.getPointAtLength(n);
+     make(g,"circle",{cx:x,cy:y,r:6,fill:"#fff",stroke:color,"stroke-width":2});
+   }
+ }
+ const box=g.getBBox(),w=box.width+54,h=box.height+54;
+ const cx=box.x+box.width/2,cy=box.y+box.height/2;
+ let zoom=1,x=cx,y=cy,drag;
+ function render(){
+   x=Math.min(cx+w/2,Math.max(cx-w/2,x));y=Math.min(cy+h/2,Math.max(cy-h/2,y));
+   svg.setAttribute("viewBox",[x-w/(2*zoom),y-h/(2*zoom),w/zoom,h/zoom].join(" "));
+ }
+ function scale(f,anchor={x,y}){
+   const prev=zoom;zoom=Math.max(1,Math.min(12,zoom*f));
+   x=zoom===1?cx:anchor.x+(x-anchor.x)*prev/zoom;
+   y=zoom===1?cy:anchor.y+(y-anchor.y)*prev/zoom;
+   render();
+ }
+ svg.addEventListener("wheel",e=>{
+   e.preventDefault();
+   const at=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+   scale(Math.exp(-e.deltaY*(e.deltaMode ? .05 : .002)),at);
+ },{passive:false});
+ svg.onpointerdown=e=>{
+   if(!e.isPrimary||e.button!==0)return;
+   svg.setPointerCapture(e.pointerId);
+   drag={id:e.pointerId,x,y,px:e.clientX,py:e.clientY,s:svg.getScreenCTM().a};
+ };
+ svg.onpointermove=e=>{
+   if(drag?.id!==e.pointerId)return;
+   x=drag.x-(e.clientX-drag.px)/drag.s;y=drag.y-(e.clientY-drag.py)/drag.s;render();
+ };
+ svg.onlostpointercapture=()=>{drag=null};
+ render();
+ return {zoom:scale,view:()=>scale(0)};
+}
+
+export function mountStage(A){
+ let wiring;
+ let doc=worldData(A.settings?.world),model,selected="",active=false,closed=false,view,frame,canvas,drag,serial=0;
+ let loading=false,passive=false,paused=false;
+ let accum=0,last=performance.now(),paintAt=0,drawAt=0,toastTimer;
+ const lifecycle=new AbortController(),history=[],future=[];
+ const opened=new Set();
+ const out=A.outputs,sensors=A.items.filter(senses),plates=A.items.filter(p=>p.model.key==="plate-xy");
+ const temperatureDemo=["lm35","tmp36","mcp9700"].includes(A.example)&&sensors.some(p=>p.model.key===A.example);
+ const stage=el("section","sim-stage we");
+ stage.setAttribute("aria-label","自由场景编辑器");
+ stage.innerHTML=`<header><button data-back>‹ 返回工作台</button><div class="stage-title"><strong></strong><span>自由场景</span></div><div data-modes></div><button data-share>连接与遥控</button><button class="primary" data-play>▶ 运行项目</button></header>
+ <div class="we-layout">
+  <aside class="we-list"><div class="we-section"><button data-add class="primary">＋ 添加物体</button><button data-import>从接线图添加</button></div>
+   <div class="we-tree-head"><b>场景物体</b><span></span></div><div class="we-tree"></div>
+   <button data-env>场地与环境</button>
+  </aside>
+  <section class="we-viewport"><div class="we-canvas"></div>
+   <div class="we-tools"><div><button data-undo title="撤销" aria-label="撤销">↶</button><button data-redo title="重做" aria-label="重做">↷</button></div>
+    <div><button data-camera="normal">视角复位</button><button data-camera="top">俯视</button><button data-camera="focus">聚焦</button></div></div>
+   <div class="we-empty"><strong>搭建自己的仿真场景</strong><p>从物体库开始，或带入接线图里的执行器和探头。</p><button data-begin class="primary">＋ 添加第一个物体</button></div>
+   <div class="we-foot"><span data-message role="status"></span><div class="we-dock"><button data-list>物体</button><button data-plus>＋</button><span data-state></span><button data-minus>−</button><button data-props>属性</button></div></div>
+  </section>
+  <aside class="we-side"></aside>
+  <div class="we-picker" hidden><div><b>添加物体</b><button aria-label="关闭物体库" data-hide>×</button></div><input data-query placeholder="搜索物体" aria-label="搜索物体"><section></section></div>
+ </div>`;
+ const q=s=>stage.querySelector(s),all=s=>[...stage.querySelectorAll(s)];
+ const side=q(".we-side"),tree=q(".we-tree"),palette=q(".we-picker"),area=q(".we-canvas");
+ const excluded=[...A.root.children].filter(n=>n.id!=="studio-monitor"&&!n.inert);
+ excluded.forEach(n=>{n.inert=true;n.dataset.stageInert="";});A.root.append(stage);A.root.dataset.stage="open";
+ const current=()=>doc.items.find(o=>o.id===selected);
+ const lookup=id=>doc.items.find(o=>o.id===id);
+ const persist=()=>A.save(structuredClone(doc));
+ function message(text){
+   clearTimeout(toastTimer);q("[data-message]").textContent=text;
+   if(text)toastTimer=setTimeout(()=>message(""),5200);
+ }
+ function checkpoint(){
+   history.push(structuredClone(doc));if(history.length>50)history.shift();future.length=0;
+ }
+ function change(fn){checkpoint();fn();commit();}
+ function commit(){
+   model=prepare(doc,A);persist();sync();display();
+ }
+ function travel(from,to){
+   if(active||!from.length)return;
+   to.push(doc);doc=from.pop();if(!current())selected="";commit();
+ }
+ function place(kind,props={}){
+   if(doc.items.length>=100)return;
+   while(lookup("w"+(++serial))){}
+   let x=0,z=0;
+   for(let i=0;i<180;i++){
+     const step=i===0?0:1.5*Math.ceil(Math.sqrt(i)/2);
+     x=round(step*Math.cos(i*2.4));z=round(step*Math.sin(i*2.4));
+     if(Math.abs(x)<doc.width/2-.5&&Math.abs(z)<doc.depth/2-.5&&!doc.items.some(o=>Math.hypot(o.x-x,o.z-z)<1.38))break;
+   }
+   const o=object(kind,"w"+serial,{x:clamp(x,-doc.width/2+.3,doc.width/2-.3),z:clamp(z,-doc.depth/2+.3,doc.depth/2-.3),...props});
+   if(!props.name){let n=1;while(doc.items.some(a=>a.name===o.name))o.name=types[kind][0]+" "+(++n);}
+   doc.items.push(o);selected=o.id;return o;
+ }
+ function available(o){return out.filter(x=>accepts(o).includes(x.type)&&!doc.items.some(a=>a!==o&&a.inputs.includes(x.id)));}
+ function autoBind(o){
+   if(o.kind==="probe")o.sensor=sensors.find(p=>!doc.items.some(a=>a.sensor===p.id))?.id||"";
+   else o.inputs=available(o).slice(0,slots(o).length).map(c=>c.id);
+ }
+ // This layout contains only editable objects. The sketch and electrical nets drive every output.
+ function room(){
+   Object.assign(doc,{width:8,depth:6,temp:29});
+   function position(kind,props){
+     const o=doc.items.find(n=>n.kind===kind);
+     if(o)Object.assign(o,props);
+   }
+   position("lamp",{name:"入室照明",x:1.55,y:1.5,z:.97,w:.52,h:.55,d:.52,color:"#ffac27"});
+   position("door",{name:"舵机门",reverse:true,x:.65,z:1.04,w:1.33,h:1.84,d:.12,color:"#0778cb"});
+   position("screen",{name:"室温屏",x:-1.42,y:.9,z:-1.39,w:1.53,h:.87,d:.16});
+   position("fan",{name:"通风扇",x:1.87,z:-1.47,w:1.25,h:1.67,d:.7});
+   for(const o of doc.items.filter(o=>o.kind==="probe")){
+     const key=sensors.find(p=>p.id===o.sensor)?.model.key;
+     Object.assign(o,key==="pir"?{x:-.2,z:1.12,y:1.42,rate:2.15}:{x:-2.6,z:-1.25,y:.88});
+   }
+   function part(kind,name,x,y,z,w,h,d,color){
+     place(kind,{name,x,y,z,w,h,d,color,solid:false});
+   }
+   const white="#f2f7fc",stone="#adc5dc",navy="#2b4562",wood="#c88c54";
+   part("box","室内地板",0,0,-.65,6.86,.048,3.52,"#c6d9eb");
+   part("wall","背景墙",0,0,-2.44,7,2.21,.13,white);
+   part("wall","侧墙",-3.44,0,-.67,.14,2.21,3.68,stone);
+   for(const x of [-1.63,1.63]){
+     part("box","窗框",x,1.02,-2.33,2.45,1,.08,navy);
+     for(const sign of [-1,1])part("box","窗玻璃",x+sign*.59,1.09,-2.27,1.11,.86,.08,"#87cbf5");
+   }
+   part("box","工作台",-1.6,.73,-1.42,2.94,.16,1.14,wood);
+   for(const x of [-2.77,-.44])part("box","桌腿",x,0,-1.42,.19,.76,.93,navy);
+   part("cyl","座椅",-.98,.5,-.25,.71,.15,.71,"#0077df");part("cyl","椅脚",-.98,0,-.25,.23,.5,.23,navy);
+   part("box","探头支架",-.19,0,1.06,.32,1.42,.27,navy);
+   part("box","灯柱",1.55,0,.97,.18,1.5,.18,navy);
+   for(const [x,w] of [[-1.9,2.98],[2.6,1.58]])part("wall","前隔断",x,0,1.07,w,.56,.17,stone);
+   part("box","门垫",.68,0,1.77,1.55,.034,.84,"#42b3a3");
+   part("person","拖动我进出房间",1.04,0,1.96,.53,1.33,.53,"#ff7434");
+ }
+ function dyno(){
+   Object.assign(doc,{width:5,depth:4});
+   const gear={dynamic:true,link:"gear",axis:"y",h:.18,y:.56,damping:.1};
+   const drive=place("cyl",{...gear,x:-.9,z:0,w:1.06,mass:.085,teeth:18,name:"主动齿轮",color:"#1164c9",shaft:true,inputs:[out.find(c=>c.type==="wheel")?.id||""]});
+   place("cyl",{...gear,x:.77,z:0,w:2.12,mass:.115,teeth:36,name:"从动齿轮",color:"#0a938b",anchor:drive.id});
+   for(const x of [-.9,.77])place("cyl",{name:"轴承座",x,z:0,y:.12,w:.34,d:.34,h:.42,color:"#314960"});
+   place("box",{name:"试验台底座",x:.18,y:0,z:0,w:3.95,h:.12,d:2.58,color:"#8ea7c3"});
+   selected="";
+ }
+ function balance(){
+   Object.assign(doc,{width:7,depth:4.4});
+   const motor=out.find(c=>c.type==="wheel"),axes=out.filter(c=>c.type==="joint");
+   const position=A.items.find(p=>p.model.key==="plate-xy");
+   const base=place("box",{name:"运输滑台",x:-1.36,z:0,y:.12,w:1.22,h:.23,d:.96,color:"#1267c7",
+    motion:"slide",inputs:[motor?.id||""],rate:1.05,response:.38,travel:3.3});
+   const plate=place("plate",{x:0,z:0,y:.69,parent:base.id,response:.08,inputs:axes.slice(0,2).map(c=>c.id),sensor:position?.id});
+   const ball=place("ball",{x:-1.22,z:-.09,y:.927,w:.30,dynamic:true,name:"自由小球",color:"#ff8521",mass:.16,bounce:.12});
+   plate.target=ball.id;
+   place("cyl",{name:"俯仰支座",x:0,y:.23,z:0,parent:base.id,w:.41,d:.41,h:.43,color:"#274060"});
+   place("cyl",{name:"万向节",x:0,y:.59,z:0,parent:base.id,w:.58,d:.58,h:.10,color:"#00ac99"});
+   for(const side of [-1,1]){
+     place("box",{name:"导轨",x:0,y:.012,z:.36*side,w:5.9,h:.085,d:.10,color:"#6b87a6"});
+     place("box",{name:"滑块",x:0,y:-0,z:.36*side,w:1.1,h:.28,d:.12,color:"#20426a",parent:base.id});
+     place("box",{name:"行程端点",x:side*2.9,y:0,z:0,w:.16,h:.22,d:1.18,color:"#243e58"});
+   }
+   selected="";
+ }
+ function cargo(o){
+   const p=model.states.get(o.id);
+   if(doc.items.length>=100)return message("场景已满。");
+   change(()=>{
+     const n=place("ball",{x:p.x,z:p.z,y:p.y+o.h+.01,w:Math.min(.32,o.w*.35,o.d*.35),dynamic:true});
+     if(o.kind==="plate")o.target=n.id;
+   });
+ }
+ function add(kind){
+   if(active)return;
+   if(doc.items.length>=100){message("当前场景最多放置 100 个物体。");return;}
+   change(()=>{
+     const o=place(kind,kind==="ball"?{dynamic:true,y:1.3}:{});
+     autoBind(o);
+     if(kind==="plate")o.sensor=plates.find(p=>!doc.items.some(t=>t.sensor===p.id))?.id||"";
+   });
+   palette.hidden=true;stage.dataset.drawer="";message("拖动物体调整位置，属性面板可指定信号来源。");
+ }
+ function bring(){
+   const toUse=out.filter(x=>!doc.items.some(o=>o.inputs.includes(x.id)));
+   const parts=sensors.filter(p=>!doc.items.some(o=>o.sensor===p.id));
+   const before=doc.items.length;
+   if(!parts.length&&!toUse.length)return 0;
+   const pick=(type,kind,count=1)=>{
+     const chosen=toUse.filter(c=>c.type===type).slice(0,count);
+     if(chosen.length<count||doc.items.length>=100)return false;
+     const o=place(kind,{inputs:chosen.map(c=>c.id)});
+     chosen.forEach(c=>toUse.splice(toUse.indexOf(c),1));
+     if(kind==="door")o.name="转动机构 "+serial;
+     return true;
+   };
+   for(const sensor of plates){
+     if(!doc.items.some(t=>t.sensor===sensor.id)&&pick("joint","plate",2))doc.items.at(-1).sensor=sensor.id;
+   }
+   while(pick("wheel","rover",2)){}
+   while(pick("rotor","flight",4)){}
+   for(const ch of toUse.filter(ch=>ch.type==="load")){
+     const kind=["pump","dosing","peristaltic","diaphragm","valve"].includes(ch.key)?"tank":
+       ["fan2","exhaust","peltfan","airpump","vacuum"].includes(ch.key)?"fan":
+       ["linear","solenoid","lockcoil"].includes(ch.key)?"lift":["growlight","ledlamp"].includes(ch.key)?"lamp":"box";
+     place(kind,{inputs:[ch.id],name:ch.label.trim(),motion:kind==="box"?"glow":"fixed"});
+   }
+   for(const [type,kind] of [["lamp","lamp"],["display","screen"],["audio","buzzer"],["joint","door"],["step","door"],["wheel","fan"]])while(pick(type,kind)){}
+   for(const p of parts){
+     const tank=doc.items.find(o=>o.kind==="tank");
+     const car=doc.items.find(o=>o.kind==="rover");
+     let extra={};
+     if(["water","soil"].includes(p.model.key)&&tank)extra={parent:tank.id,x:0,z:0,y:tank.h};
+     if(p.model.key==="line-sensor"&&car)extra={parent:car.id,x:car.w*.5,z:0,y:.1};
+     place("probe",{name:senses(p)+"探头",sensor:p.id,...extra});
+   }
+   return doc.items.length-before;
+ }
+ function copy(){
+   const o=current();if(!o||active)return;
+   if(doc.items.length>=100)return message("场景已满。");
+   change(()=>{const n=place(o.kind,{...o,name:o.name+" 副本",x:Math.min(doc.width/2-.1,o.x+.6),z:o.z+.44,inputs:[],sensor:""});autoBind(n);});
+ }
+ function drop(){
+   if(!current()||active)return;
+   change(()=>{
+     for(const child of doc.items.filter(o=>o.parent===selected))attach(child,"");
+     doc.items=doc.items.filter(o=>o.id!==selected);selected="";
+   });
+ }
+ function attach(o,id){
+   const state=model.states.get(o.id),parent=model.states.get(id);
+   const rot=parent?.yaw||0,c=Math.cos(rot),a=Math.sin(rot);
+   const x=state.x-(parent?.x||0),z=state.z-(parent?.z||0);
+   o.x=round(x*c+z*a);o.z=round(z*c-x*a);o.y=round(Math.max(0,state.y-(parent?.y||0)));
+   o.yaw=round((state.yaw-rot)*180/Math.PI%360);o.parent=id;
+ }
+ function selectObject(id){
+   selected=id||"";stage.dataset.drawer="";sync();
+ }
+ function library(){
+   if(active)return;
+   palette.hidden=!palette.hidden;stage.dataset.drawer="";
+   if(!palette.hidden){q("[data-query]").value="";listKinds();q("[data-query]").focus();}
+ }
+ function listKinds(){
+   const box=q(".we-picker section");box.replaceChildren();
+   for(const [name,keys] of [["驱动与显示","plate lamp fan door lift belt tank buzzer screen"],["运动与感知","rover flight probe person line"],["基础形状","box cyl ball wall"]]){
+     const list=keys.split(" ").filter(k=>(types[k][0]+k).toLowerCase().includes(q("[data-query]").value.trim().toLowerCase()));
+     if(!list.length)continue;
+     const row=el("div","we-types");
+     for(const k of list){const b=btn(types[k][0],()=>add(k));b.dataset.kind=k;const preview=el("i");preview.style.setProperty("--item",types[k][4]);b.prepend(preview);row.append(b);}
+     box.append(title(name),row);
+   }
+   if(!box.children.length)box.append(note("未找到匹配物体。可用基础形状组合新装置。"));
+ }
+ function number(obj,k,label,min,max,step=.01){
+   const automatic=obj.manual&&!obj.manual.includes(k)?automaticValues(model.states.get(obj.id))[k]:undefined;
+   const initial=automatic==null?obj[k]:+automatic.toFixed(6);
+   const n=el("input");n.type="number";n.min=min;n.max=max;n.step=automatic==null?step:"any";n.value=initial;n.dataset.key=k;
+   if(automatic!=null)n.title="来自型号资料。手动输入将覆盖该参数。";
+   n.onchange=()=>{
+     if(!Number.isFinite(n.valueAsNumber)){n.value=initial;return;}
+     const v=+clamp(n.valueAsNumber,min,max).toFixed(6);
+     if(active){obj[k]=v;persist();for(const s of model.states.values())if(s.cfg)s.cfg.wind=doc.wind;}
+     else if(v!==initial)change(()=>{
+       if(obj.manual&&!obj.manual.includes(k)&&["servoNm","lag","noise","quantum","period","resistance","ke","viscous","gear","efficiency"].includes(k))obj.manual.push(k);
+       obj[k]=v;
+       if(k==="w"&&obj.dynamic){
+         if(obj.kind==="ball")obj.h=v;
+         if(["cyl","ball"].includes(obj.kind))obj.d=v;
+       }
+     });
+     n.value=v;
+   };
+   return field(label,n);
+ }
+ function check(o,k,label){
+   const n=el("input");n.type="checkbox";n.checked=!!o[k];n.onchange=()=>change(()=>o[k]=n.checked);
+   const row=el("label","we-check");row.append(n,document.createTextNode(label));return row;
+ }
+ function climate(){
+   side.append(title("环境条件"),join(number(doc,"light","环境光 %",0,100,1),number(doc,"temp","气温 °C",-20,60,.5)),
+     join(number(doc,"rh","湿度 %",0,100,1),number(doc,"smoke","烟雾 %",0,100,1)),number(doc,"wind","横风 m/s",-30,30,.05),join(number(doc,"density","空气密度 kg/m³",0,4,.005),number(doc,"gust","阵风 m/s",0,25,.1)));
+ }
+ function section(label,key,expanded=false){
+   const d=el("details","we-settings"),id=selected+"."+key;
+   d.open=expanded?!opened.has(id):opened.has(id);
+   d.append(el("summary",null,label));
+   d.ontoggle=()=>{if(d.open!==expanded)opened.add(id);else opened.delete(id)};
+   side.append(d);return d;
+ }
+ function motorOptions(o){
+   const d=section("直流电机与负载","motor",o.shaft);
+   d.append(note("有型号数据时按各轴分别计算。通用电机参数为估算值。"),
+     join(number(o,"resistance","绕组电阻 Ω",.05,500,.05),number(o,"ke","反电动势 V·s/rad",.0001,2,.0001)),
+     join(number(o,"gear","减速比",1,1000,1),number(o,"efficiency","传动效率",.05,1)),
+     join(number(o,"loadNm","负载 N·m",0,100,.005),number(o,"viscous","黏性阻尼",0,2,.00005)),
+     join(number(o,"thermalMass","热容 J/K",.1,1000,.1),number(o,"thermalR","热阻 K/W",.1,500,.5)),
+     number(o,"tripTemp","绕组保护温度 °C",30,245,1));
+   if(!o.shaft)d.append(number(o,"inertia","输出轴惯量 kg·m²",.00001,10,.00001),join(number(o,"payload","附加载荷 kg",0,500),number(o,"pulley","轮半径 m",.001,2,.001)));
+ }
+ function sensorOptions(o){
+   const d=section("采样与传感器误差","noise");
+   d.append(note(o.kind==="plate"?"位置误差以毫米计，HIT 只计时序误差。":"噪声和分辨率按温度通道显示，响应时间按湿度通道显示。手动修改后两个通道共用该项。开关量只计时序误差。"),
+     join(number(o,"period","采样周期 ms",0,5000,1),number(o,"sensorDelay","延迟 ms",0,3000,1)),
+     join(number(o,"bias","固定偏差",-200,200,.1),number(o,"noise","噪声标准差",0,100,.1)),
+     join(number(o,"lag","响应时间 ms",0,60000,1),number(o,"quantum","分辨率",0,100,.01)));
+ }
+ function powerOptions(){
+   side.append(number(doc,"seed","噪声随机种子",0,999999,1));
+   for(const s of supplies(A,doc).sort((a,b)=>+b.cell-+a.cell)){
+     const d=section(s.label+" · 供电",s.cfg.id,s.cell);
+     const cfg=s.cfg;
+     const control=(...args)=>{
+       const f=number(cfg,...args),n=f.querySelector("input");
+       n.onchange=()=>{if(!Number.isFinite(n.valueAsNumber)){n.value=cfg[args[0]];return}
+         const v=clamp(n.valueAsNumber,args[2],args[3]);change(()=>{
+           if(!doc.power.includes(cfg))doc.power.push(cfg);cfg[args[0]]=v;
+         });
+       };
+       return f;
+     };
+     if(s.cell)d.append(join(control("soc","初始电量 %",0,100,.1),control("capacity","容量 mAh",1,500000,1)));
+     d.append(join(control("internal","内阻 Ω",.001,100,.001),control("limit","保护电流 A",.01,500,.1)));
+   }
+ }
+ function mechanics(o){
+   side.append(number(o,"drag","空气阻力系数 Cd",0,4,.05));
+   const d=section("机械连接","joints",!!o.link);
+   const choices=[["","无约束"],["hinge","转动关节"],["slide","滑动关节"],["gear","定轴齿轮"],["spring","弹簧阻尼器"],["rod","刚性连杆"],["rope","绳索"]];
+   d.append(field("连接类型",select("连接类型",choices,o.link,v=>change(()=>{o.link=v;o.anchor=""}))));
+   if(!o.link)return;
+   const gear=o.link==="gear",rail=o.link==="slide",hinge=o.link==="hinge";
+   const targets=doc.items.filter(a=>a!==o&&(gear?a.link==="gear"&&a.dynamic:a.solid||moving(a)));
+   const none=gear?"独立主动轮":hinge||rail?"场地固定点":"选择连接对象";
+   d.append(field(gear?"啮合齿轮":"连接对象",select("连接对象",[["",none],...targets.map(a=>[a.id,a.name+" · "+a.id])],o.anchor,v=>change(()=>o.anchor=v))));
+   if(gear||rail||hinge)d.append(field("轴向",select("轴向",["x","y","z"].map(a=>[a,a.toUpperCase()]),o.axis,v=>change(()=>o.axis=v))));
+   if(gear)d.append(number(o,"teeth","齿数",6,100,1),note("两轮选相同轴向，在从动轮选择主动轮。理想啮合按齿数比传递转速和负载。"));
+   if(hinge)d.append(number(o,"pivot","轴心偏移 m",-10,10),number(o,"range","单侧限角 ° · 0 为无限位",0,179,1));
+   if(rail||o.link==="spring"||o.link==="rope")d.append(number(o,"length",rail?"单侧行程 m":o.link==="rope"?"绳长 m":"自由长度 m",.01,50));
+   if(o.link==="spring")d.append(join(number(o,"stiffness","刚度 N/m",.01,20000),number(o,"damper","阻尼 N·s/m",0,500)));
+   if(o.link==="rod")d.append(note("以两物体初始中心距为杆长，两端采用球铰。"));
+ }
+ function datasheets(items,open=false,o=null){
+   if(!items.length||!globalThis.showSpecs)return;
+   const available=items.filter(p=>deviceSpec(p)).length;
+   const panel=section("型号参数 · "+available+" / "+items.length,"data",open);
+   panel.dataset.specs="";
+   panel.append(note("按接线与绑定自动应用。资料参考项不参与计算，未匹配的参数沿用平台估算。"));
+   for(const p of items){
+     const block=el("div","we-part-spec");
+     block.append(el("strong",null,p.label||p.model.name));
+     globalThis.showSpecs(block,p.model);panel.append(block);
+   }
+   if(o&&available){
+     const fields=Object.keys(automaticValues(model.states.get(o.id)));
+     const edits=o.manual.filter(k=>fields.includes(k)||k==="lag"&&deviceSpec(items[0])?.sensing);
+     if(edits.length)panel.append(note("手动覆盖 "+edits.length+" 项"),btn("恢复型号参数",()=>change(()=>{o.manual=o.manual.filter(k=>!edits.includes(k));}),"we-load"));
+     if(items.length>1&&fields.length)panel.append(note("面板显示第一轴的默认值。修改后各轴共用该项。"));
+   }
+ }
+ function properties(o){
+   const name=el("input");name.value=o.name;name.maxLength=26;name.setAttribute("aria-label","物体名称");
+   name.onchange=()=>change(()=>o.name=name.value.trim()||types[o.kind][0]);
+   side.append(title(types[o.kind][0]),name);
+   if(["ball","box","cyl"].includes(o.kind)){
+     const mode=select("物理类型",[["base","固定 / 执行器驱动"],["free","自由刚体"],["motor","自由刚体 · 电机推力"],["shaft","自由刚体 · 电机轴"]],o.shaft?"shaft":o.propulsion?"motor":o.dynamic?"free":"base",v=>change(()=>{
+       if(v!=="base")for(const child of doc.items.filter(t=>t.parent===o.id))attach(child,"");
+       Object.assign(o,object(o.kind,o.id,{...o,dynamic:v!=="base",propulsion:v==="motor",shaft:v==="shaft",link:v==="shaft"?(o.link||"hinge"):o.link,inputs:[]}));
+       autoBind(o);
+     }));
+     side.append(field("物理类型",mode));
+   }
+   if(o.dynamic){
+     side.append(note(o.propulsion?"推力作用于质心，沿物体自身 X 轴。仰角 90° 时沿自身 Y 轴。请按实测推力设置满量程。":o.shaft?"电机对物体施加轴扭矩，可设置关节和传动参数。":"受重力和碰撞影响。运行时可施加冲量，无需绑定执行器。"),number(o,"mass","质量 kg",.001,500,.01),number(o,"damping","角阻尼",0,8,.05));
+   }
+   const state=model.states.get(o.id);
+   const linked=[...new Set([state.probe,...state.used.map(c=>c?.part)].filter(Boolean))];
+   if(linked.length)datasheets(linked,linked.some(p=>deviceSpec(p))&&!!o.manual.length,o);
+   if(o.dynamic)mechanics(o);
+   if(o.kind==="plate"||o.kind==="probe")sensorOptions(o);
+   if(o.kind==="plate"){
+     side.append(field("位置反馈板",select("位置反馈板",[["","无反馈"],...plates.filter(p=>!doc.items.some(t=>t!==o&&t.sensor===p.id)).map(p=>[p.id,p.label])],o.sensor,v=>change(()=>o.sensor=v))),
+       field("追踪物体",select("追踪物体",[["","选择自由刚体"],...doc.items.filter(p=>p.dynamic).map(p=>[p.id,p.name+" · "+p.id])],o.target,v=>change(()=>o.target=v))),
+       join(number(o,"servoNm","5 V 堵转扭矩 N·m",.01,80),number(o,"servoA","堵转电流 A",.05,50)),number(o,"limit","最大偏转 °",1,45,1),number(o,"slew","最大角速度 °/s",1,240,1),note("90° 为中位。X、Z 引脚输出对应坐标，HIT 表示物体在台面附近。位置板为理想化虚拟传感器。"));
+   }
+   if(!o.dynamic&&["box","lift","plate","belt"].includes(o.kind))side.append(btn("＋ 在上方放置小球",()=>cargo(o),"we-load"));
+   if(isShape(o)&&!o.dynamic)side.append(field("运动方式",select("运动方式",Object.entries(actions),o.motion,v=>change(()=>{o.motion=v;autoBind(o); }))));
+   const channels=slots(o);
+   if(channels.length){
+     const options=[["","未绑定"],...out.filter(x=>accepts(o).includes(x.type)).map(x=>[x.id,x.label+" · "+x.id])];
+     channels.forEach((label,i)=>{
+       const sel=select(label,options,o.inputs[i],id=>change(()=>o.inputs[i]=id));sel.dataset.channel=i;side.append(field(label,sel));
+     });
+     if(options.length<2)side.append(note("接线图中没有匹配的执行器。返回工作台添加并接线后再选择。"));
+     const error=model.states.get(o.id).error;if(error)side.append(el("p","we-warn",error+"，该物体不会运行。"));
+   }
+   if(o.kind==="probe"){
+     side.append(field("反馈至器件",select("反馈至器件",[["","未绑定"],...sensors.map(p=>[p.id,p.label+" · "+p.id])],o.sensor,id=>change(()=>o.sensor=id))));
+     const s=model.states.get(o.id),key=s.probe?.model.key;
+     if(s.error)side.append(el("p","we-warn",s.error));
+     if(key==="pir")side.append(number(o,"rate","感应半径 m",.05,20));
+     if(key==="float")side.append(number(o,"level","闭合液位 %",0,100,1));
+     side.append(note((["soil","water"].includes(key)?"将探头放在水箱范围内。":key==="line-sensor"?"安装到底盘上，探头经过黑线时输出低电平。":key==="pir"?"运行时拖动「移动目标」进出探头范围。":"探头按位置与环境条件取样。")+"只有正确供电、接线并读取的程序才会收到数据。"));
+   }
+   side.append(title("位置 · 米"),join(number(o,"x","X",-30,30),number(o,"y","高度 Y",0,20),number(o,"z","Z",-30,30)),number(o,"yaw","朝向 °",-360,360,5));
+   if(!moving(o)&&!o.dynamic){
+     const options=doc.items.filter(p=>!p.dynamic&&!isBelow(doc,p.id,o.id)).map(p=>[p.id,p.name+" · "+p.id]);
+     side.append(field("安装到",select("安装到",[["","场地"],...options],o.parent,id=>change(()=>attach(o,id)))));
+     if(o.parent)side.append(note("当前位置相对于所选物体，跟随它的位移和水平朝向。"));
+   }
+   const roundBody=o.dynamic&&o.kind!=="box";
+   const dims=[number(o,"w",roundBody?"直径":"宽 X",.04,20)];
+   if(!o.dynamic||o.kind!=="ball")dims.push(number(o,"h","高 Y",.01,20));
+   if(!roundBody)dims.push(number(o,"d","深 Z",.04,20));
+   side.append(title("尺寸 · 米"),join(...dims));
+   const swatches=el("div","we-swatches");
+   for(const c of colors){const b=btn("",()=>change(()=>o.color=c));b.setAttribute("aria-label","颜色 "+c);b.style.background=c;b.setAttribute("aria-pressed",String(c===o.color));swatches.append(b);}
+   const picker=el("input");picker.type="color";picker.value=o.color;picker.setAttribute("aria-label","自选颜色");picker.onchange=()=>change(()=>o.color=picker.value);
+   swatches.append(picker);side.append(swatches);
+   if(channels.length&&!["screen","lamp","buzzer"].includes(o.kind)&&o.motion!=="glow"){
+     side.append(title("物理参数"));
+     if(o.kind==="tank")side.append(number(o,"level","初始液位 %",0,100),number(o,"rate","注入 %/s",.01,100),number(o,"loss","流失 %/s",0,100));
+     else if(o.kind==="flight")side.append(join(number(o,"mass","总质量 kg",.001,500,.01),number(o,"propD","桨直径 m",.04,1)),join(number(o,"maxRpm","11.1 V 转速 rpm",200,50000,100),number(o,"response","响应时间 s",.01,5)),join(number(o,"ct","推力系数 Ct",.01,.4,.005),number(o,"cp","功率系数 Cp",.005,.25,.001)),join(number(o,"drag","阻力系数",0,4),number(o,"efficiency","电机效率",.05,1)),note("需给仿真负载的 VBAT、GND 接入 3S 电池。四路 PWM 分别控制各桨，无自动调平。"));
+     else{
+       if(o.propulsion)side.append(number(o,"thrust","满输出推力 N",.001,1000,.01),number(o,"elevation","推力仰角 °",-90,90,1));
+       else if(o.kind==="rover")side.append(number(o,"rate","满速 m/s",.15,4),number(o,"track","轮距 m",.12,1));
+       else if(o.kind==="fan"||o.motion==="spin")side.append(deviceSpec(state.used[0]?.part)?.motor?note("转速由电机端电压、传动与负载共同决定。"):number(o,"rate","满速 rpm",.01,1000));
+       else if(o.kind==="lift"||["slide","rise"].includes(o.motion)){
+         side.append(number(o,"travel","满行程或每转距离 m",.01,20));
+         if(!["step","joint"].includes(model.states.get(o.id).used[0]?.type))side.append(number(o,"rate","满速 m/s",.01,20));
+       }else if(o.kind==="belt")side.append(number(o,"rate","带速 m/s",.01,10));
+       side.append(number(o,"response","响应时间 s",.01,5),check(o,"reverse","反向安装"));
+     }
+   }
+   if(channels.length&&model.states.get(o.id).used.some(c=>c?.type==="wheel"))motorOptions(o);
+   if(!moving(o)&&!o.dynamic)side.append(check(o,"solid","参与碰撞与承载"));
+   if(o.solid||o.dynamic||moving(o)){
+     side.append(title("接触属性"),join(number(o,"friction","摩擦系数",0,2,.05),number(o,"bounce","恢复系数",0,1,.05)));
+     if(!moving(o))side.append(join(number(o,"incline","X 坡度 °",-80,80,1),number(o,"bank","Z 坡度 °",-80,80,1)));
+   }
+   const remove=btn("删除",drop,"we-danger");remove.dataset.delete="";
+   side.append(join(btn("复制",copy),remove));
+ }
+
+ function sync(){
+   const o=current();
+   stage.classList.toggle("we-running",active);q("[data-play]").textContent=active?"■ 停止演示":"▶ 运行项目";
+   q("[data-undo]").disabled=active||!history.length;q("[data-redo]").disabled=active||!future.length;
+   q("[data-camera=focus]").disabled=!o;
+   const showCircuit=!doc.items.length&&!!(branchParts(A).length||A.items.some(p=>p.model.volts||p.model.key==="usb5v"||deviceSpec(p)?.rails));
+   q(".we-empty").hidden=!!doc.items.length||active||showCircuit;
+   q("[data-camera=focus]").hidden=q("[data-camera=top]").hidden=showCircuit;
+   q(".we-circuit")?.remove();wiring=null;
+   if(showCircuit){
+     const card=el("section","we-circuit");
+     const head=el("section","we-circuit-head");
+     head.append(el("strong",null,"直流电路"),el("small",null,A.items.length+" 个器件 · 滚轮缩放，拖动查看"));
+     card.append(head);area.after(card);
+     wiring=circuitView(A,card);
+     card.append(active?el("div"):note(temperatureDemo?"点击「运行项目」对照 OUT 电压和串口读数。可在「场地与环境」中改变气温。":"点击「运行项目」查看电流、电压和功率。需要修改接线时，请返回工作台。"));
+   }
+   q(".we-tree-head span").textContent=doc.items.length+" / 100";
+   tree.replaceChildren();
+   for(const item of doc.items){
+     const b=btn("",()=>selectObject(item.id));b.dataset.obj=item.id;b.setAttribute("aria-pressed",String(item===o));
+     const dot=el("i");dot.style.background=item.color;
+     b.append(dot,el("span",null,(item.parent?"↳ ":"")+item.name),el("small",null,item.id));tree.append(b);
+   }
+   if(!doc.items.length)tree.append(note("暂无物体"));
+   const scroll=side.dataset.target===selected+active?side.scrollTop:0;
+   side.dataset.target=selected+active;side.replaceChildren();
+   if(active){
+     side.append(title(passive?"物理与电路":"项目联动"),note(passive?"独立仿真 · 未启动主控程序":A.controller+" · 程序运行中"));
+     const pause=btn(paused?"继续":"暂停",()=>{paused=!paused;last=performance.now();pause.textContent=paused?"继续":"暂停";display();});
+     pause.dataset.physicsPause="";
+     if(model.physics){
+       const loads=doc.items.filter(o=>o.dynamic||o.kind==="flight");
+       const tools=el("section","we-physics");
+
+       const target=select("受力物体",loads.map(o=>[o.id,o.name]),loads.find(o=>o.id===selected)?.id||loads[0].id,()=>{});
+       const push=(x,z)=>{if(!paused)model.physics.push(target.value,x,z);else message("请先继续仿真。");};
+       const force=el("input");force.type="number";force.value=".06";force.min=.001;force.max=5;force.step=.001;
+       const strength=()=>clamp(force.valueAsNumber||.06,.001,5);
+       const info=el("div","we-physics-info");
+       tools.append(join(el("b",null,"Rapier 3D"),pause),info,field("受力物体",target),field("施加冲量 N·s",force),
+         join(btn("−X",()=>push(-strength(),0)),btn("+X",()=>push(strength(),0)),btn("−Z",()=>push(0,-strength())),btn("+Z",()=>push(0,strength()))));
+       if(loads.every(o=>o.link==="gear"||o.kind==="flight")){
+         tools.replaceChildren(join(el("b",null,"Rapier 3D"),pause),info);
+       }
+       side.append(tools);
+     }else side.append(pause);
+     const inputs=el("section","remote-pad we-remote");inputs.dataset.localRemote="";
+     side.append(inputs);
+     model.meters?.mount(side,A.example==="dyno"||!!model.energy.flights.length||passive||model.energy.checks.some(c=>c.spec.thermal));
+     side.append(title("物体状态"),el("div","we-feedback"),title("串口与输出"),el("pre","we-serial"));climate();
+   }else if(o)properties(o);
+   else{
+     side.append(title("场地设置"),join(number(doc,"width","宽度 m",5,48,.5),number(doc,"depth","深度 m",4,48,.5)),check(doc,"snap","移动时吸附 0.1 m 网格"));
+     side.append(title("刚体物理"),join(number(doc,"gravity","重力 m/s²",0,30,.1),number(doc,"floor","地面摩擦",0,2,.05)),
+       note("球体、长方体和圆柱可设为自由刚体，也能绑定电机施加推力。勾选参与碰撞的物体可作为承载面。"));
+     datasheets(A.items);powerOptions();climate();
+     side.append(title("项目器件"),note(A.controller+" · "+out.length+" 个输出 · "+(sensors.length+plates.length)+" 个探头"));
+     const info=el("details","we-info");info.append(el("summary",null,"查看器件与联动能力"));
+     for(const p of A.items){
+       const count=out.filter(o=>o.id.startsWith(p.id+"-")).length;
+       info.append(note(p.label+"　"+(count?count+" 路输出":plates.includes(p)?"双轴位置反馈":senses(p)||"无独立场景模型")));
+     }
+     side.append(info,note("场景只能读取工作台支持的器件输出。电源、驱动器等通过电路间接参与。未支持的器件不会产生模拟动作。"));
+     if(doc.items.length)side.append(btn("清空场地",()=>{change(()=>doc.items=[]);message("场地已清空，可撤销。");},"we-danger"));
+   }
+   if(active)datasheets(A.items);
+   side.scrollTop=scroll;
+ }
+ function display(){
+   if(!model)return;
+   q("[data-state]").textContent=(active?(paused?"已暂停":wiring?"直流电路":passive?"刚体物理":"项目联动")+" · "+model.time.toFixed(1)+" s":doc.width+" × "+doc.depth+" m · "+doc.items.length+" 个物体")+(view?.flat?" · 平面":"");
+   if(!active)return;
+   model.meters?.draw();
+   const panel=q(".we-circuit div");
+   if(panel){panel.replaceChildren();
+     if(!passive&&A.serial()){
+       const port=el("div","we-reading");port.dataset.reading="serial";port.append(el("b",null,A.controller),el("span",null,A.serial()));panel.append(port);
+     }
+     for(const row of side.querySelectorAll("[data-reading=source],[data-reading=branch],[data-reading=meter],[data-reading=supply-check]"))panel.append(row.cloneNode(true));
+   }
+   const list=q(".we-feedback");list.replaceChildren();
+   const info=q(".we-physics-info");
+   if(info){
+     info.replaceChildren();
+     for(const t of model.states.values()){
+       if(t.o.kind!=="plate")continue;
+       const row=el("div",t.dropped?"we-warn":"");
+       row.dataset.onPlate=String(!!t.inside);
+       row.textContent=t.o.name+" · "+(!t.hasCargo?"未选择载荷":t.dropped?"发生掉落":t.inside?"在台面上":"离开台面");
+       info.append(row);
+       if(t.hasCargo)info.append(el("div",null,"距中心 "+(100*t.offset).toFixed(1)+" cm · 峰值 "+(100*t.peak).toFixed(1)+" cm"));
+       info.append(el("div",null,"X "+(t.slope*180/Math.PI).toFixed(1)+"°　Z "+(t.bank*180/Math.PI).toFixed(1)+"°"));
+     }
+     for(const t of model.states.values())if(t.rigid){
+       const o=t.o;
+       const text=o.link==="gear"?o.name+" · "+o.teeth+" 齿　"+((t.axialSpeed||0)*30/Math.PI).toFixed(1)+" rpm":
+         o.kind==="flight"?"高度 "+Math.max(0,t.y).toFixed(2)+" m · 升力 "+(t.lift||0).toFixed(2)+" N":
+         o.name+" · "+(t.hit||"空中")+"\n高度 "+Math.max(0,t.y+o.h/2).toFixed(2)+" m · "+t.speed.toFixed(2)+" m/s";
+       const value=el("div",null,text);
+       value.dataset.payload=t.o.id;info.append(value);
+     }
+   }
+   for(const s of model.states.values()){
+     if(!s.used.length&&!s.error&&!s.probe)continue;
+     const line=el("div");line.append(el("b",null,s.o.name),el("span",s.error||s.missing?"we-warn":null,s.error||(s.probe?"环境输入 · "+s.signal:s.contact?"发生碰撞":s.signal||"等待输出")));
+     list.append(line);
+   }
+   const remote=q(".we-remote");
+   const knobs=A.example==="quad"?A.items.filter(p=>p.model.key==="pot10k"):[];
+   A.renderRemoteControls(remote,A.controls().map(c=>{
+     const i=knobs.findIndex(p=>c.id===p.id+"-level");
+     return i>=0?{...c,name:["升力 (%)","前后 · 50 回中","左右 · 50 回中"][i]||c.name}:c;
+   }),A.applyInput);
+   q(".we-serial").textContent=(A.serial()||A.monitor().map(r=>r.join(" ")).join("\n")||"暂无输出").slice(-380);
+   A.refresh();
+ }
+ function clearSignals(){
+   A.levels.clear();A.climate.clear();A.surface(null);A.refreshParts();
+ }
+ function stop(){
+   active=false;paused=false;model.physics?.dispose();A.stop();clearSignals();model=prepare(doc,A);sync();display();message("");
+ }
+ async function run(){
+   if(loading)return;
+   if(active){stop();return;}
+   const circuit=branchParts(A).length||A.items.some(p=>p.model.volts||p.model.key==="usb5v"||deviceSpec(p)?.rails);
+   if(!doc.items.length&&!circuit){message("先从接线图添加器件或放置场景物体。");return;}
+   palette.hidden=true;model=prepare(doc,A);
+   passive=![...model.states.values()].some(s=>(!s.error&&(s.used.length||s.probe))||(s.o.kind==="plate"&&plates.some(p=>p.id===s.o.sensor)));
+   if(A.controller==="无主控"&&circuit&&[...model.states.values()].every(t=>t.used.every(c=>!c||c.type==="wheel")))passive=true;
+   if(!doc.items.length&&temperatureDemo&&A.controller!=="无主控")passive=false;
+   if(passive&&!circuit&&!doc.items.some(o=>o.dynamic||o.kind==="flight")){
+      message("没有已绑定的器件。请添加执行器、探头或自由刚体。");return;
+   }
+   loading=true;
+   q("[data-play]").disabled=true;
+   const layout=q(".we-layout");layout.inert=true;
+   const needsPhysics=doc.items.some(o=>o.dynamic||o.kind==="flight");
+   message(needsPhysics?"正在载入刚体物理引擎…":"正在启动项目…");
+   try{
+     if(needsPhysics){
+       const {createPhysics}=await import("./world-physics.js");
+       if(closed)return;
+       model.physics=createPhysics(model);
+     }
+     model.energy=createEnergy(model);model.meters=instruments(model);
+     advanceScene(model,0);
+     if(!passive&&!A.start(true)){const why=A.status();stop();message(why||"请先在工作台烧录可运行的程序。");return;}
+     active=true;accum=0;last=performance.now();persist();
+     stage.dataset.drawer="";sync();display();
+   }catch(e){
+     const engineFailed=needsPhysics&&!model.physics;
+     console.error(e);stop();message(engineFailed?"物理引擎启动失败，请检查浏览器是否支持 WebAssembly。":"项目启动失败，请检查接线和程序。");return;
+   }finally{loading=false;layout.inert=false;q("[data-play]").disabled=false;}
+   message(wiring&&passive?"根据工作台接线计算电路，未启动主控程序。":passive?"正在计算电路与物理运动，未启动主控程序。":A.example==="balance"?"观察小球与台面中心的距离。可向球施加冲量，测试程序能否纠偏。":A.example==="quad"?"调节升力并观察垂直速度。前后与左右回到 50 后不再施加额外转矩。":A.example==="room"?"拖动橙色人物进出感应区，或将气温调到 27 °C 以下。程序约每 2 秒更新。":"由接线图和当前程序驱动，未绑定的物体保持不动。");
+ }
+ function snapshot(){
+   if(!model)return;
+   return {mode:"world",live:active,width:doc.width,depth:doc.depth,shapes:[...model.states.values()].sort((a,b)=>(a.y+a.o.h)-(b.y+b.o.h)).map(s=>
+     [round(s.x),round(s.z),s.o.w,s.o.d,round(s.yaw),s.v||s.level>0&&s.o.kind==="tank"||s.signal&&s.signal!=="0%"?1:0,+(selected===s.o.id),s.o.color,s.o.name.slice(0,26),s.o.kind])};
+ }
+ function flatView(){
+   if(closed)return;
+   canvas=el("canvas");area.replaceChildren(canvas);canvas.setAttribute("aria-label","自由场景平面图");
+   const pt=e=>{
+     const b=canvas.getBoundingClientRect(),unit=Math.min(b.width/(doc.width+.8),b.height/(doc.depth+.8));
+     return [(e.clientX-b.left-b.width/2)/unit,(e.clientY-b.top-b.height/2)/unit];
+   };
+   view={flat:true,render:()=>drawMap(canvas,snapshot()),point:pt,pick:e=>{
+     const [x,z]=pt(e);
+     return [...model.states.values()].reverse().sort((a,b)=>b.y+b.o.h-a.y-a.o.h).find(s=>{
+       const c=Math.cos(s.yaw),d=Math.sin(s.yaw),dx=x-s.x,dz=z-s.z;
+       return Math.abs(dx*c+dz*d)<s.o.w/2+.05&&Math.abs(dz*c-dx*d)<s.o.d/2+.05;
+     })?.o.id;
+   }};
+   message("当前浏览器使用平面视图，可拖动物体、设置参数。");
+ }
+ function animate(now){
+   if(closed)return;
+   const dt=clamp((now-last)/1000,0,.16);last=now;
+   if(active&&!passive&&!A.running()){const why=A.status();stop();message(why);}
+   if(active&&!paused&&!document.hidden){
+     accum+=dt;
+     while(accum>=1/120){
+       try{advanceScene(model,1/120);model.meters.sample();}
+       catch(e){console.error(e);stop();message("仿真已停止。"+e.message);break;}
+       accum-=1/120;
+       if(!passive&&!A.running())break;
+     }
+   }
+   if(now>paintAt){display();paintAt=now+175;}
+   if(view&&now>drawAt){view.render(model,selected);drawAt=now+1000/(active||drag?45:24);}
+   frame=requestAnimationFrame(animate);
+ }
+ function bindCanvas(){
+   area.onpointerdown=e=>{
+     if(!view||drag||!area.firstChild||e.button!==0)return;
+     palette.hidden=true;stage.dataset.drawer="";area.setPointerCapture(e.pointerId);
+     const id=view.pick(e),s=model.states.get(id);
+     const move=s&&(!active||s.o.kind==="person");
+     drag={id,move,x:e.clientX,y:e.clientY,pointer:e.pointerId,dirty:false};
+     if(move){
+       const [x,z]=view.point(e,s.y);drag.dy=s.y;drag.dx=s.x-x;drag.dz=s.z-z;
+       selected=id;
+     }
+   };
+   area.onpointermove=e=>{
+     if(!drag||drag.pointer!==e.pointerId)return;
+     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+     if(!drag.dirty&&Math.hypot(dx,dy)<3)return;
+     if(!drag.dirty&&drag.move&&!active)checkpoint();
+     drag.x=e.clientX;drag.y=e.clientY;drag.dirty=true;
+     if(!drag.move){view.orient?.(dx,dy);return;}
+     const s=model.states.get(drag.id);if(!s)return;
+     const [x,z]=view.point(e,drag.dy),parent=model.states.get(s.o.parent),yaw=parent?.yaw||0;
+     const px=clamp(x+drag.dx,-doc.width/2,doc.width/2)-(parent?.x||0);
+     const pz=clamp(z+drag.dz,-doc.depth/2,doc.depth/2)-(parent?.z||0);
+     const snap=v=>doc.snap?Math.round(v*10)/10:round(v);
+     s.o.x=snap(px*Math.cos(yaw)+pz*Math.sin(yaw));s.o.z=snap(pz*Math.cos(yaw)-px*Math.sin(yaw));
+     if(s.vehicle){s.vehicle.x=s.o.x;s.vehicle.z=s.o.z;}
+     reposition(model);
+   };
+   area.onpointerup=area.onpointercancel=e=>{
+     if(!drag||drag.pointer!==e.pointerId)return;
+     const d=drag;drag=null;
+     if(d.move&&d.dirty){if(!active)commit();else sync();}
+     else if(!d.dirty)selectObject(d.id);
+   };
+   area.onwheel=e=>{e.preventDefault();view?.zoom?.(Math.exp(-e.deltaY*.001));};
+ }
+ async function load(){
+   canvas=el("canvas");canvas.setAttribute("aria-label","三维场景画布");area.append(canvas);
+   try{
+     const {sceneView}=await import("./world-view.js");if(closed)return;
+     view=sceneView(canvas);view.render(model,selected);
+     canvas.addEventListener("webglcontextlost",flatView,{once:true});
+   }catch{flatView();}
+ }
+ function init(){
+   q(".stage-title strong").textContent=A.title||"未命名项目";
+   q("[data-back]").onclick=exit;
+   q("[data-modes]").append(select("场景模式",[["world","自由搭建"],...Object.entries(modes)],"world",A.transition));
+   q("[data-play]").onclick=run;q("[data-share]").onclick=()=>A.share(true);
+   q("[data-add]").onclick=q("[data-begin]").onclick=q("[data-hide]").onclick=library;
+   q("[data-import]").onclick=()=>{
+     checkpoint();const count=bring();
+     if(count){commit();message("已按器件类型添加 "+count+" 个物体，请核对动作和绑定。");}
+     else{history.pop();message("没有可新增的输出或探头。请先在工作台添加器件。");}
+   };
+   q("[data-undo]").onclick=()=>travel(history,future);q("[data-redo]").onclick=()=>travel(future,history);
+   q("[data-env]").onclick=()=>{selectObject("");stage.dataset.drawer="side";};
+   for(const b of all("[data-camera]"))b.onclick=()=>(wiring||view)?.view?.(b.dataset.camera);
+   q("[data-plus]").onclick=()=>(wiring||view)?.zoom?.(1.25);q("[data-minus]").onclick=()=>(wiring||view)?.zoom?.(.8);
+   q("[data-list]").onclick=()=>{palette.hidden=true;stage.dataset.drawer=stage.dataset.drawer==="list"?"":"list";};
+   q("[data-props]").onclick=()=>{palette.hidden=true;stage.dataset.drawer=stage.dataset.drawer==="side"?"":"side";};
+   q("[data-query]").oninput=listKinds;
+   window.addEventListener("keydown",e=>{
+     if(A.sharing()||e.target.matches("input,textarea,select"))return;
+     if(loading)return;
+     if(e.key==="Escape"){palette.hidden=true;stage.dataset.drawer="";return;}
+     if(active)return;
+     if((e.ctrlKey||e.metaKey)&&e.code==="KeyZ"){e.preventDefault();e.stopImmediatePropagation();e.shiftKey?travel(future,history):travel(history,future);}
+     if(e.key==="Delete"){e.preventDefault();e.stopImmediatePropagation();drop();}
+   },{capture:true,signal:lifecycle.signal});
+   document.addEventListener("visibilitychange",()=>{if(document.hidden&&active){stop();message("页面进入后台，演示已停止。");}},{signal:lifecycle.signal});
+   if(!A.settings?.world&&A.example==="dyno"){dyno();message("运行后调节旋钮，观察两只齿轮的转速。试试加大负载或模拟堵转。");}
+   else if(!A.settings?.world&&A.example==="balance"){balance();message("点击运行项目，观察运输滑台加速、制动时的小球位置。");}
+   else if(!A.settings?.world&&temperatureDemo&&!out.length&&sensors.length===1){
+     doc.temp=25;message("在「场地与环境」中修改气温，运行后对照电压和串口输出。");
+   }
+   else if(!A.settings?.world&&bring()){
+     if(A.example==="room")room();
+     if(A.example==="quad")Object.assign(doc,{width:6,depth:5});
+     selected="";message(A.example==="room"?"点击运行项目，拖动橙色人物靠近或离开门口，调节气温观察风扇。":"已从接线图带入物体。选中物体可修改绑定和位置。");
+   }
+   model=prepare(doc,A);sync();display();bindCanvas();load();frame=requestAnimationFrame(animate);q("[data-back]").focus();
+ }
+ function exit(){
+   if(closed)return;closed=true;cancelAnimationFrame(frame);lifecycle.abort();clearTimeout(toastTimer);
+   if(active)stop();view?.dispose?.();A.share(false);stage.remove();A.root.removeAttribute("data-stage");
+   for(const n of excluded){n.inert=false;delete n.dataset.stageInert;}
+   A.close();
+ }
+ return {init,exit,snapshot,idle:()=>!active||passive||paused,sensing:id=>active&&A.levels.has(id),onInput:()=>active&&!paused&&!passive,revoke:()=>{if(A.hasDrive())A.drive("stop");}};
+}
+
+
+// All measurements come from the current fixed-step simulation, never the render clock.
+
+const f=(x,p=2)=>Number.isFinite(x)?x.toFixed(p):"—";
+export function instruments(scene){
+ const {A,energy:e}=scene;
+ const records=[],series=[];
+ const add=(name,unit,read)=>series.push({name,unit,read});
+ const sources=e.sources.slice().sort((a,b)=>Number(b.cell)-Number(a.cell));
+ for(const m of e.motors){
+   const label=m.c.label;
+   add(label+" 转速","rpm",()=>m.rpm);add(label+" 电流","A",()=>m.amps);
+   if(A.items.some(p=>deviceSpec(p)?.bridge))add(label+" 桥路压降","V",()=>m.lossV);
+   add(label+" 扭矩","N·m",()=>m.torque);add(label+" 绕组","°C",()=>m.temperature);
+ }
+ for(const c of e.checks){
+   add(c.p.label+" 电源","V",()=>c.volts??NaN);
+   if(c.spec.thermal)add(c.p.label+" OUT","mV",()=>c.outV==null?NaN:1000*c.outV);
+ }
+ for(const t of e.flights){
+   add("总升力","N",()=>t.lift);add("飞行高度","m",()=>t.y);add("垂直速度","m/s",()=>t.verticalSpeed);
+   for(let i=0;i<4;i++)add("桨 "+(i+1),"rpm",()=>t.rotors?.[i]);
+ }
+ for(const s of sources){
+   add(s.label+" 端电压","V",()=>s.voltage);add(s.label+" 放电电流","A",()=>s.current);
+   if(s.cell)add(s.label+" 电量","%",()=>s.soc);
+ }
+ for(const b of e.branches){
+   if(b.meter){
+     add(b.name+" 测量电流","mA",()=>b.reading?b.reading.current*1000:NaN);
+     if(b.meter.hall){add(b.name+" OUT","V",()=>b.reading?.outV);continue;}
+     add(b.name+" 负载电压","V",()=>b.reading?.bus);
+     add(b.name+" 负载功率","W",()=>b.reading?.power);
+     continue;
+   }
+   add(b.name+" 电压","V",()=>b.voltage);add(b.name+" 电流","mA",()=>b.current*1000);
+   add(b.name+" 功率","W",()=>b.power);
+ }
+ for(const t of scene.states.values()){
+   if(t.o.dynamic){
+     add(t.o.name+" 高度","m",()=>t.y+t.o.h/2);add(t.o.name+" 速度","m/s",()=>t.speed);
+     if(t.o.link)add(t.o.name+" 角速度","rad/s",()=>t.axialSpeed);
+   }
+   if(t.o.kind==="plate")add(t.o.name+" 偏移","cm",()=>100*t.offset);
+   if(t.probe&&deviceSpec(t.probe)?.sensing?.rh)add(t.o.name+" 湿度","%RH",()=>A.climate.get(t.probe.id)?.rh);
+   if(t.probe)add(t.o.name+" 采样","",()=>A.levels.get(t.probe.id)??(t.probe.model.key==="bh1750"?A.climate.get(t.probe.id)?.lux:A.climate.get(t.probe.id)?.temp));
+ }
+ let next=.1,idx=0,chart,plot,list,alert,points=[];
+ if(!scene.doc.items.length&&e.branches.some(b=>b.meter))idx=Math.max(0,series.findIndex(s=>s.name.endsWith(" 测量电流")));
+ else if(e.checks.some(c=>c.spec.thermal))idx=Math.max(0,series.findIndex(s=>s.name.endsWith(" OUT")));
+ function sample(){
+   if(scene.time+1e-8<next)return;
+   next+=.1;
+   records.push([+scene.time.toFixed(3),...series.map(s=>{const v=s.read();return Number.isFinite(v)?+v.toFixed(6):null})]);
+   if(records.length>3600)records.shift();
+ }
+ function exportData(){
+   const esc=text=>'"'+String(text).replace(/^[=+@\-\s]/,"'$&").replaceAll('"','""')+'"';
+   const header=["time_s",...series.map(s=>esc(s.name+" "+s.unit))].join(",");
+   A.download("\uFEFF"+[header,...records.map(row=>row.join(","))].join("\r\n"),"physics.csv","text/csv");
+ }
+ function mount(side,expanded){
+   const d=el("details","we-meter");d.open=expanded;
+   d.append(el("summary",null,"电路与物理读数"));
+   alert=el("div","we-warn");side.append(alert,d);
+   if(!series.length){d.append(el("p","we-note","没有可测量的支路或刚体。"));return}
+   const select=el("select");select.setAttribute("aria-label","监测量");
+   series.forEach((s,i)=>select.add(new Option(s.name+" · "+s.unit,i)));
+   const compare=el("details","we-compare"),input=el("textarea"),result=el("p","we-note"),load=el("input"),calc=el("button",null,"计算偏差"),detail=el("button",null,"导出误差明细");
+   input.setAttribute("aria-label","实测时间与读数");input.placeholder="0.1,12.5\n0.2,20.3";input.maxLength=160000;
+   load.type="file";load.accept=".csv,.txt";load.setAttribute("aria-label","选择实测文件");
+   const clear=()=>{result.textContent="";points=[];detail.hidden=true;draw()};
+   detail.hidden=true;input.oninput=clear;
+   load.onchange=async()=>{const f=load.files[0];if(!f)return;clear();
+     if(f.size>160000){result.textContent="文件不能超过 160 KB";return}
+     input.value=await f.text();
+   };
+   calc.onclick=()=>{
+     try{
+       const trace=records.filter(r=>r[idx+1]!=null).map(r=>[r[0],r[idx+1]]);
+       const data=compareRun(trace,input.value,1);
+       points=data.points;detail.hidden=false;
+       result.textContent="对齐 "+points.length+" 点 · 忽略 "+data.ignored+" 点。平均绝对误差 "+f(data.mean,4)+"，最大绝对误差 "+f(data.peak,4)+" "+series[idx].unit+"。橙点为实测值。";draw();
+     }catch(error){clear();result.textContent=error.message;}
+   };
+   detail.onclick=()=>A.download("time_s,measured,simulated,error\r\n"+points.map(r=>r.join(",")).join("\r\n"),"physics-error.csv","text/csv");
+   compare.append(el("summary",null,"与实测数据对比"),el("p","we-note","选择上方监测量，再导入或粘贴两列数据，每行填写秒数和实测值，用逗号分隔。请使用相同单位和计时起点。"),load,input,calc,result,detail);
+   select.value=idx;select.onchange=()=>{idx=+select.value;clear()};
+   chart=el("strong","we-value");plot=el("canvas");plot.width=452;plot.height=112;
+   const exportBtn=el("button",null,"导出运行数据 CSV");exportBtn.onclick=exportData;
+   const sub=el("section","we-chart");sub.append(select,chart,plot,el("small",null,"近 12 秒 · 每秒记录 10 次"));
+   list=el("div","we-results");d.append(sub);
+   for(const m of e.motors){
+     const controls=el("section","we-brake"),slider=el("input"),label=el("label"),toggle=el("button");
+     slider.type="range";slider.min=0;slider.max=Math.max(.6,m.t.o.loadNm);slider.step=.005;
+     slider.value=m.brake??m.t.o.loadNm;slider.setAttribute("aria-label","负载扭矩");
+     const render=()=>{
+       label.textContent=m.c.label+" · 负载 "+f(+slider.value,3)+" N·m";
+       toggle.textContent=m.locked?"解除堵转":"模拟堵转";toggle.setAttribute("aria-pressed",String(!!m.locked));
+     };
+     slider.oninput=()=>{m.brake=+slider.value;render()};
+     toggle.onclick=()=>{m.locked=!m.locked;render()};toggle.dataset.lockMotor="";
+     render();controls.append(label,slider,toggle);d.append(controls);
+   }
+   d.append(list,exportBtn,compare,el("p","we-note","按支持的支路估算。导线视作理想连接，未建模器件的耗电未计入。记录保留最近 6 分钟。"));
+   d.ontoggle=draw;draw();
+ }
+ function draw(){
+   if(!chart||!plot.isConnected)return;
+   const warnings=[];
+   list.replaceChildren();
+   function row(name,txt,warn,kind){
+     const line=el("div","we-reading");line.dataset.reading=kind;
+     line.append(el("b",null,name),el("span",null,txt));list.append(line);
+     if(warn){warnings.push(name.endsWith(warn)?name:name+" · "+warn);line.append(el("span","we-warn",warn))}
+   }
+   for(const m of e.motors)row(m.c.label+" · "+m.status,f(m.rpm,0)+" rpm · "+f(m.amps,3)+" A\n"+f(m.torque,3)+" N·m · "+f(m.temperature,1)+" °C",
+     m.trip||m.warn||(m.stall>.22?"堵转":""),"motor");
+   for(const m of e.motors)if(m.driver)row(m.driverName.toUpperCase()+" · 桥路",f(m.lossV,3)+" V 压降 · "+f(m.lossV*Math.abs(m.amps),3)+" W",null,"bridge");
+   for(const t of e.flights)row(t.o.name,"升力 "+f(t.lift)+" N · 重力 "+f(t.o.mass*scene.doc.gravity)+" N\n功率 "+f(t.electricPower,1)+" W · 垂速 "+f(t.verticalSpeed)+" m/s\n四桨 "+(t.rotors||[]).map(v=>f(v,0)).join(" / ")+" rpm",
+     !(t.bus>=8.8&&t.bus<=13.1)?"请检查 VBAT 与 GND 间的 3S 供电":"","flight");
+   for(const s of sources)row(s.label,f(s.voltage,3)+" V · "+f(s.current,4)+" A"+(s.cell?"\n剩余 "+f(s.soc,3)+"% · "+f(s.temperature,1)+" °C\n已用 "+f(s.ah*1000,3)+" mAh · "+f(s.wh,4)+" Wh":""),s.trip||((s.current<-.01)?"反向灌电":""),"source");
+   for(const m of e.servos)row(m.p.label,f(m.current,3)+" A · 估计静载 "+f(m.torque,3)+" N·m\n可用堵转扭矩 "+f(m.capacity,3)+" N·m",m.t.servoLoad?.[m.index]>=1?"超过舵机力矩":m.t.rails?.[m.index]<4.3?"舵机欠压":"","servo");
+   for(const c of e.checks)row(c.p.label+" · 供电",(c.volts==null?"—":f(c.volts,3)+" V")+" / "+c.spec.vmin+"–"+c.spec.vmax+" V"+(c.spec.secondary?"\n"+c.spec.secondary[0]+" "+f(c.extraV,3)+" V":"")+(c.digital?"\n"+c.digital:"")+(c.spec.thermal?"\nOUT "+(c.outV==null?"无有效读数":f(c.outV*1000,1)+" mV"):"")+(c.g?"\n估算负载 "+f(c.current*1000,4)+" mA":""),c.warn,"supply-check");
+   for(const b of e.branches)if(b.meter){
+     const r=b.reading;
+     row(b.name+" · 串联测量",r?.outV!=null?f(r.current*1000,3)+" mA · OUT "+f(r.outV,5)+" V\n一次侧压降 "+f(b.voltage*1e6,2)+" µV":r?f(r.current*1000,3)+" mA · "+f(r.bus,3)+" V\n负载 "+f(r.power,4)+" W · 分流压降 "+f(b.voltage*1000,3)+" mV":"无有效读数",b.warn,"meter");
+   }else if(b.photodiode){
+     row(b.name+" · 反向光电流",b.voltage==null?"—":f(b.current*1e6,3)+" µA · "+f(b.voltage,3)+" V",b.warn,"branch");
+   }else if(b.kind==="probe"){
+     row(b.name,b.voltage==null?"—":b.referenceVoltage?"REF − A "+f(b.voltage,3)+" V · 与参考值之差 "+f(b.voltage-b.referenceVoltage,3)+" V":"反向电压 "+f(b.voltage,3)+" V",b.warn,"branch");
+   }else if(b.device){
+     const label={mos:"VGS",bjt:"VBE",linear:"VIN"}[b.device.type];
+     const note=b.device.type==="linear"?"输出":b.conducting?"导通估计":"关断估计";
+     row(b.name+" · "+note,label+" "+f(b.drive,3)+" V · "+f(b.voltage,3)+" V\n"+f((b.device.type==="linear"?-b.current:b.current)*1000,2)+" mA · 损耗 "+f(b.power,4)+" W",b.warn,"branch");
+   }else row(b.name+(b.kind==="wiper"?" · "+b.x:""),f(b.voltage,3)+" V · "+f(b.current*1000,2)+" mA\n"+f(b.power,4)+" W · "+f(b.temperature,1)+" °C",b.warn,"branch");
+   for(const t of scene.states.values()){
+     if(t.jointError)warnings.push(t.o.name+" · "+t.jointError);
+     if(t.o.link&&t.o.dynamic)row(t.o.name,f(t.axialSpeed*30/Math.PI,1)+" rpm"+(t.span?" · 间距 "+f(t.span,3)+" m":""),"","joint");
+   }
+   alert.hidden=!warnings.length;alert.textContent=warnings.join("　");
+   const s=series[idx];chart.textContent=f(s.read(),3)+" "+s.unit;
+   const values=records.slice(-120).map(row=>row[idx+1]);
+   const t0=records.at(-values.length)?.[0]||0;
+   const visible=points.filter(p=>p[0]>=t0);
+   const bound=visible.map(p=>p[1]);
+   const samples=values.filter(Number.isFinite);
+   const top=Math.max(.0001,...samples,...bound),low=Math.min(0,...samples,...bound);
+   const ctx=plot.getContext("2d");ctx.clearRect(0,0,452,112);
+   for(let y=6;y<=106;y+=25){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(452,y);ctx.lineWidth=1;ctx.strokeStyle="#c8dfef";ctx.stroke()}
+   ctx.beginPath();ctx.lineJoin="round";ctx.strokeStyle="#0873df";ctx.lineWidth=3;
+   let gap=true;
+   values.forEach((v,i)=>{
+     if(!Number.isFinite(v)){gap=true;return}
+     const x=i*451/119,y=106-(v-low)*100/(top-low);
+     if(gap)ctx.moveTo(x,y);else ctx.lineTo(x,y);gap=false;
+   });ctx.stroke();
+   ctx.fillStyle="#ea7217";for(const [t,v] of visible){ctx.beginPath();ctx.arc((t-t0)*451/11.9,106-(v-low)*100/(top-low),4,0,Math.PI*2);ctx.fill()}
+ }
+ return {mount,draw,sample};
+}
+

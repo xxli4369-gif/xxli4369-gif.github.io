@@ -1,0 +1,33 @@
+services:
+  studio:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      WORKBENCH_HOST: 0.0.0.0
+      WORKBENCH_PUBLIC_URL: https://${DOMAIN:?Set DOMAIN in .env}
+      WORKBENCH_TRUST_PROXY: "1"
+      WORKBENCH_DATA_DIR: /data
+    volumes:
+      - projects:/data
+    expose:
+      - "8765"
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+    depends_on:
+      - studio
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certs:/data
+      - proxy_config:/config
+volumes:
+  projects:
+  certs:
+  proxy_config:

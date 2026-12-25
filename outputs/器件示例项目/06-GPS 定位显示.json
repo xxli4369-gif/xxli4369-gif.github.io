@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "name": "GPS 定位显示",
+  "type": "create",
+  "example": "gps",
+  "parts": [
+    {
+      "id": "part-1",
+      "key": "esp",
+      "x": 22,
+      "y": 50
+    },
+    {
+      "id": "part-2",
+      "key": "gps",
+      "x": 512,
+      "y": 9,
+      "params": {
+        "fix": true,
+        "lat": 31.2304,
+        "lon": 121.4737,
+        "sats": 9,
+        "alt": 12
+      }
+    },
+    {
+      "id": "part-3",
+      "key": "oled",
+      "x": 512,
+      "y": 306
+    }
+  ],
+  "wires": [
+    [
+      "part-1:RX2",
+      "part-2:TX"
+    ],
+    [
+      "part-1:TX2",
+      "part-2:RX"
+    ],
+    [
+      "part-1:GND-R",
+      "part-2:GND"
+    ],
+    [
+      "part-1:3V3",
+      "part-2:VCC"
+    ],
+    [
+      "part-1:D21",
+      "part-3:SDA"
+    ],
+    [
+      "part-1:D22",
+      "part-3:SCL"
+    ],
+    [
+      "part-1:3V3",
+      "part-3:VCC"
+    ],
+    [
+      "part-1:GND-R",
+      "part-3:GND"
+    ]
+  ],
+  "custom": [],
+  "target": "part-1",
+  "ide": "arduino",
+  "drafts": [
+    [
+      "part-1:arduino",
+      "#include <TinyGPSPlus.h>\n#include <Wire.h>\n#include <Adafruit_GFX.h>\n#include <Adafruit_SSD1306.h>\nAdafruit_SSD1306 screen(128, 64, &Wire, -1);\nTinyGPSPlus gps;\nlong lastFix = -5000;\n\nvoid setup() {\n  Serial.begin(115200);\n  // 模块 TX → GPIO16，RX → GPIO17\n  Serial2.begin(9600, SERIAL_8N1, 16, 17);\n  Wire.begin(21, 22);\n  screen.begin(SSD1306_SWITCHCAPVCC, 0x3C);\n  screen.setTextColor(SSD1306_WHITE);\n  screen.setTextSize(1);\n}\n\nvoid loop() {\n  while (Serial2.available() > 0) {\n    if (gps.encode(Serial2.read())) {\n      lastFix = millis();\n    }\n  }\n  screen.clearDisplay();\n  screen.setCursor(0, 0);\n  if (millis() - lastFix > 2500) {\n    screen.println(\"No GPS data\");\n    Serial.println(\"No GPS data\");\n  } else {\n    if (gps.location.isValid()) {\n      screen.println(\"GPS FIX\");\n      screen.println(gps.location.lat(), 5);\n      screen.println(gps.location.lng(), 5);\n      Serial.print(gps.location.lat(), 5);\n      Serial.print(\", \");\n      Serial.println(gps.location.lng(), 5);\n    } else {\n      screen.println(\"No fix\");\n      Serial.println(\"No fix\");\n    }\n  }\n  screen.display();\n  delay(200);\n}\n"
+    ]
+  ],
+  "preferences": [],
+  "values": {
+    "weather-temperature": "26.5",
+    "weather-humidity": "58",
+    "weather-address": "60",
+    "mic-level": "30",
+    "car-surface": "light"
+  }
+}

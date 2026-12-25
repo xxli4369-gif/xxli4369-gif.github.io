@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "name": "环境数据采集",
+  "type": "create",
+  "example": "bme280",
+  "parts": [
+    {
+      "id": "part-1",
+      "key": "esp",
+      "x": 0,
+      "y": 25
+    },
+    {
+      "id": "part-2",
+      "key": "bme280",
+      "x": 518,
+      "y": 57,
+      "params": {
+        "temp": 24.5,
+        "rh": 58,
+        "pressure": 1013,
+        "address": 118
+      }
+    },
+    {
+      "id": "part-3",
+      "key": "oled",
+      "x": 551,
+      "y": 296
+    }
+  ],
+  "wires": [
+    [
+      "part-1:3V3",
+      "part-2:VCC"
+    ],
+    [
+      "part-1:GND-R",
+      "part-2:GND"
+    ],
+    [
+      "part-1:D22",
+      "part-2:SCL"
+    ],
+    [
+      "part-1:D21",
+      "part-2:SDA"
+    ],
+    [
+      "part-1:D21",
+      "part-3:SDA"
+    ],
+    [
+      "part-1:D22",
+      "part-3:SCL"
+    ],
+    [
+      "part-1:3V3",
+      "part-3:VCC"
+    ],
+    [
+      "part-1:GND-R",
+      "part-3:GND"
+    ]
+  ],
+  "custom": [],
+  "target": "part-1",
+  "ide": "arduino",
+  "drafts": [
+    [
+      "part-1:arduino",
+      "#include <Wire.h>\n#include <Adafruit_GFX.h>\n#include <Adafruit_SSD1306.h>\nAdafruit_SSD1306 screen(128, 64, &Wire, -1);\n#include <Adafruit_BME280.h>\nAdafruit_BME280 bme;\n\nvoid setup() {\n  Serial.begin(115200);\n  Wire.begin(21, 22);\n  screen.begin(SSD1306_SWITCHCAPVCC, 0x3C);\n  screen.setTextColor(SSD1306_WHITE);\n  screen.setTextSize(1);\n  bme.begin(0x76);\n}\n\nvoid loop() {\n  screen.clearDisplay();\n  screen.setCursor(0, 0);\n  screen.print(bme.readTemperature(), 1);\n  screen.println(\" C\");\n  screen.print(bme.readHumidity(), 0);\n  screen.println(\" %\");\n  screen.print(bme.readPressure() / 100);\n  screen.println(\" hPa\");\n  screen.display();\n  Serial.println(bme.readTemperature(), 1);\n  delay(250);\n}\n"
+    ]
+  ],
+  "preferences": [],
+  "values": {
+    "weather-temperature": "26.5",
+    "weather-humidity": "58",
+    "weather-address": "60",
+    "mic-level": "30",
+    "car-surface": "light"
+  }
+}

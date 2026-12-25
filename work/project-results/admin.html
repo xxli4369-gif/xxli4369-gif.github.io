@@ -1,0 +1,18 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>管理后台 · 芯创工坊</title><link rel="stylesheet" href="/portal.css"><link rel="stylesheet" href="/admin.css"><link rel="icon" type="image/svg+xml" href="/brand.svg"><script defer src="/admin.js"></script>
+</head><body>
+<header class="top"><div class="shell header-row"><a class="brand" href="/"><img class="brand-mark" src="/brand.svg" width="40" height="40" alt="">芯创工坊 <b>管理后台</b></a>
+<div class="tools"><a href="/">返回网站</a><button hidden id="logout">退出后台</button></div></div></header>
+<main id="lock" hidden><form><h1>管理员登录</h1><p>使用服务器管理密钥访问用户和运营数据。</p><label>管理密钥<input name="key" type="password" autocomplete="current-password" required maxlength="256"></label><button class="primary">登录后台</button><div id="error" role="alert"></div></form></main>
+<main id="dashboard" class="shell" hidden>
+<div class="bar"><h1>运营概览</h1><span id="stamp"></span><button id="refresh" class="secondary">刷新</button></div>
+<div id="stats"></div>
+<section class="insights"><div><h2>近 14 天</h2><p><i></i>登录次数　<i></i>新增用户</p><div class="chart"></div></div>
+<div><h2>系统状态</h2><dl></dl></div></section>
+<section class="records"><div class="bar"><div class="tabs"><button data-tab="users">用户管理</button><button data-tab="files">项目统计</button><button data-tab="events">操作日志</button></div><button id="export" class="secondary">导出脱敏用户表</button></div>
+<div class="filterbar"><input id="search" type="search" autocomplete="off" placeholder="输入手机号或用户 ID" aria-label="搜索记录"><select id="state" aria-label="筛选记录"></select></div>
+<div class="table"><table><thead></thead><tbody></tbody></table></div>
+<div class="pager"><span id="total"></span><button id="prev">上一页</button><span id="number"></span><button id="next">下一页</button></div></section>
+<small>按北京时间统计。活跃用户指近 5 分钟有访问记录且会话有效的账号。注册与重设密码后的自动登录计入登录次数。日志保留 90 天。</small>
+</main><div id="toast" role="status" hidden></div></body></html>

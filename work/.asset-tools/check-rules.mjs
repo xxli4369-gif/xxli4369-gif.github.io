@@ -1,0 +1,41 @@
+import {chromium} from "playwright-core";
+import assert from "node:assert/strict";
+const browser=await chromium.launch({executablePath:"C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",args:["--disable-gpu"]});
+const p=await browser.newPage({viewport:{width:1430,height:900}});
+const errors=[];
+p.on("pageerror",e=>errors.push(String(e)));
+const base=process.env.TEST_BASE||"http://127.0.0.1:8771",q=s=>p.locator(s);
+p.setDefaultTimeout(3000);
+const ok=async()=>assert.equal(await q('#studio-workbench').getAttribute("data-running"),"true",await q('[data-log]').textContent());
+const run=async()=>{await q('[data-start]').click();await ok()};
+const row=n=>q('[data-rules] section').nth(n);
+const value=(n,index,val)=>row(n).locator('select').nth(index).selectOption(val);
+const launch=async()=>{await q('[data-apply-rules]').click();await p.waitForURL('**/create?rules=*');await run()};
+import {signInForTest} from "./login-isolated.mjs";
+try{
+await signInForTest(p,base);
+await p.goto(base+'/create');
+await q('[data-files]').click();await q('[data-recompose]').click();await q('[data-more-rule]').click();await q('[data-more-rule]').click();
+await value(3,2,'oled');await value(3,1,'follow');
+await p.screenshot({path:'work/review-composer.png'});
+await launch();
+await q('[data-check]').click();assert.match(await q('[data-check-message]').textContent(),/共检查/);await q('[data-close-check]').click();assert.equal(await q('.device.dht11').count(),1);
+assert.match(await q('.pixels').textContent(),/26.5/);
+await q('[data-weather-temperature]').fill('34');await q('[data-level][type=checkbox]').check();await p.waitForTimeout(240);
+assert.match(await q('.ps1240 .device-output').textContent(),/Hz/);
+assert.match(await q('.white-led .device-output').textContent(),/100%/);
+assert.match(await q('.pixels').textContent(),/34/);
+await p.screenshot({path:'work/review-multi.png'});
+await p.waitForTimeout(500);await p.reload();await run();
+assert.match(await q('.pixels').textContent(),/34/);
+await p.goto(base+'/create');
+await q('[data-files]').click();await q('[data-recompose]').click();await value(1,0,'pot10k');await value(1,2,'servo');await value(1,1,'below');await launch();
+assert.equal(await q('.pot10k').count(),1);assert.equal(await q('.servo').count(),2);
+await q('[data-level]').fill('25');await p.waitForTimeout(190);
+assert.deepEqual(await q('.servo .device-output').allTextContents(),['45°','180°']);
+await q('[data-level]').fill('95');await p.waitForTimeout(190);
+assert.deepEqual(await q('.servo .device-output').allTextContents(),[Math.trunc(Math.round(.95*4095)*180/4095)+'°','0°']);
+console.log('4-channel threshold, reuse, OLED, sound, LED, multi-servo and restoring rules passed');
+assert.deepEqual(errors,[]);
+} finally {await browser.close()}
+

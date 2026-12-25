@@ -1,0 +1,22 @@
+node_modules/
+edge-preview-*/
+*.log
+work/qa-*.png
+work/review-*.png
+work/.asset-tools/cache/
+*.env
+# The four built workbench HTML files are runtime assets and are tracked so a
+# fresh clone can start the server and build GitHub Pages without extra steps.
+work/front-models-for-cards.json
+work/.github-pages-build/
+
+*.sqlite*
+admin-local-key.txt
+
+# Large generated archives and raw image masters stay in the local work tree.
+# The website uses the optimized runtime images and embedded renders instead.
+outputs/*.zip
+work/image-sources/**/*.png
+work/front-renders/*.png
+work/assistant/preview/
+

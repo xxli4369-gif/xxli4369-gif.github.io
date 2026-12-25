@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "name": "NFC 卡片识别",
+  "type": "create",
+  "example": "pn532",
+  "parts": [
+    {
+      "id": "part-1",
+      "key": "esp",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "part-2",
+      "key": "pn532",
+      "x": 489,
+      "y": 101,
+      "params": {
+        "present": true,
+        "tag": 1
+      }
+    }
+  ],
+  "wires": [
+    [
+      "part-1:D22",
+      "part-2:SCL"
+    ],
+    [
+      "part-1:D21",
+      "part-2:SDA"
+    ],
+    [
+      "part-1:D4",
+      "part-2:IRQ"
+    ],
+    [
+      "part-1:D5",
+      "part-2:RST"
+    ],
+    [
+      "part-1:GND-R",
+      "part-2:GND"
+    ],
+    [
+      "part-1:3V3",
+      "part-2:VCC"
+    ]
+  ],
+  "custom": [],
+  "target": "part-1",
+  "ide": "arduino",
+  "drafts": [
+    [
+      "part-1:arduino",
+      "#include <Wire.h>\n#include <Adafruit_PN532.h>\nAdafruit_PN532 nfc(4, 5);\nuint8_t uid[7];\nuint8_t size = 0;\n\nvoid setup() {\n  Serial.begin(115200);\n  Wire.begin(21, 22);\n  nfc.begin();\n  nfc.SAMConfig();\n}\n\nvoid loop() {\n  if (nfc.readPassiveTargetID(PN532_MIFARE_ISO14443A, uid, &size, 100)) {\n    Serial.print(\"Card #\");\n    Serial.println(uid[3]);\n  } else {\n    Serial.println(\"No card\");\n  }\n  delay(180);\n}\n"
+    ]
+  ],
+  "preferences": [],
+  "values": {
+    "weather-temperature": "26.5",
+    "weather-humidity": "58",
+    "weather-address": "60",
+    "mic-level": "30",
+    "car-surface": "light"
+  }
+}

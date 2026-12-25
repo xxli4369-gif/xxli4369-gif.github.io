@@ -1,0 +1,98 @@
+import {chromium} from "playwright-core";
+import {readFile} from "node:fs/promises";
+import {randomInt} from "node:crypto";
+import assert from "node:assert/strict";
+const base="http://127.0.0.1:8771",url=p=>base+p;
+const secret=(await readFile("work/.asset-tools/cache/ops-check/admin-local-key.txt","utf8")).trim();
+const b=await chromium.launch({executablePath:"C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",args:["--disable-gpu"]});
+const errors=[];
+async function page(){
+ const p=await b.newPage({viewport:{width:1440,height:900}});
+ p.on("pageerror",e=>errors.push(e.message));
+ p.on("response",r=>{if(r.status()>=400&&!r.url().includes("/api/"))errors.push(r.url())});
+ p.setDefaultTimeout(5000);return p;
+}
+const snap=(p,name)=>p.screenshot({path:"work/qa-ops-"+name+".png"});
+const p=await page(),ops=await page(),num="199"+randomInt(10000000,99999999),password="testpass"+randomInt(100000,999999);
+try{
+ await p.goto(url("/projects"));
+ await p.evaluate(()=>localStorage.setItem("chip.studio.project.v1.legacy",JSON.stringify({version:1,name:"旧的文件",parts:[],wires:[]})));
+ await p.reload();
+ await p.getByText("还未登录，请先登录或注册。").waitFor();
+ assert.equal(await p.getByText("旧的文件").count(),0);
+ assert.equal((await p.request.get(url("/api/files"))).status(),401);
+ assert.equal((await p.request.get(url("/api/admin/overview"))).status(),401);
+ await snap(p,"guest");
+ await p.goto(url("/create?part=pi5"));
+ await p.locator(".device.pi5").waitFor();
+ assert.equal(await p.locator(".device.pi5 .pin").count(),40);
+ await snap(p,"pi5");
+ await p.click("[data-library]>summary");
+ assert.equal(await p.getByText("型号索引").count(),0);
+ await p.locator('[data-family="STM32"]').click();
+ await p.fill("[data-part-search]","STM32F1");
+ await p.locator('select[aria-label="STM32F1 具体型号"]').focus();
+ assert.ok(await p.locator('select[aria-label="STM32F1 具体型号"] option').count()>100);
+ await p.fill("[data-part-search]","STM32F103C8T6");
+ await snap(p,"search");
+ await p.click('[data-model="stm32f103c8t6"]');
+ assert.equal(await p.locator(".stm32f103c8t6 .pin").count(),48);
+ await p.click("[data-fit-view]");
+ const pin=async s=>p.locator('[data-pin="'+s+'"]').evaluate(e=>e.click());
+ await pin("part-1:GPIO4");await pin("part-2:PA1");
+ await snap(p,"circuit");
+ await p.click("[data-library]>summary");
+ await p.locator('[data-family=""]').click();
+ await p.fill("[data-part-search]","ESP32-DU1906");
+ await p.click('[data-model="esp32-du1906"]');
+ p.once("dialog",d=>d.accept("D1,D2,GND,VCC"));
+ await p.locator(".device.esp32-du1906").hover();await p.getByText("设置引脚",{exact:true}).click();
+ assert.equal(await p.locator(".device.esp32-du1906 .pin").count(),4);
+ await p.click("[data-files]");
+ assert.equal(await p.locator("[data-recents] a").count(),0);
+ await p.fill("[data-title]","树莓派与 STM32 联调");
+ await p.click("[data-save]");
+ const frame=p.frameLocator('.save-login iframe');
+ await frame.locator("#switch-auth").click();
+ await frame.locator("[name=phone]").fill(num);await frame.locator("[name=password]").fill(password);
+ await frame.locator(".submit").click();
+ await p.waitForURL("**/create?cloud=*");
+ await p.reload();
+ assert.equal(await p.locator(".device.esp32-du1906 .pin").count(),4);
+ assert.equal(await p.locator(".device .pin").count(),92);
+ assert.ok((await p.locator("[data-wire-total]").textContent()).includes("1"));
+ assert.equal((await p.request.get(url("/api/admin/overview"))).status(),401);
+ await p.goto(url("/projects"));await p.getByText("树莓派与 STM32 联调").waitFor();
+ await p.click("[data-login]");await p.click("#logout");await p.getByText("还未登录，请先登录或注册。").waitFor();
+ assert.equal(await p.locator(".project-row").count(),0);
+ await p.click("[data-login]");await p.fill("[name=phone]",num);await p.fill("[name=password]",password);await p.click("#signin .submit");await p.getByText("树莓派与 STM32 联调").waitFor();
+ console.log("Login wall, mobile-number registration in workspace, chip wiring, custom terminals, save, restore, logout, project access passed.");
+ await ops.goto(url("/admin"));
+ await ops.locator("form input").fill(secret);
+ await ops.locator("form button").click();
+ await ops.locator("#stats article").first().waitFor();
+ await ops.waitForSelector("tbody td button");
+ await snap(ops,"admin");
+ await ops.fill("#search",num);
+ await ops.locator("#total").getByText("共 1 条",{exact:true}).waitFor();
+ assert.equal(await ops.locator("tbody tr").count(),1);
+ ops.once("dialog",d=>d.accept());await ops.getByText("查看",{exact:true}).click();await ops.locator("tbody").getByText(num,{exact:true}).waitFor();
+ ops.once("dialog",d=>d.accept());await ops.locator(".danger").click();await ops.locator(".bad").waitFor();
+ assert.equal((await p.request.get(url("/api/files"))).status(),401);
+ assert.equal((await p.request.post(url("/api/account/login"),{data:{phone:num,password}})).status(),403);
+ ops.once("dialog",d=>d.accept());await ops.locator("tbody").getByText("启用").click();
+ await ops.locator(".danger").waitFor();
+ await ops.locator('[data-tab="events"]').click();await ops.getByText("查阅手机号",{exact:true}).first().waitFor({state:"attached"});
+ await ops.locator('[data-tab="files"]').click();await ops.getByText("树莓派与 STM32 联调").first().waitFor();
+ await ops.click("#logout");assert.equal((await ops.request.get(url("/api/admin/overview"))).status(),401);
+ console.log("Separate admin authentication, event history, project totals, lookup, reveal, disable, revoke, re-enable and logout passed.");
+ for(const [route,q] of [["/library","树莓派5"],["/library","STM32F407VGT6"]]){
+   await p.goto(url(route));await p.locator(".component").first().waitFor();await p.locator('#library input').fill(q);
+   await p.locator(".component").first().click();await p.locator(".device[data-part]").first().waitFor();
+   assert.ok(await p.locator(".device .pin").count());
+ }
+ assert.deepEqual(errors,[]);
+}finally{
+ if(errors.length)console.log(errors.slice(0,3));
+ await snap(p,"end");await snap(ops,"ops-end");await b.close()
+}

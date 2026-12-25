@@ -1,0 +1,78 @@
+/* Keep the hit area still while the artwork moves. */
+#studio-workbench .assistant-avatar {display:block;flex:none;width:46px;height:46px}
+#studio-workbench .star-art {display:block;width:100%;height:100%;overflow:visible;pointer-events:none}
+#studio-workbench button.assistant-launcher,
+#studio-workbench button.assistant-launcher:hover:not(:disabled) {
+  --pet-size:clamp(82px,6.7vw,100px);
+  position:absolute;z-index:21;inset:auto 18px 32px auto;width:var(--pet-size);height:var(--pet-size);
+  border:0;padding:0;display:block;outline-offset:2px;box-shadow:none;background:transparent;
+  border-radius:45%;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
+  -webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;overflow:visible;
+}
+#studio-workbench[data-live-web] button.assistant-launcher,
+#studio-workbench[data-live-web] button.assistant-launcher:hover:not(:disabled){position:fixed}
+#studio-workbench .assistant-launcher>* {pointer-events:none}
+#studio-workbench .assistant-launcher[data-tucked][aria-expanded=true]{opacity:0;pointer-events:none}
+#studio-workbench .assistant-launcher .pet-lift,
+#studio-workbench .assistant-launcher .pet-float {display:block;width:100%;height:100%;transform-origin:48% 51%}
+#studio-workbench .assistant-launcher .pet-lift{transition:transform .34s cubic-bezier(.2,1.55,.4,1);filter:drop-shadow(0 0 1.1px #fff) drop-shadow(0 0 1.5px #fff)}
+#studio-workbench .assistant-launcher .pet-float{animation:xiao-bob 4.35s ease-in-out infinite}
+#studio-workbench .assistant-launcher .star-art{transform:rotate(var(--tilt,0deg));transition:transform .28s ease-out}
+#studio-workbench .star-orbit{transform-box:view-box;transform-origin:48% 50%;animation:xiao-orbit 5.4s ease-in-out infinite}
+#studio-workbench .star-gaze{transform:translate(var(--look-x,0px),var(--look-y,0px));transition:transform .25s cubic-bezier(.23,.8,.32,1)}
+#studio-workbench .star-blink{transform-box:fill-box;transform-origin:center;animation:xiao-blink 7.7s ease-in-out infinite}
+#studio-workbench .assistant-avatar .star-blink{animation-delay:-2.7s}
+#studio-workbench .assistant-avatar .star-gaze{transform-origin:48% 46%;transform:scale(1.14)}
+#studio-workbench .assistant-launcher:after{content:"";position:absolute;bottom:-4%;left:27%;width:46%;height:8%;pointer-events:none;
+  background:radial-gradient(ellipse,#1d29404a,transparent 70%);filter:blur(1px);animation:xiao-shadow 4.35s ease-in-out infinite}
+#studio-workbench .pet-hint{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translate(-50%,5px);padding:5px 10px;
+  font:500 12px/1.5 -apple-system,"Microsoft YaHei",sans-serif;white-space:nowrap;color:#fff;background:#1a1c22;
+  border-radius:10px;opacity:0;transition:opacity .18s,transform .18s;box-shadow:0 3px 8px #18253518}
+#studio-workbench .assistant-launcher[data-edge-top] .pet-hint{bottom:auto;top:calc(100% + 10px)}
+#studio-workbench .assistant-launcher[data-edge-left] .pet-hint{left:calc(50% + 22px)}
+#studio-workbench .assistant-launcher[data-edge-right] .pet-hint{left:calc(50% - 22px)}
+#studio-workbench .assistant-launcher:focus-visible .pet-hint{opacity:1;transform:translate(-50%,0)}
+@media(hover:hover){
+  #studio-workbench .assistant-launcher:hover .pet-lift{transform:translateY(-4px) scale(1.09) rotate(-5deg)}
+  #studio-workbench .assistant-launcher[aria-expanded=false]:not([data-dragging]):hover .pet-hint{opacity:1;transition-delay:.38s;transform:translate(-50%,0)}
+}
+#studio-workbench .assistant-launcher[aria-expanded=true] .pet-lift{transform:rotate(6deg) scale(1.045)}
+#studio-workbench .assistant-launcher[aria-expanded=true] .pet-hint,
+#studio-workbench .assistant-launcher[data-dragging] .pet-hint{display:none}
+#studio-workbench .assistant-launcher:active .pet-lift{transform:scale(.93)}
+#studio-workbench button.assistant-launcher[data-dragging],#studio-workbench button.assistant-launcher[data-dragging]:hover:not(:disabled){cursor:grabbing;z-index:23}
+#studio-workbench .assistant-launcher[data-dragging] .pet-lift{transform:translateY(-4px) scale(1.1)}
+#studio-workbench .assistant-launcher[data-dragging] .star-art{transition-duration:.12s}
+#studio-workbench .assistant-launcher[data-dragging]:after{visibility:hidden}
+#studio-workbench .assistant-launcher[data-thinking] .star-orbit,
+#studio-workbench .assistant-panel[data-thinking] .star-orbit{animation-duration:1.45s}
+#studio-workbench .assistant-launcher[data-thinking] .pet-float{animation-duration:1.8s}
+#studio-workbench .assistant-launcher[data-new-reply]:before{content:"";position:absolute;top:6%;right:15%;height:9px;width:9px;border:2px solid #fff;border-radius:50%;background:#0674f8;box-shadow:0 0 0 3px #378bff1a}
+@keyframes xiao-bob{
+  0%,100%{transform:translateY(2px) rotate(-3deg)}
+  48%{transform:translateY(-5px) rotate(3deg)}
+  72%{transform:translateY(-2px) rotate(1deg)}
+}
+@keyframes xiao-shadow{0%,100%{opacity:.78;transform:scaleX(1)}48%{opacity:.36;transform:scaleX(.73)}}
+@keyframes xiao-orbit{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(4.5deg)}}
+@keyframes xiao-blink{
+  0%,23%,25.6%,64%,66.7%,69%,71.8%,100%{transform:scaleY(1)}
+  24.3%,65.4%,70.4%{transform:scaleY(.09)}
+}
+@media(max-width:750px){
+  #studio-workbench button.assistant-launcher,#studio-workbench button.assistant-launcher:hover:not(:disabled){--pet-size:68px}
+}
+@media(prefers-reduced-motion:reduce){
+  #studio-workbench .assistant-launcher .pet-float,#studio-workbench .assistant-launcher:after,
+  #studio-workbench .star-blink,#studio-workbench .star-orbit{animation:none}
+  #studio-workbench .assistant-launcher :is(.star-gaze,.pet-lift,.star-art){transform:none!important}
+}
+@media(max-height:470px){
+  #studio-workbench[data-live-web] .assistant-panel{top:6px;max-height:calc(100dvh - 12px);gap:5px;padding:8px 12px;overflow:auto}
+  #studio-workbench .assistant-messages{min-height:70px}
+  #studio-workbench .assistant-suggestions {padding:0;border:0}
+  #studio-workbench .assistant-heading .assistant-avatar{width:32px;height:32px}
+  #studio-workbench .assistant-heading .note{display:none}
+  #studio-workbench .assistant-form textarea{height:34px;min-height:34px}
+}
+

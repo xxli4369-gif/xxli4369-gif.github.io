@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "name": "LoRa 无线收发",
+  "type": "create",
+  "example": "lora",
+  "parts": [
+    {
+      "id": "part-1",
+      "key": "esp",
+      "x": 286,
+      "y": 31
+    },
+    {
+      "id": "part-2",
+      "key": "lora",
+      "x": 0,
+      "y": 95,
+      "params": {
+        "channel": 23
+      }
+    },
+    {
+      "id": "part-3",
+      "key": "lora",
+      "x": 653,
+      "y": 95,
+      "params": {
+        "channel": 23
+      }
+    }
+  ],
+  "wires": [
+    [
+      "part-1:D27",
+      "part-2:RXD"
+    ],
+    [
+      "part-1:GND-L",
+      "part-2:M0"
+    ],
+    [
+      "part-1:GND-L",
+      "part-2:M1"
+    ],
+    [
+      "part-1:GND-L",
+      "part-2:GND"
+    ],
+    [
+      "part-1:VIN",
+      "part-2:VCC"
+    ],
+    [
+      "part-1:RX2",
+      "part-3:TXD"
+    ],
+    [
+      "part-1:GND-R",
+      "part-3:M0"
+    ],
+    [
+      "part-1:GND-R",
+      "part-3:M1"
+    ],
+    [
+      "part-1:GND-R",
+      "part-3:GND"
+    ],
+    [
+      "part-1:3V3",
+      "part-3:VCC"
+    ]
+  ],
+  "custom": [],
+  "target": "part-1",
+  "ide": "arduino",
+  "drafts": [
+    [
+      "part-1:arduino",
+      "int packet = 0;\n\nvoid setup() {\n  Serial.begin(115200);\n  // UART1 发送，UART2 接收\n  Serial1.begin(9600, SERIAL_8N1, 26, 27);\n  Serial2.begin(9600, SERIAL_8N1, 16, 17);\n}\n\nvoid loop() {\n  Serial1.println(\"Hello LoRa #\" + String(packet));\n  packet = packet + 1;\n  delay(200);\n  if (Serial2.available()) {\n    String message = Serial2.readStringUntil('\\n');\n    Serial.println(message);\n  } else {\n    Serial.println(\"No packet\");\n  }\n  delay(800);\n}\n"
+    ]
+  ],
+  "preferences": [],
+  "values": {
+    "weather-temperature": "26.5",
+    "weather-humidity": "58",
+    "weather-address": "60",
+    "mic-level": "30",
+    "car-surface": "light"
+  }
+}

@@ -1,3 +1,56 @@
 # 芯创工坊
 
-正在导入网站源码，请稍候。
+> **GitHub 仓库：** <https://github.com/xxli4369-gif/xxli4369-gif.github.io>  
+> **在线静态预览：** <https://xxli4369-gif.github.io/>  
+> `main` 保存完整 Node.js 站点源码；推送到 `main` 后由 GitHub Actions 自动构建并发布只读静态预览。登录、云端项目、在线 AI 和共享遥控只在本地或自有服务器运行完整服务时可用。协作方式、环境变量和发布说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+[器件缺口与无线体验](outputs/器件缺口与无线仿真.md) · [项目和运行说明](work/project-results/README.md) · [器件清单](outputs/器件覆盖与缺口.csv)
+
+本机已装好依赖并构建时，在 PowerShell 7 的项目根目录运行下方命令，然后打开 [工作台](http://localhost:8765/)。
+
+~~~powershell
+& ./work/project-results/Start-Workbench.ps1 -ShareLan
+~~~
+
+站点默认监听 8765 端口。`-ShareLan` 仅在生成分享链接后提供局域网查看与授权遥控，限可信网络。只在本机使用时去掉 `-ShareLan`。需要在其他设备打开完整的工作台时可改用 `-Lan`。
+
+[演示空间使用说明](outputs/演示空间使用说明.md) · [电机与齿轮试验台](http://localhost:8765/create?example=dyno&stage=world) · [四旋翼自由试飞](http://localhost:8765/create?example=quad&stage=world) · [双轴平衡载物台](http://localhost:8765/create?example=balance&stage=world) · [自由搭建](http://localhost:8765/create?stage=world) · [智能工作间](http://localhost:8765/create?example=room&stage=world) · [小车巡航](http://localhost:8765/car?stage=rover) · [四旋翼演示](http://localhost:8765/create?example=quad&stage=flight) · [机械臂演示](http://localhost:8765/create?example=pca9685&stage=arm) · [水位反馈](http://localhost:8765/create?example=relay&stage=tank)
+
+在新工作区首次构建时，先安装 Node.js 24 LTS并执行下方命令。
+
+~~~powershell
+npm ci --prefix work/project-results
+node work/build-stocked-workbench.mjs
+~~~
+
+测试需要本机 Edge 和 `npm ci --prefix work/.asset-tools`。服务启动后可运行 `node work/.asset-tools/check-remote.mjs` 验证连接权限和端到端遥控，运行 `node work/.asset-tools/check-extension.mjs` 验证无图自定义器件和混合无线输入。
+
+## 首页与账号
+
+在[首页](http://localhost:8765/)可打开空白工作台、我的项目、项目广场和器件库。本机预览可以注册手机号与密码，未验证手机号，仅允许从回环地址登录。访客可试用和导出项目，查看项目与账号保存需登录。旧项目可在「我的项目 → 迁移旧项目」中复制到账号。
+
+[管理后台](http://localhost:8765/admin) 使用独立密钥。本机首次启动时生成在 `%LOCALAPPDATA%\ElectronicsWorkbench\accounts\admin-local-key.txt`，正式环境请单独设置 WORKBENCH_ADMIN_SECRET。详见[上线说明](work/deploy/上线说明.md)。
+
+[网站部署说明](work/deploy/上线说明.md) · [部署包](outputs/芯创工坊-网站部署包.zip) · [首页预览](outputs/芯创工坊首页.png)
+
+## 小芯助手
+
+点击「生成项目」或打开已有项目后，在接线区右下方点击星轨图标，可打开小芯面板。首页和单独的浏览页面不显示助手。用鼠标或手指拖动小芯，浏览器会分别记住窄屏和宽屏的位置。键盘选中小芯时，方向键可微调位置，Home 键可复位。
+
+[查看交互演示](outputs/小芯星轨助手演示.webm) · [查看气象站示例截图](outputs/小芯星轨助手.png)
+
+服务启动后，运行 `node work/.asset-tools/check-pet.mjs` 可测试鼠标、触屏、位置记忆和后台回复提醒。测试用模拟回复，不会调用真实模型。
+
+## 器件正面图
+
+在[新增外围器件](http://localhost:8765/create?library=peripheral482)中可直接查找已配图的型号，也可以单独打开[称重模拟放大板](http://localhost:8765/create?part=weightao)、[噪声强度电压板](http://localhost:8765/create?part=soundlevel)或 [20P 排针](http://localhost:8765/create?part=header20)。[这批 482 款的进度表](outputs/482款外围器件进度.csv)分别记录配图和参数核实情况。[接线点清单](outputs/新增正面图接线点.csv)列出了每个端子的名称、位置和工作台链接。
+
+启动工作台后，可以查看[新配图器件](http://localhost:8765/create?library=fronts)、[全部带图器件](http://localhost:8765/create?library=photos)或[待配图器件](http://localhost:8765/create?library=cards)。选择「看大图与引脚」，点击引脚名称即可在图上定位，点击「添加到画布」即可接线。新增图片由本机工作台按需加载，轻量嵌入预览保留引脚卡。
+
+[配图进度](outputs/器件正面图进度.csv)按可添加的型号统计。[生成记录](outputs/器件正面图提示词.md)提供通过检查的每张原稿的提示词和校验值。生成图用于仿真，丝印和封装可能与具体板卡版本有差异。可交互程度以工作台中的器件说明为准。
+
+- 原稿和提示词在 [work/image-sources](work/image-sources)。未采用的版本单独放在 rejected 子目录。
+- [work/front-layouts.mjs](work/front-layouts.mjs) 记录每张图片的接点坐标和画布尺寸。引脚名称与原项目保持一致，确保旧接线可恢复。
+- 图像变更后，先执行 `npm ci --prefix work/.asset-tools` 安装所需依赖，再执行 `node work/.asset-tools/prepare-fronts.mjs` 检查原图并生成 WebP，最后执行 `node work/build-stocked-workbench.mjs` 更新网站和清单。
+- 服务启动后，用 `node work/.asset-tools/check-fronts.mjs` 检查新增图片、引脚位置和示例，用 `node work/.asset-tools/check-inspect.mjs` 测试电脑和手机尺寸下的大图定位。
+

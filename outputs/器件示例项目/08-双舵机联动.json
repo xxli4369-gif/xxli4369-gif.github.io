@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "name": "双舵机联动",
+  "type": "create",
+  "example": "pca9685",
+  "parts": [
+    {
+      "id": "part-1",
+      "key": "esp",
+      "x": 155,
+      "y": 0
+    },
+    {
+      "id": "part-2",
+      "key": "pot10k",
+      "x": -36,
+      "y": 75,
+      "level": 50
+    },
+    {
+      "id": "part-3",
+      "key": "pca9685",
+      "x": 503,
+      "y": 85,
+      "params": {
+        "address": 64
+      }
+    },
+    {
+      "id": "part-4",
+      "key": "usb5v",
+      "x": 786,
+      "y": -88
+    },
+    {
+      "id": "part-5",
+      "key": "servo",
+      "x": 374,
+      "y": 465
+    },
+    {
+      "id": "part-6",
+      "key": "servo",
+      "x": 645,
+      "y": 465
+    }
+  ],
+  "wires": [
+    [
+      "part-1:D34",
+      "part-2:SIG"
+    ],
+    [
+      "part-1:3V3",
+      "part-2:VCC"
+    ],
+    [
+      "part-1:GND-L",
+      "part-2:GND"
+    ],
+    [
+      "part-1:D22",
+      "part-3:SCL-L"
+    ],
+    [
+      "part-1:D21",
+      "part-3:SDA-L"
+    ],
+    [
+      "part-1:3V3",
+      "part-3:VCC-L"
+    ],
+    [
+      "part-1:GND-R",
+      "part-3:GND-L"
+    ],
+    [
+      "part-4:5V",
+      "part-3:V+-P"
+    ],
+    [
+      "part-4:GND",
+      "part-3:GND-P"
+    ],
+    [
+      "part-3:PWM0",
+      "part-5:PWM 橙线"
+    ],
+    [
+      "part-3:V+-0",
+      "part-5:VCC 红线"
+    ],
+    [
+      "part-3:GND-0",
+      "part-5:GND 棕线"
+    ],
+    [
+      "part-3:PWM8",
+      "part-6:PWM 橙线"
+    ],
+    [
+      "part-3:V+-8",
+      "part-6:VCC 红线"
+    ],
+    [
+      "part-3:GND-8",
+      "part-6:GND 棕线"
+    ]
+  ],
+  "custom": [],
+  "target": "part-1",
+  "ide": "arduino",
+  "drafts": [
+    [
+      "part-1:arduino",
+      "#include <Wire.h>\n#include <Adafruit_PWMServoDriver.h>\nAdafruit_PWMServoDriver pwm(0x40);\n\nvoid setup() {\n  Serial.begin(115200);\n  Wire.begin(21, 22);\n  pwm.begin();\n  pwm.setPWMFreq(50);\n}\n\nvoid loop() {\n  int us = map(analogRead(34), 0, 4095, 500, 2500);\n  pwm.writeMicroseconds(0, us);\n  pwm.writeMicroseconds(8, 3000 - us);\n  Serial.print(\"PWM0 / PWM8 (us)  \");\n  Serial.print(us);\n  Serial.print(\" / \");\n  Serial.println(3000 - us);\n  delay(50);\n}\n"
+    ]
+  ],
+  "preferences": [],
+  "values": {
+    "weather-temperature": "26.5",
+    "weather-humidity": "58",
+    "weather-address": "60",
+    "mic-level": "30",
+    "car-surface": "light"
+  }
+}

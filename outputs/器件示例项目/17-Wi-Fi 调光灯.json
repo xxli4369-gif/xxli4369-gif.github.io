@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "name": "Wi-Fi 调光灯",
+  "type": "create",
+  "example": "wifi",
+  "parts": [
+    {
+      "id": "part-1",
+      "key": "esp",
+      "x": 42,
+      "y": 0
+    },
+    {
+      "id": "part-2",
+      "key": "resistor220",
+      "x": 465,
+      "y": 62
+    },
+    {
+      "id": "part-3",
+      "key": "redled",
+      "x": 542,
+      "y": 223
+    }
+  ],
+  "wires": [
+    [
+      "part-1:D18",
+      "part-2:端子 1"
+    ],
+    [
+      "part-2:端子 2",
+      "part-3:A 阳极"
+    ],
+    [
+      "part-1:GND-R",
+      "part-3:K 阴极"
+    ]
+  ],
+  "custom": [],
+  "target": "part-1",
+  "ide": "arduino",
+  "drafts": [
+    [
+      "part-1:arduino",
+      "#include <WiFi.h>\n#include <WiFiUdp.h>\nWiFiUDP udp;\n\nvoid setup() {\n  Serial.begin(115200);\n  WiFi.softAP(\"Studio-Light\");\n  udp.begin(4210);\n  pinMode(18, OUTPUT);\n  analogWrite(18, 0);\n  Serial.println(\"Wi-Fi ready\");\n}\n\nvoid loop() {\n  if (udp.parsePacket()) {\n    int light = udp.read();\n    analogWrite(18, light);\n    Serial.println(light);\n  }\n  delay(30);\n}\n"
+    ]
+  ],
+  "preferences": [],
+  "values": {
+    "weather-temperature": "26.5",
+    "weather-humidity": "58",
+    "weather-address": "60",
+    "mic-level": "30",
+    "car-surface": "light"
+  }
+}

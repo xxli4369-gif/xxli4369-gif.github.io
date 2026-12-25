@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "name": "土壤湿度 · OLED 显示屏",
+  "type": "create",
+  "input": "soil",
+  "output": "oled",
+  "parts": [
+    {
+      "id": "part-1",
+      "key": "esp",
+      "x": 252,
+      "y": 40
+    },
+    {
+      "id": "part-2",
+      "key": "soil",
+      "x": -35,
+      "y": 85,
+      "level": 50
+    },
+    {
+      "id": "part-3",
+      "key": "oled",
+      "x": 614,
+      "y": 136
+    }
+  ],
+  "wires": [
+    [
+      "part-1:3V3",
+      "part-2:VCC"
+    ],
+    [
+      "part-1:GND-L",
+      "part-2:GND"
+    ],
+    [
+      "part-1:D34",
+      "part-2:AOUT"
+    ],
+    [
+      "part-1:D21",
+      "part-3:SDA"
+    ],
+    [
+      "part-1:D22",
+      "part-3:SCL"
+    ],
+    [
+      "part-1:GND-R",
+      "part-3:GND"
+    ],
+    [
+      "part-1:3V3",
+      "part-3:VCC"
+    ]
+  ],
+  "custom": [],
+  "target": "part-1",
+  "ide": "arduino",
+  "drafts": [
+    [
+      "part-1:arduino",
+      "#include <Wire.h>\n#include <Adafruit_GFX.h>\n#include <Adafruit_SSD1306.h>\nAdafruit_SSD1306 screen(128, 64, &Wire, -1);\n\nvoid setup() {\n  Serial.begin(115200);\n  Wire.begin(21, 22);\n  screen.begin(SSD1306_SWITCHCAPVCC, 0x3C);\n  screen.setTextColor(SSD1306_WHITE);\n  screen.setTextSize(2);\n}\n\nvoid loop() {\n  // 土壤湿度 → OLED 显示屏\n  int value = analogRead(34);\n  Serial.println(value);\n  screen.clearDisplay();\n  screen.setCursor(0, 0);\n  screen.println(\"Value\");\n  screen.println(value);\n  screen.display();\n  delay(50);\n}\n"
+    ]
+  ],
+  "preferences": [],
+  "values": {
+    "weather-temperature": "26.5",
+    "weather-humidity": "58",
+    "weather-address": "60",
+    "mic-level": "30",
+    "car-surface": "light"
+  }
+}

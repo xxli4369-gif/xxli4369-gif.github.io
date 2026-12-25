@@ -1,0 +1,23 @@
+{
+  "asairlist": "https://asairsensors.com/download-center/",
+  "am2302": "https://asairsensors.com/product/am2302/",
+  "dht20": "https://asairsensors.com/product/dht20/",
+  "aht10": "https://asairsensors.com/product/aht10/",
+  "dht22": "https://asairsensors.com/product/dht22/",
+  "bh1750": "https://www.rohm.com/products/sensors-mems/ambient-light-sensors/bh1750fvi-product",
+  "e91b": "https://energizer.com/wp-content/uploads/2025/01/E91.pdf",
+  "lm2596": "https://www.ti.com/lit/ds/symlink/lm2596.pdf",
+  "lm317": "https://www.ti.com/lit/ds/symlink/lm317.pdf",
+  "hc595": "https://www.ti.com/lit/ds/symlink/sn74hc595.pdf",
+  "max7219": "https://www.analog.com/media/en/technical-documentation/data-sheets/max7219-max7221.pdf",
+  "ds3231": "https://www.analog.com/media/en/technical-documentation/data-sheets/ds3231.pdf",
+  "ds1307": "https://www.analog.com/media/en/technical-documentation/data-sheets/ds1307.pdf",
+  "sht40": "https://sensirion.com/media/documents/33FD6951/67EB9032/HT_DS_Datasheet_SHT4x.pdf",
+  "tca9548a": "https://www.ti.com/lit/ds/symlink/tca9548a.pdf",
+  "pcf8574": "https://www.ti.com/lit/ds/symlink/pcf8574.pdf",
+  "max485": "https://www.analog.com/media/en/technical-documentation/data-sheets/MAX1487-MAX491.pdf",
+  "ina228": "https://www.ti.com/lit/ds/symlink/ina228.pdf",
+  "ina229": "https://www.ti.com/lit/ds/symlink/ina229.pdf",
+  "ina238": "https://www.ti.com/lit/ds/symlink/ina238.pdf",
+  "tmp102": "https://www.ti.com/lit/ds/symlink/tmp102.pdf"
+}

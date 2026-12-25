@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "name": "CAN 双节点收发",
+  "type": "create",
+  "example": "mcp2515",
+  "parts": [
+    {
+      "id": "part-1",
+      "key": "esp",
+      "x": 0,
+      "y": 76
+    },
+    {
+      "id": "part-2",
+      "key": "mcp2515",
+      "x": 483,
+      "y": 0
+    },
+    {
+      "id": "part-3",
+      "key": "mcp2515",
+      "x": 483,
+      "y": 352
+    }
+  ],
+  "wires": [
+    [
+      "part-1:D18",
+      "part-2:SCK"
+    ],
+    [
+      "part-1:D23",
+      "part-2:MOSI"
+    ],
+    [
+      "part-1:D19",
+      "part-2:MISO"
+    ],
+    [
+      "part-1:D5",
+      "part-2:CS"
+    ],
+    [
+      "part-1:3V3",
+      "part-2:VCC"
+    ],
+    [
+      "part-1:GND-R",
+      "part-2:GND"
+    ],
+    [
+      "part-1:D18",
+      "part-3:SCK"
+    ],
+    [
+      "part-1:D23",
+      "part-3:MOSI"
+    ],
+    [
+      "part-1:D19",
+      "part-3:MISO"
+    ],
+    [
+      "part-1:D4",
+      "part-3:CS"
+    ],
+    [
+      "part-1:3V3",
+      "part-3:VCC"
+    ],
+    [
+      "part-1:GND-R",
+      "part-3:GND"
+    ],
+    [
+      "part-2:CANH",
+      "part-3:CANH"
+    ],
+    [
+      "part-2:CANL",
+      "part-3:CANL"
+    ]
+  ],
+  "custom": [],
+  "target": "part-1",
+  "ide": "arduino",
+  "drafts": [
+    [
+      "part-1:arduino",
+      "#include <SPI.h>\n#include <mcp_can.h>\nMCP_CAN tx(5);\nMCP_CAN rx(4);\nuint8_t data[2] = {0, 42};\nuint8_t buf[8];\nuint8_t len;\nunsigned long id;\n\nvoid setup() {\n  Serial.begin(115200);\n  SPI.begin();\n  tx.begin(MCP_ANY, CAN_500KBPS, MCP_8MHZ);\n  rx.begin(MCP_ANY, CAN_500KBPS, MCP_8MHZ);\n  tx.setMode(MCP_NORMAL);\n  rx.setMode(MCP_NORMAL);\n}\n\nvoid loop() {\n  tx.sendMsgBuf(0x123, 0, 2, data);\n  delay(50);\n  if (rx.checkReceive() == CAN_MSGAVAIL) {\n    rx.readMsgBuf(&id, &len, buf);\n    Serial.print(\"ID \");\n    Serial.print(id);\n    Serial.print(\" / Data \");\n    Serial.println(buf[0]);\n  } else {\n    Serial.println(\"No frame\");\n  }\n  data[0] = data[0] + 1;\n  delay(700);\n}\n"
+    ]
+  ],
+  "preferences": [],
+  "values": {
+    "weather-temperature": "26.5",
+    "weather-humidity": "58",
+    "weather-address": "60",
+    "mic-level": "30",
+    "car-surface": "light"
+  }
+}

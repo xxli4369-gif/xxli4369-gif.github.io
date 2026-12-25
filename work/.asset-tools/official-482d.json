@@ -1,0 +1,10 @@
+{
+ "wb_mhz14": "https://www.winsen-sensor.com/d/files/manual/mh-z14a.pdf",
+ "wb_mhz19b": "https://www.winsen-sensor.com/d/files/infrared-gas-sensor/mh-z19b-co2-manual(ver1_7).pdf",
+ "wb_mhz19b2": "https://www.winsen-sensor.com/d/files/manual/mh-z19b.pdf",
+ "wb_ze08": "https://www.winsen-sensor.com/d/files/manual/ze08-ch2o.pdf",
+ "wb_w5100": "https://docs.wiznet.io/assets/files/W5100_DS_V128E-68b8612e5ec92bb4cdf8f53cf6bfb8a9.pdf",
+ "wb_w6100": "https://docs.wiznet.io/assets/files/w6100_ds_v105e-80d78a133f56617f0fde12b69b1f4ca9.pdf",
+ "wb_esp12fmod": "https://aithinker-static.oss-cn-shenzhen.aliyuncs.com/docs/Public%20Document%20Center/WiFi/esp8266/Specification/ESP-12F%20Specification-20220807.pdf",
+ "wb_esp01smod": "https://aithinker-static.oss-cn-shenzhen.aliyuncs.com/docs/Public%20Document%20Center/WiFi/esp8266/Specification/ESP-01S%20Specification-20250802.pdf"
+}
