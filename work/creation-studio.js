@@ -4,7 +4,15 @@
   let owner=vault?.init.user||null,authPending=false;
   let serverRevision=vault?.init.revision||0,saving=null,changeNo=0;
   const fileMode=hosted&&window.Academy?.pages;
-  let teamNotes=[];
+  let teamNotes=[],ink=[];
+  // Pen strokes use circuit coordinates, so zoom, pan, save and undo all agree.
+  function readInk(data){
+    if(!Array.isArray(data))return [];
+    let left=15000;
+    return data.slice(0,160).filter(s=>Array.isArray(s?.points)&&s.points.length>0&&s.points.length<=500&&
+      (left-=s.points.length)>=0&&s.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(v=>Number.isFinite(v)&&Math.abs(v)<1e6)))
+      .map(s=>({color:["blue","red","green"].includes(s.color)?s.color:"blue",points:s.points}));
+  }
   const box=find(".files-panel:not(.composer,.inspector-report)");
   const projectKey=vault?.key||(()=>Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10));
   let currentKey=projectKey(),pendingFile=null,editing=false,saveTimer,dirty=false,revision=-1,changes=[];
@@ -117,7 +125,7 @@
       generator:p.generator?{shape:p.generator.shape,frequency:p.generator.frequency}:undefined,
       points:p.model.custom?p.model.contacts.map(([n])=>{const pin=pins.get(portKey(p.id,n));return [pin.x,pin.y];}):undefined
     }));
-    return {version:1,review:teamNotes.length?teamNotes:undefined,name:$("title").value.trim()||"未命名项目",type:projectType,example:presets[projectType].example,input:presets[projectType].input,output:presets[projectType].output,rules:presets[projectType].rules,
+    return {version:1,ink:ink.length?ink:undefined,review:teamNotes.length?teamNotes:undefined,name:$("title").value.trim()||"未命名项目",type:projectType,example:presets[projectType].example,input:presets[projectType].input,output:presets[projectType].output,rules:presets[projectType].rules,
       stage:stageSettings,
       parts:list,wires:wires.map(pair=>pair.map(p=>p.key)),
       assistantFile:lastAssistantCode?.project===currentKey?lastAssistantCode:undefined,
@@ -181,6 +189,7 @@
   function restore(data){
     const extras=checked(data);
     teamNotes=window.Academy?.review(data.review)||[];
+    ink=readInk(data.ink);root.dispatchEvent(new Event("studio-ink"));
     stageSettings=data.stage&&typeof data.stage==="object"?data.stage:undefined;
     editing=false;
     for(const config of firmware.values()) stopFirmware(config);
@@ -249,7 +258,7 @@
   }
   function scheduleSave(){
     if (!hosted) return;
-    changeNo++;dirty=true;
+    changeNo++;dirty=true;root.dispatchEvent(new Event("studio-edit"));
     if(!owner){$("save-status").textContent=fileMode?"未导出":"未登录 · 未保存";return;}
     $("save-status").textContent="保存中";
     clearTimeout(saveTimer);saveTimer=setTimeout(saveProject,400);

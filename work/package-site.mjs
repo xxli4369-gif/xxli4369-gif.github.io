@@ -2,6 +2,7 @@ import {readFile,copyFile,mkdir, mkdtemp, readdir} from "node:fs/promises";
 import {join,dirname} from "node:path";
 import {fileURLToPath} from "node:url";
 import {execFileSync} from "node:child_process";
+import { studioAssets } from "./project-results/studio-assets.mjs";
 const work=dirname(fileURLToPath(import.meta.url)),root=dirname(work);
 const site=join(work,"project-results"),doc=join(work,"deploy"),out=join(root,"outputs");
 const cache=join(work,".asset-tools","cache");
@@ -22,6 +23,7 @@ await add(site,["admin-api.mjs","admin.js","admin.css","admin.html","controller-
   "assistant-provider.js","portal.css","portal.html","portal.js","academy.js","study-pages.js","bench-guide.js","academy.css","brand.svg","portal-board.webp","catalog.json","vault.js",
   "results-view.css","results-view.js","publish.js","viewer.html","viewer.js","site.css",
   "car-workbench.html","create-workbench.html","signal-workbench.html","workbench.html"],"project-results");
+await add(site,["studio-vision.mjs","studio-assets.mjs",...[...studioAssets.values()].filter(f=>!f.startsWith("node_modules/"))],"project-results");
 const photos=JSON.parse(await readFile(join(site,"catalog.json"),"utf8")).filter(row=>row[3]===1).map(row=>row[0]+".webp");
 if(photos.some(n=>!/^[\w-]+\.webp$/.test(n)))throw Error("Invalid asset key");
 await add(join(work,"front-renders"),photos,"front-renders");

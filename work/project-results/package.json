@@ -6,6 +6,10 @@
     "start": "node server.mjs"
   },
   "dependencies": {
-    "qrcode-generator": "2.0.4"
+    "@tesseract.js-data/eng": "1.0.0",
+    "jsqr": "1.4.0",
+    "peerjs": "1.5.5",
+    "qrcode-generator": "2.0.4",
+    "tesseract.js": "7.0.0"
   }
 }

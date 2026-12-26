@@ -9,6 +9,9 @@
 // Usage: node work/build-github-pages.mjs [output-directory]
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { studioAssets } from "./project-results/studio-assets.mjs";
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const work = path.dirname(fileURLToPath(import.meta.url));
@@ -46,6 +49,14 @@ const runtimeFiles = [
   "KICAD-LICENSE.txt", "ESP-LICENSE.txt", "ST-LICENSE.txt",
 ];
 await Promise.all(runtimeFiles.map((name) => copy(name)));
+// The Pages action checks out a clean repository. Install only locked production dependencies.
+if([...studioAssets.values()].some(file=>file.startsWith("node_modules/")&&!existsSync(path.join(results,file)))){
+  const flags=["ci","--ignore-scripts","--no-audit","--no-fund","--omit=dev"];
+  const options={cwd:results,stdio:"inherit"};
+  if(process.platform==="win32")execFileSync(process.execPath,[path.join(path.dirname(process.execPath),"node_modules/npm/bin/npm-cli.js"),...flags],options);
+  else execFileSync("npm",flags,options);
+}
+await Promise.all([...studioAssets].map(([url,file])=>copy(file,url)));
 
 // Only the static edition uses file-based projects and offline guidance.
 async function page(name){

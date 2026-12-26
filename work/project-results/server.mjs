@@ -1,3 +1,5 @@
+import { createVision } from "./studio-vision.mjs";
+import { studioAssets, assetType } from "./studio-assets.mjs";
 import { validSnapshot } from "./stage-model.js";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -19,9 +21,11 @@ const publicOrigin = process.env.WORKBENCH_PUBLIC_URL ?
 const projects = new Map();
 const boardLookup=new Map(extendedModels.map(m=>[m.key,m]));
 const assistant = createDeepSeekAssistant();
+const vision=createVision();
 const assistantLocalOnly = process.env.WORKBENCH_ASSISTANT_LOCAL_ONLY === "1";
 const lifespan = 8 * 60 * 60 * 1000;
 const assets = new Map([
+  ...[...studioAssets].map(([url,path])=>["/"+url,[path,assetType(url)]]),
   ...["/","/projects","/explore","/library","/login","/lab","/learn","/team","/profile"].map(path=>[path,["portal.html","text/html; charset=utf-8"]]),
   ["/admin",["admin.html","text/html; charset=utf-8"]],
   ["/admin.js",["admin.js","text/javascript; charset=utf-8"]],
@@ -253,6 +257,15 @@ async function serve(request,response,remote) {
         send(response,200,html.replace("<!--vault-init-->",()=>'<script type="application/json" id="vault-init">'+boot+'</script>'),mime);
       }else await file(response,name,mime);
       return;
+    }
+    if(request.method==="GET"&&path==="/api/vision/status"){
+      send(response,200,{enabled:vision.enabled&&canUseAssistant(request)});return;
+    }
+    if(request.method==="POST"&&path==="/api/vision/analyze"){
+      checkOrigin(request);
+      if(!canUseAssistant(request))throw bad(403);
+      const result=await vision.analyze(await json(request,3000000),accounts.member(request)?.id||request.socket.remoteAddress);
+      send(response,200,result);return;
     }
     if (request.method === "GET" && path === "/api/assistant/status") {
       send(response,200,{enabled:assistant.enabled && canUseAssistant(request)});

@@ -195,21 +195,32 @@
       ${d.sample?"<p>采样　"+esc(d.sample)+"</p>":""}<a href="${launch(u)}">${u.lab} →</a>`;
       recordsBox.append(item);
     }
-    $("[data-backup]").disabled=$("[data-reset]").disabled=!records.length;
+    const reviewKey="xinchuang.review.v1."+(account?.id||"visitor");
+    let mistakes={};try{mistakes=JSON.parse(localStorage.getItem(reviewKey))||{}}catch{}
+    const ranked=[["供电与极性","led"],["总线与寻址","i2c"],["程序与引脚","button"],["线路连通","divider"]].filter(([n])=>mistakes[n]>0).sort(([a],[b])=>mistakes[b]-mistakes[a]);
+    if(ranked.length){
+      const panel=el("section","","scene-shelf");
+      panel.innerHTML="<h2>小芯推荐练习</h2><p>按主动诊断中各类问题出现的次数推荐，点击练习排查方法。</p><div class='study-actions'>"+
+        ranked.map(([key,id])=>'<a class="secondary" href="'+launch(lookup(id),true)+'">'+key+' · '+Number(mistakes[key])+' 次 →</a>').join("")+"</div>";
+      $(".study-stats").after(panel);panel.style.marginBottom="24px";
+    }
+    $("[data-backup]").disabled=!records.length;
+    $("[data-reset]").disabled=!records.length&&!ranked.length;
     $("[data-backup]").onclick=()=>download("芯创工坊-学习笔记.txt",records.map(u=>{
       const d=state(u);return [u.title,u.formula,d.note,u.lab,d.sample,d.observation].filter(Boolean).join("\n");
     }).join("\n\n"));
     $("[data-reset]").onclick=()=>{
-      if(!confirm("清除当前身份在此浏览器的学习笔记、测验和实验记录？此操作无法撤销。"))return;
+      if(!confirm("清除当前身份在此浏览器的学习笔记、诊断统计、测验和实验记录？此操作无法撤销。"))return;
+      localStorage.removeItem("xinchuang.review.v1."+(account?.id||"visitor"));
       for(const u of units)localStorage.removeItem("xinchuang.learn.v1."+(account?.id||"visitor")+"."+u.id);
       profile();
     };
   }
   function team(){
-    area.innerHTML=intro("团队协作","通过项目文件交接接线与代码。队友可以查看改动、分配任务，再带着评审记录继续创作。",'<a class="secondary" href="/create">打开创作工作台 →</a>')+
+    area.innerHTML=intro("团队协作","通过项目文件交接接线与代码。队友可以查看改动、分配任务，再带着评审记录继续创作。",'<a class="primary" href="/create?collaborate=1">实时多端协同 →</a>')+
     `<div class="team-stage">
       <section><span class="kicker">01　选择项目</span><h2>打开队友的工作台文件</h2>
-      <p>从工作台的「项目」菜单导出 JSON。文件只在本机处理，请自行把副本发给队友。此模式不提供实时同步。</p>
+      <p>从工作台的「项目」菜单导出 JSON。文件只在本机处理，请自行把副本发给队友。如需实时接收读数、遥控和项目接续，请使用上方「实时多端协同」。</p>
       <label class="upload-box">打开项目或交接文件<input type="file" id="team-file" accept=".json,application/json"></label>
       <p id="team-name" role="status"></p>
       <label hidden class="upload-box" id="compare">选择另一版对比<input type="file" accept=".json,application/json"></label>

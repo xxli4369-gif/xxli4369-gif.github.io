@@ -1,0 +1,560 @@
+/* Scoped to the hosted editor and its native dialog. */
+#studio-workbench .studio-header .kit-launch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid #d6e7ff;
+  color: #075dcc;
+  background: #f3f8ff;
+  white-space: nowrap;
+}
+#studio-workbench .studio-header .kit-launch.is-live {
+  color: #067557;
+  background: #e2f8ee;
+}
+#studio-workbench .kit-launch svg {
+  width: 18px;
+  height: 18px;
+}
+#studio-workbench .kit-assist {
+  display: flex;
+  gap: 6px;
+}
+#studio-workbench .kit-assist button {
+  flex: 1 0 auto;
+  min-height: 32px;
+  padding: 6px;
+  color: #125cae;
+  background: #f4f8ff;
+  border-color: #deebfc;
+  font-size: 13px;
+}
+#studio-workbench .kit-shortcuts button {
+  min-height: 30px;
+  padding: 4px 10px;
+  color: #2964a7;
+  border-color: #e3ecfa;
+}
+.kit {
+  color: #112847;
+  --accent: #0766eb;
+  width: min(720px, 95vw);
+  max-width: 95vw;
+  max-height: 92dvh;
+  padding: 0;
+  border: 1px solid #d3e4f6;
+  border-radius: 24px;
+  box-shadow: 0 20px 90px #0326583a;
+  background: #fff;
+  font:
+    15px/1.6 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    "Microsoft YaHei",
+    sans-serif;
+}
+.kit[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.kit::backdrop {
+  background: #0a203c55;
+  backdrop-filter: blur(4px);
+}
+.kit * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.kit [hidden],
+#studio-workbench .pen-bar[hidden],
+#studio-workbench .pen-shield[hidden] {
+  display: none !important;
+}
+.kit button,
+.kit .kit-file,
+.kit select,
+.kit input:not([type="checkbox"], [type="range"]),
+.kit textarea {
+  background: white;
+  border: 1px solid #d5e4f6;
+  color: #1e436c;
+  border-radius: 11px;
+  font: inherit;
+  font-size: 14px;
+  padding: 9px 13px;
+  min-height: 40px;
+  line-height: 1.5;
+}
+.kit button,
+.kit .kit-file {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 550;
+}
+.kit select,
+.kit textarea,
+.kit input {
+  max-width: 100%;
+  accent-color: var(--accent);
+}
+.kit :focus-visible {
+  outline: 3px solid #9cc8ff;
+  outline-offset: 2px;
+}
+.kit input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+}
+.kit a {
+  color: #0564de;
+  text-decoration: none;
+}
+.kit a:hover {
+  text-decoration: underline;
+}
+.kit textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+}
+.kit button:hover,
+.kit button[aria-pressed="true"],
+.kit .kit-file:hover {
+  color: #0862df;
+  border-color: #98c4ff;
+  background: #edf6ff;
+}
+.kit button:disabled {
+  cursor: default;
+  opacity: 0.53;
+}
+.kit button.go {
+  color: white;
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.kit button.go:hover {
+  background: #045acb;
+}
+.kit h2,
+.kit h3,
+.kit p {
+  margin: 0 0 9px;
+  overflow-wrap: anywhere;
+}
+.kit h2 {
+  font-size: 24px;
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+}
+.kit h3 {
+  font-size: 17px;
+}
+.kit p,
+.kit label,
+.kit li {
+  font-size: 14px;
+  color: #526884;
+  line-height: 1.8;
+}
+.kit p:last-child {
+  margin-bottom: 0;
+}
+.kit ul {
+  padding-left: 18px;
+  margin: 7px 0 0;
+  overflow-wrap: anywhere;
+}
+.kit summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.kit pre,
+.kit code {
+  font:
+    13px/1.7 ui-monospace,
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #284b7e;
+}
+.kit pre {
+  max-height: 240px;
+  padding: 12px;
+  background: #f3f8ff;
+  border-radius: 10px;
+  overflow: auto;
+}
+.kit-top,
+.kit-tabs,
+.kit-line,
+.kit-mat,
+.kit-match,
+.kit-pair,
+.kit .remote-line,
+.kit .remote-track {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.kit-top {
+  justify-content: space-between;
+  padding: 18px 24px 12px;
+  font-size: 18px;
+}
+.kit .kit-close {
+  font-size: 21px;
+  background: #f0f5fc;
+  border: 0;
+  border-radius: 50%;
+  width: 34px;
+  min-height: 34px;
+  padding: 0;
+}
+.kit-badge {
+  font-size: 13px;
+  margin-left: 12px;
+  color: #008563;
+}
+.kit-tabs {
+  margin: 0 24px 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: #eef4fc;
+  gap: 3px;
+}
+.kit-tabs button {
+  flex: 1;
+  padding: 7px 4px;
+  border: none;
+  background: none;
+  font-weight: 500;
+}
+.kit-tabs button[aria-pressed="true"] {
+  background: white;
+  color: var(--accent);
+  font-weight: 650;
+  box-shadow: 0 2px 5px #072c6812;
+}
+.kit-body {
+  padding: 19px 24px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.kit-status {
+  background: #edf6ff;
+  border-top: 1px solid #d6e7fb;
+  color: #0853ad;
+  padding: 10px 24px;
+  font-size: 14px;
+  white-space: pre-line;
+  overflow: auto;
+  max-height: 23dvh;
+}
+.kit-card,
+.kit-grid section {
+  border: 1px solid #dfe9f6;
+  background: #fbfdff;
+  padding: 18px;
+  border-radius: 17px;
+  margin: 14px 0;
+}
+.kit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+.kit-grid section {
+  margin: 7px 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.kit-grid section button {
+  margin-top: auto;
+}
+.kit-grid section select {
+  margin-bottom: 10px;
+}
+.kit-line {
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 12px 0;
+}
+.kit-line:last-child {
+  margin-bottom: 0;
+}
+.kit-line > input,
+.kit-line > label:not(.kit-file),
+.kit-line > textarea {
+  flex: 1 1 165px;
+}
+.kit-line label select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+.kit-actions button {
+  flex: auto;
+  font-size: 13px;
+  padding: 7px;
+}
+.kit-mat,
+.kit-match {
+  border-top: 1px solid #e3ecf7;
+  justify-content: space-between;
+  padding: 10px 0;
+  font-size: 14px;
+}
+.kit-mat b {
+  color: var(--accent);
+  font-size: 13px;
+}
+.kit [data-qr] {
+  display: flex;
+  justify-content: center;
+  padding-block: 6px;
+}
+.kit [data-qr] svg {
+  width: min(338px, 100%);
+  height: auto;
+  background: white;
+}
+.kit-match img {
+  width: 52px;
+  height: 60px;
+  object-fit: contain;
+}
+.kit-match div {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.kit-match button {
+  font-size: 13px;
+  white-space: nowrap;
+  padding-inline: 10px;
+}
+.kit-pair {
+  border-bottom: 1px solid #dbe8fb;
+  padding: 10px 0;
+}
+.kit-pair label {
+  flex: 1;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.kit-pair select {
+  width: 100%;
+  display: block;
+  margin-top: 3px;
+}
+.kit .kit-step {
+  border-left: 3px solid #0862df;
+  padding: 7px 13px;
+  background: #eaf5ff;
+  border-radius: 4px;
+  color: #114f98;
+}
+.kit video,
+.kit canvas {
+  display: block;
+  margin: 12px auto;
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: 12px;
+}
+.kit .kit-file {
+  position: relative;
+  overflow: hidden;
+}
+.kit-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.kit-file:focus-within {
+  outline: 3px solid #9cc8ff;
+}
+.kit .kit-mirror {
+  margin: 10px auto;
+  position: relative;
+  overflow: hidden;
+  background: white;
+}
+.kit-mirror img,
+.kit-mirror small,
+.kit-mirror svg {
+  position: absolute;
+  object-fit: contain;
+  overflow: hidden;
+  font-size: 11px;
+}
+.kit-mirror svg {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.kit .remote-row,
+.kit [data-live] {
+  background: #edf6ff;
+  border-radius: 14px;
+  margin: 10px 0;
+  padding: 14px;
+}
+.kit [data-live] p {
+  margin: 3px 0;
+  white-space: pre-line;
+}
+.kit .remote-line {
+  justify-content: space-between;
+  margin-bottom: 9px;
+  font-size: 14px;
+}
+.kit .remote-track input {
+  flex: 1;
+}
+.kit .drive-pad {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(3, 1fr);
+}
+.kit .drive-1,
+.kit .drive-4 {
+  grid-column: 2;
+}
+.kit .drive-2 {
+  grid-column: 1;
+}
+.kit .drive-0 {
+  background: #ffe6e6;
+  color: #ae2c37;
+}
+#studio-workbench .pen-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  overflow: visible;
+  width: 100%;
+  height: 100%;
+  z-index: 9;
+}
+#studio-workbench .pen-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  touch-action: none;
+  cursor: crosshair;
+}
+#studio-workbench .pen-bar {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 16;
+  border-radius: 14px;
+  background: white;
+  border: 1px solid #cae1fe;
+  padding: 5px 6px 5px 14px;
+  box-shadow: 0 5px 20px #14345b14;
+  font-size: 13px;
+  white-space: nowrap;
+}
+#studio-workbench .pen-bar button {
+  min-height: 32px;
+  padding: 5px 8px;
+}
+#studio-workbench.ink-edit .pin {
+  box-shadow: 0 0 0 2px #3c89ff;
+}
+#studio-workbench.ink-edit [data-assistant-toggle] {
+  visibility: hidden;
+}
+@media (max-width: 1280px) {
+  #studio-workbench[data-live-web] .studio-header .project-links {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  #studio-workbench .studio-header [data-monitor-toggle] {
+    display: none;
+  }
+  #studio-workbench .studio-header .kit-launch {
+    padding: 5px 7px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .kit {
+    font-size: 14px;
+    border-radius: 18px;
+  }
+  .kit-top {
+    padding: 12px 14px 10px;
+  }
+  .kit-body {
+    padding: 16px 14px 19px;
+  }
+  .kit-tabs {
+    margin: 0 12px;
+  }
+  .kit-tabs button {
+    font-size: 13px;
+    padding: 6px 1px;
+  }
+  .kit-grid {
+    grid-template-columns: 1fr;
+  }
+  .kit-grid section,
+  .kit-card {
+    padding: 13px;
+  }
+  .kit h2 {
+    font-size: 21px;
+  }
+  .kit-match {
+    gap: 6px;
+  }
+  .kit-match img {
+    width: 38px;
+  }
+  .kit-match button {
+    padding: 7px;
+    font-size: 12px;
+  }
+  .kit-status {
+    padding: 10px 14px;
+  }
+  .kit .kit-file,
+  .kit button {
+    padding-inline: 9px;
+  }
+  .kit .kit-tabs button {
+    padding-inline: 1px;
+  }
+  .kit input,
+  .kit select,
+  .kit textarea {
+    font-size: 16px;
+  }
+  #studio-workbench .kit-assist button {
+    padding: 5px 3px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 365px) {
+  .kit .kit-tabs button {
+    font-size: 11px;
+  }
+  #studio-workbench .studio-header .kit-launch svg {
+    display: none;
+  }
+}

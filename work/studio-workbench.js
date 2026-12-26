@@ -1239,6 +1239,19 @@
   finishStudio();
   restoreProgram();
   setupStage();
+  if(hosted)import("/studio-kit.js").then(({mount})=>mount({
+    root,query,editor,models,parts,wires,pins,serialize,checked,restore,refresh,fitView,monitorSnapshot,
+    camera,world,scene,addModel,addPart,findSpace,withSpec,portKey,joinPins,circuitGraph,
+    planFromQuestion,planFromCanvas,planOnCanvas,planWiring,planDevices,followCanvasPins,
+    assistantEditorContext,localPlanReply,appendAssistantMessage,toggleAssistant,openProgram,
+    readHardwareCode,hwChecks,checkPresetWiring,renderRemoteControls,inspectFront,
+    assistant:()=>assistantPlan,savePlan:p=>{assistantPlan=p},owner:()=>owner,
+    current:()=>{const c=firmware.get(target.value);return c?.running&&c.source===editor.value&&c.ide===ide.value},
+    preset:()=>presets[projectType],online:()=>!!assistantProvider,
+    active:()=>!!activeStage,strokes:()=>ink,readInk,
+    draw:lines=>{ink=readInk(lines);root.dispatchEvent(new Event("studio-ink"));markChange()},
+    report:()=>checkPresetWiring(presets[projectType])
+  })).catch(e=>{console.error("工作台扩展未加载",e);note("多端与识别工具未加载，请刷新页面。")});
   if(hosted)window.attachBenchGuide?.({
     root,query,serialize,owner:()=>owner,monitorSnapshot,toggleAssistant,
     fresh:!pendingFile,preset:presets[projectType],

@@ -30,7 +30,7 @@ node work/build-stocked-workbench.mjs
 1. 从 `main` 新建自己的分支，例如 `git switch -c feature/xxx`。
 2. 小步提交并推送到自己的分支，发起 Pull Request，说明改动了哪些页面或器件、如何验证以及是否影响构建。
 3. 至少一名队友检查后再合并到 `main`；`main` 保持可运行、可构建。
-4. 合并后查看 GitHub Actions 的 `Deploy GitHub Pages` 运行结果；成功后刷新线上预览。Pages 属于只读演示，不保存任何用户项目。
+4. 合并后查看 GitHub Actions 的 `Deploy GitHub Pages` 运行结果；成功后刷新线上预览。Pages 无项目数据库，支持浏览器直连及本机文件交接。
 
 仓库当前是公开仓库，便于队友直接查看、克隆和提交 Pull Request。需要直接向本仓库推送的队友，可由仓库所有者在 GitHub 仓库的 **Settings → Collaborators** 中邀请对应 GitHub 账号。
 
@@ -64,6 +64,13 @@ node work/build-github-pages.mjs
 - 编辑工作台模板、引擎或生成脚本后，先运行 `node work/build-stocked-workbench.mjs`，一并提交四个生成的工作台 HTML。Pages 构建直接复制这些文件。
 - 构建静态站后，在项目根目录用 `py -m http.server 8789 --bind 127.0.0.1 --directory work/.github-pages-build` 预览。在另一终端运行 `node work/.asset-tools/check-academy.mjs`。可以用 `TEST_BASE` 和 `EDGE_PATH` 指定测试地址和浏览器可执行文件。
 
+## 验证多端协同和小芯
+
+- 静态站和完整服务共用 `studio-assets.mjs` 的资源白名单。构建器缺少生产依赖时按锁文件执行 `npm ci`，无需在仓库保存第三方依赖目录。增加器件正面图后，运行 `node work/.asset-tools/studio-vision-index.mjs` 更新本机比对索引。
+- 启动上面的预览后运行 `node work/.asset-tools/check-studio-kit.mjs`。覆盖两个独立浏览器上下文的 WebRTC 授权、遥控、草稿同步、交接，以及文字识别、手绘、批注往返、自动接线、诊断和报告。测试用本地信令交换和模拟视觉接口，不需要密钥。
+- 上线前另用手机与平板检查相机、语音和触控笔权限。同网直连不会请求公共信令。快速配对使用 PeerJS 和 Google STUN，页面要保持前台。无 TURN 中继，网络隔离可能阻止连接。
+- 可选的视觉模型只在完整服务中配置。设置 `VISION_API_URL` 为兼容 OpenAI Chat Completions 的 HTTPS 完整路径、`VISION_MODEL` 为支持图像输入的模型，并在服务器私下设置 `VISION_API_KEY`。只有用户主动确认，才会把处理后的照片提交给配置的服务。不可把密钥写入前端或仓库。
+
 ## 静态版与完整版的边界
 
 | 功能 | 本地 / 自有服务器（`main` 源码） | GitHub Pages 静态预览 |
@@ -71,6 +78,8 @@ node work/build-github-pages.mjs
 | 首页、项目广场、器件库、示例工作台 | 可用 | 可用 |
 | 接线、器件外观与浏览器端仿真 | 可用 | 可用（访客试用、导出 JSON） |
 | 账号注册登录、云端项目同步、管理后台 | 需要 Node 服务 | 文件模式，通过 JSON 导入或导出项目 |
-| 在线 DeepSeek / 短信 / 共享遥控 | 配置环境变量并运行服务后可用 | 不提供；小芯使用本地指引 |
+| 浏览器直连、实时读数、授权遥控与项目接续 | 支持 | 支持 |
+| 本机图像比对、手绘、接线与教学辅助 | 支持 | 支持 |
+| 在线大模型、短信、服务器中转遥控 | 配置环境变量并运行服务后可用 | 无在线后端 |
 
 公开静态站只应包含适合公开的演示内容，不要把真实用户数据接入 Pages 构建产物。需要永久在线且具备账号与共享能力的部署，请按 `work/deploy/上线说明.md` 在支持长驻 Node.js、HTTPS 与持久卷的服务器上运行，并使用独立的生产环境变量和数据目录。

@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>芯创工坊 · 电子仿真工作台</title><link rel="icon" type="image/svg+xml" href="/brand.svg"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/stage.css"><link rel="stylesheet" href="/world.css"><link rel="stylesheet" href="/academy.css"></head><body class="workbench-page"><!--vault-init--><script src="/vault.js"></script><script src="/academy.js"></script><script src="/bench-guide.js"></script><script src="/controllers.js"></script><script src="/library-index.js" defer></script><div id="studio-workbench" data-default-project="signals" data-live-web aria-label="实物仿真工作台">
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>芯创工坊 · 电子仿真工作台</title><link rel="icon" type="image/svg+xml" href="/brand.svg"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/stage.css"><link rel="stylesheet" href="/world.css"><link rel="stylesheet" href="/academy.css"><link rel="stylesheet" href="/studio-kit.css"></head><body class="workbench-page"><!--vault-init--><script src="/vault.js"></script><script src="/academy.js"></script><script src="/bench-guide.js"></script><script src="/controllers.js"></script><script src="/library-index.js" defer></script><div id="studio-workbench" data-default-project="signals" data-live-web aria-label="实物仿真工作台">
   <header class="studio-header">
     <a class="studio-brand" href="/" aria-label="芯创工坊首页">
       <span class="studio-mark" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
@@ -6465,7 +6465,15 @@ const vault=hosted?window.studioVault:null;
 let owner=vault?.init.user||null,authPending=false;
 let serverRevision=vault?.init.revision||0,saving=null,changeNo=0;
 const fileMode=hosted&&window.Academy?.pages;
-let teamNotes=[];
+let teamNotes=[],ink=[];
+// Pen strokes use circuit coordinates, so zoom, pan, save and undo all agree.
+function readInk(data){
+if(!Array.isArray(data))return [];
+let left=15000;
+return data.slice(0,160).filter(s=>Array.isArray(s?.points)&&s.points.length>0&&s.points.length<=500&&
+(left-=s.points.length)>=0&&s.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(v=>Number.isFinite(v)&&Math.abs(v)<1e6)))
+.map(s=>({color:["blue","red","green"].includes(s.color)?s.color:"blue",points:s.points}));
+}
 const box=find(".files-panel:not(.composer,.inspector-report)");
 const projectKey=vault?.key||(()=>Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10));
 let currentKey=projectKey(),pendingFile=null,editing=false,saveTimer,dirty=false,revision=-1,changes=[];
@@ -6578,7 +6586,7 @@ hardwareNote:p.hardwareNote||undefined,calibration:p.calibration,measuredAddress
 generator:p.generator?{shape:p.generator.shape,frequency:p.generator.frequency}:undefined,
 points:p.model.custom?p.model.contacts.map(([n])=>{const pin=pins.get(portKey(p.id,n));return [pin.x,pin.y];}):undefined
 }));
-return {version:1,review:teamNotes.length?teamNotes:undefined,name:$("title").value.trim()||"未命名项目",type:projectType,example:presets[projectType].example,input:presets[projectType].input,output:presets[projectType].output,rules:presets[projectType].rules,
+return {version:1,ink:ink.length?ink:undefined,review:teamNotes.length?teamNotes:undefined,name:$("title").value.trim()||"未命名项目",type:projectType,example:presets[projectType].example,input:presets[projectType].input,output:presets[projectType].output,rules:presets[projectType].rules,
 stage:stageSettings,
 parts:list,wires:wires.map(pair=>pair.map(p=>p.key)),
 assistantFile:lastAssistantCode?.project===currentKey?lastAssistantCode:undefined,
@@ -6642,6 +6650,7 @@ return extras;
 function restore(data){
 const extras=checked(data);
 teamNotes=window.Academy?.review(data.review)||[];
+ink=readInk(data.ink);root.dispatchEvent(new Event("studio-ink"));
 stageSettings=data.stage&&typeof data.stage==="object"?data.stage:undefined;
 editing=false;
 for(const config of firmware.values()) stopFirmware(config);
@@ -6710,7 +6719,7 @@ scheduleSave();
 }
 function scheduleSave(){
 if (!hosted) return;
-changeNo++;dirty=true;
+changeNo++;dirty=true;root.dispatchEvent(new Event("studio-edit"));
 if(!owner){$("save-status").textContent=fileMode?"未导出":"未登录 · 未保存";return;}
 $("save-status").textContent="保存中";
 clearTimeout(saveTimer);saveTimer=setTimeout(saveProject,400);
@@ -8141,6 +8150,19 @@ $("library").open=true;renderLibrary();
   finishStudio();
   restoreProgram();
   setupStage();
+  if(hosted)import("/studio-kit.js").then(({mount})=>mount({
+    root,query,editor,models,parts,wires,pins,serialize,checked,restore,refresh,fitView,monitorSnapshot,
+    camera,world,scene,addModel,addPart,findSpace,withSpec,portKey,joinPins,circuitGraph,
+    planFromQuestion,planFromCanvas,planOnCanvas,planWiring,planDevices,followCanvasPins,
+    assistantEditorContext,localPlanReply,appendAssistantMessage,toggleAssistant,openProgram,
+    readHardwareCode,hwChecks,checkPresetWiring,renderRemoteControls,inspectFront,
+    assistant:()=>assistantPlan,savePlan:p=>{assistantPlan=p},owner:()=>owner,
+    current:()=>{const c=firmware.get(target.value);return c?.running&&c.source===editor.value&&c.ide===ide.value},
+    preset:()=>presets[projectType],online:()=>!!assistantProvider,
+    active:()=>!!activeStage,strokes:()=>ink,readInk,
+    draw:lines=>{ink=readInk(lines);root.dispatchEvent(new Event("studio-ink"));markChange()},
+    report:()=>checkPresetWiring(presets[projectType])
+  })).catch(e=>{console.error("工作台扩展未加载",e);note("多端与识别工具未加载，请刷新页面。")});
   if(hosted)window.attachBenchGuide?.({
     root,query,serialize,owner:()=>owner,monitorSnapshot,toggleAssistant,
     fresh:!pendingFile,preset:presets[projectType],
