@@ -62,6 +62,142 @@ export function surface(kind, points, height = 0.18, bevel = 0) {
   g.dispose();
   return data;
 }
+// A dimension-driven rounded block. The caller keeps the requested envelope;
+// the generated triangle soup is normalised to that envelope for the renderer
+// and the physics colliders.
+export function roundedBox(w = 0.8, h = 0.5, d = 0.6, r = 0.04) {
+  requireMesh(
+    [w, h, d, r].every(Number.isFinite) && w > 0 && h > 0 && d > 0 && r >= 0,
+    "请填写有效的圆角盒尺寸与半径。",
+  );
+  const radius = Math.min(r, w * 0.49, d * 0.49, h * 0.45);
+  let points;
+  if (radius <= 1e-6) {
+    points = [
+      [-w / 2, -d / 2],
+      [w / 2, -d / 2],
+      [w / 2, d / 2],
+      [-w / 2, d / 2],
+    ];
+  } else {
+    points = [];
+    const segments = 6;
+    for (const [cx, cz, start] of [
+      [w / 2 - radius, d / 2 - radius, 0],
+      [-w / 2 + radius, d / 2 - radius, Math.PI / 2],
+      [-w / 2 + radius, -d / 2 + radius, Math.PI],
+      [w / 2 - radius, -d / 2 + radius, Math.PI * 1.5],
+    ])
+      for (let i = 0; i <= segments; i++) {
+        const angle = start + (Math.PI / 2) * (i / segments);
+        points.push([cx + radius * Math.cos(angle), cz + radius * Math.sin(angle)]);
+      }
+  }
+  const data = surface("", points, h, radius);
+  return { ...data, w, h, d };
+}
+export function hexPrism(w = 0.6, h = 0.3, d = 0.6) {
+  requireMesh(
+    [w, h, d].every(Number.isFinite) && w > 0 && h > 0 && d > 0,
+    "请填写有效的六角柱尺寸。",
+  );
+  const points = Array.from({ length: 6 }, (_, i) => {
+    const angle = Math.PI / 6 + (i * Math.PI * 2) / 6;
+    return [(Math.cos(angle) * w) / 2, (Math.sin(angle) * d) / 2];
+  });
+  return { ...surface("", points, h), w, h, d };
+}
+// Local features for a single CAD body. All coordinates are in the body's
+// lower-centre editor space, so a feature stays attached when the part moves.
+function localMesh(o) {
+  const mesh = new T.Mesh(geometry(o));
+  mesh.scale.set(o.w, o.h, o.d);
+  mesh.updateMatrix();
+  return mesh;
+}
+function subtractLocal(base, cutter) {
+  let result;
+  try {
+    result = CSG.subtract(base, cutter);
+    result.geometry.applyMatrix4(result.matrix);
+    return normalizeMesh(positions(result.geometry));
+  } finally {
+    base.geometry.dispose();
+    cutter.geometry.dispose();
+    result?.geometry.dispose();
+  }
+}
+export function cutFeature(o, spec = {}) {
+  requireMesh(
+    o && ["box", "cyl", "ball"].includes(o.kind) && [o.w, o.h, o.d].every(n => Number.isFinite(n) && n > 0),
+    "请选择一个可加工的自建实体。",
+  );
+  const x = Number(spec.x || 0), z = Number(spec.z || 0);
+  let cutter, height, width;
+  if (spec.type === "hole") {
+    const diameter = Number(spec.diameter);
+    requireMesh(Number.isFinite(diameter) && diameter >= 0.002, "孔径至少为 2 mm。");
+    const through = spec.through === true;
+    const depth = Number(spec.depth);
+    requireMesh(
+      through || (Number.isFinite(depth) && depth > 0),
+      "请填写有效的孔深，或勾选通孔。",
+    );
+    requireMesh(
+      diameter < Math.min(o.w, o.d) * 0.92,
+      "孔径必须小于零件的最小水平尺寸，避免切穿侧壁。",
+    );
+    height = through ? o.h + 0.004 : Math.min(depth, o.h - 0.004) + 0.002;
+    requireMesh(through || depth < o.h - 0.0001, "盲孔深度必须小于零件高度；贯穿请使用通孔。");
+    width = diameter;
+    const radius = diameter / 2;
+    requireMesh(
+      Math.abs(x) + radius < o.w / 2 - 0.0001 && Math.abs(z) + radius < o.d / 2 - 0.0001,
+      "孔必须完整位于零件内部。",
+    );
+    cutter = new T.Mesh(new T.CylinderGeometry(radius, radius, height, 28));
+    cutter.position.set(x, through ? 0 : o.h / 2 - height / 2 + 0.001, z);
+  } else if (spec.type === "slot") {
+    width = Number(spec.width);
+    const length = Number(spec.length);
+    const depth = Number(spec.depth);
+    requireMesh(
+      [width, length, depth].every(n => Number.isFinite(n) && n > 0),
+      "请填写有效的槽宽、槽长与槽深。",
+    );
+    requireMesh(
+      width < o.w * 0.96 && length < o.d * 0.96 && depth < o.h - 0.0001,
+      "槽必须位于零件内部且浅于零件高度。",
+    );
+    requireMesh(
+      Math.abs(x) + width / 2 < o.w / 2 - 0.0001 && Math.abs(z) + length / 2 < o.d / 2 - 0.0001,
+      "矩形槽必须完整位于零件内部。",
+    );
+    height = depth + 0.002;
+    cutter = new T.Mesh(new T.BoxGeometry(width, height, length));
+    cutter.position.set(x, o.h / 2 - height / 2 + 0.001, z);
+  } else throw Error("暂不支持该特征类型。");
+  cutter.updateMatrix();
+  return subtractLocal(localMesh(o), cutter);
+}
+export function shellFeature(o, thick = 0.02, openTop = false) {
+  requireMesh(
+    o && ["box", "cyl", "ball"].includes(o.kind) && [o.w, o.h, o.d].every(n => Number.isFinite(n) && n > 0),
+    "请选择一个可抽壳的自建实体。",
+  );
+  const t = Number(thick), limit = Math.min(o.w, o.h, o.d) / 2;
+  requireMesh(Number.isFinite(t) && t >= 0.001 && t < limit, "壁厚必须小于最小外形尺寸的一半。");
+  const cutter = new T.Mesh(
+    new T.BoxGeometry(
+      Math.max(0.001, o.w - 2 * t),
+      Math.max(0.001, openTop ? o.h - t + 0.004 : o.h - 2 * t),
+      Math.max(0.001, o.d - 2 * t),
+    ),
+  );
+  if (openTop) cutter.position.y = t / 2 + 0.001;
+  cutter.updateMatrix();
+  return subtractLocal(localMesh(o), cutter);
+}
 export function primitive(kind) {
   const approximate = (r, count) =>
     Array.from({ length: count }, (_, i) => [

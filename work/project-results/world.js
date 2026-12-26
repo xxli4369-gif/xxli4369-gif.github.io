@@ -3,6 +3,7 @@ import {reparent,capacity,present,diffInventory,reconcile} from "./assembly.js";
 import {types,actions,slots,colors,isShape,accepts,senses,worldData,object,isBelow,prepare,advanceScene,reposition,createEnergy,supplies,branchParts,deviceSpec,automaticValues} from "./world-model.js";
 import {clamp,round,modes,compareRun} from "./stage-model.js";
 import {drawMap} from "./stage-map.js";
+import {MATERIALS,materialSpec,materialPatch,estimatedMass,volumeOf} from "./cad-review.js";
 function el(tag,cls,text){
  const node=document.createElement(tag);if(cls)node.className=cls;if(text!=null)node.textContent=text;return node;
 }
@@ -86,9 +87,9 @@ export function mountStage(A){
  const temperatureDemo=["lm35","tmp36","mcp9700"].includes(A.example)&&sensors.some(p=>p.model.key===A.example);
  const stage=el("section","sim-stage we");
  stage.setAttribute("aria-label","自由场景编辑器");
- stage.innerHTML=`<header><button data-back>‹ 返回工作台</button><div class="stage-title"><strong></strong><span>三维装配</span></div><div data-modes></div><button data-share>连接与遥控</button><button class="primary" data-play>▶ 运行项目</button></header>
+  stage.innerHTML=`<header><button data-back>‹ 返回工作台</button><div class="stage-title"><strong></strong><span>CAD 装配与物理</span></div><div data-modes></div><button data-share>连接与遥控</button><button class="primary" data-play>▶ 运行项目</button></header>
  <div class="we-layout">
-  <aside class="we-list"><div class="we-section"><button data-add class="primary">＋ 添加物体</button><button data-import>工作台器件</button><button data-mesh>建模与导入</button></div>
+  <aside class="we-list"><div class="we-section"><button data-add class="primary">＋ 添加物体</button><button data-import>工作台器件</button><button data-mesh>CAD 建模与导入</button><button data-review>设计检查 · 质量/干涉</button></div>
    <div class="we-tree-head"><b>场景物体</b><span></span></div><input type="search" data-filter aria-label="搜索场景物体" placeholder="搜索零件、型号或编号"><div class="we-tree"></div>
    <button data-env>场地与环境</button>
   </aside>
@@ -418,10 +419,11 @@ export function mountStage(A){
    side.append(title(o.mesh?"网格实体":o.hardware?"工作台器件":types[o.kind][0]),name);tools.properties(o);
    if(["ball","box","cyl"].includes(o.kind)&&!o.hardware){
      const mode=select("物理类型",[["base","固定 / 执行器驱动"],["free","自由刚体"],["motor","自由刚体 · 电机推力"],["shaft","自由刚体 · 电机轴"]],o.shaft?"shaft":o.propulsion?"motor":o.dynamic?"free":"base",v=>change(()=>{
-       if(v!=="base")for(const child of doc.items.filter(t=>t.parent===o.id))attach(child,"");
-       Object.assign(o,object(o.kind,o.id,{...o,dynamic:v!=="base",propulsion:v==="motor",shaft:v==="shaft",link:v==="shaft"?(o.link||"hinge"):o.link,inputs:[]}));
-       autoBind(o);
-     }));
+        if(v!=="base")for(const child of doc.items.filter(t=>t.parent===o.id))attach(child,"");
+        Object.assign(o,object(o.kind,o.id,{...o,dynamic:v!=="base",propulsion:v==="motor",shaft:v==="shaft",link:v==="shaft"?(o.link||"hinge"):o.link,inputs:[]}));
+        if(v!=="base"&&materialSpec(o.material))Object.assign(o,materialPatch(o,o.material));
+        autoBind(o);
+      }));
      side.append(field("物理类型",mode));
    }
    if(o.dynamic){
@@ -468,11 +470,25 @@ export function mountStage(A){
    if(!roundBody)dims.push(number(o,"d","深 Z",.001,20,.001));
    const dimensions=join(...dims);
    side.append(title("尺寸 · 米"));
-   if(o.hardware){
-     for(const input of dimensions.querySelectorAll("input"))input.disabled=o.sizeLocked;
-     side.append(btn(o.sizeLocked?"尺寸已锁定 · 点击校准":"锁定尺寸",()=>change(()=>o.sizeLocked=!o.sizeLocked),"we-load"))
-   }
-   side.append(dimensions);
+    if(o.hardware){
+      for(const input of dimensions.querySelectorAll("input"))input.disabled=o.sizeLocked;
+      side.append(btn(o.sizeLocked?"尺寸已锁定 · 点击校准":"锁定尺寸",()=>change(()=>o.sizeLocked=!o.sizeLocked),"we-load"))
+    }
+    side.append(dimensions);
+    if(!o.hardware){
+      const material=select("材料预设",[["","未指定 · 自建件按 ABS 估算"],...Object.entries(MATERIALS).map(([key,spec])=>[key,spec.label+" · "+spec.density+" kg/m³"])],o.material,v=>{
+        const patch=materialPatch(o,v);
+        change(()=>Object.assign(o,patch));
+      });
+      side.append(field("材料",material));
+      const estimate=estimatedMass(o);
+      if(estimate){
+        const volume=volumeOf(o);
+        const volText=volume>=.001?(volume*1e6).toFixed(1)+" cm³":(volume*1e9).toFixed(0)+" mm³";
+        const massText=estimate.kg>=.01?estimate.kg.toFixed(3)+" kg":(estimate.kg*1000).toFixed(1)+" g";
+        side.append(note("体积 "+volText+" · 估算质量 "+massText+"（"+estimate.source+"）"));
+      }
+    }
    const swatches=el("div","we-swatches");
    for(const c of colors){const b=btn("",()=>change(()=>o.color=c));b.setAttribute("aria-label","颜色 "+c);b.style.background=c;b.setAttribute("aria-pressed",String(c===o.color));swatches.append(b);}
    const picker=el("input");picker.type="color";picker.value=o.color;picker.setAttribute("aria-label","自选颜色");picker.onchange=()=>change(()=>o.color=picker.value);
@@ -784,8 +800,9 @@ export function mountStage(A){
    q("[data-back]").onclick=exit;
    q("[data-modes]").append(select("场景模式",[["world","自由装配"],...Object.entries(modes).map(([k,v])=>[k,"预设 · "+v])],"world",A.transition));
    q("[data-play]").onclick=run;q("[data-share]").onclick=()=>A.share(true);
-   q("[data-add]").onclick=q("[data-begin]").onclick=q("[data-hide]").onclick=library;
-   q("[data-import]").onclick=()=>tools.inventory();
+    q("[data-add]").onclick=q("[data-begin]").onclick=q("[data-hide]").onclick=library;
+    q("[data-import]").onclick=()=>tools.inventory();
+    q("[data-review]").onclick=()=>tools.designReview();
    q("[data-undo]").onclick=()=>travel(history,future);q("[data-redo]").onclick=()=>travel(future,history);
    q("[data-env]").onclick=()=>{selectObject("");stage.dataset.drawer="side";};
    for(const b of all("[data-camera]"))b.onclick=()=>{
@@ -806,8 +823,8 @@ export function mountStage(A){
    },{capture:true,signal:lifecycle.signal});
    document.addEventListener("visibilitychange",()=>{if(document.hidden&&active){stop();message("页面进入后台，演示已停止。");}},{signal:lifecycle.signal});
    const delta=startAssembly();tools.review(delta);
-   model=prepare(doc,A);sync();display();bindCanvas();load();frame=requestAnimationFrame(animate);q("[data-back]").focus();if(delta.length===1&&delta[0].startsWith("接线更新"))message(delta[0]);else if(delta.length)tools.inventory();
- }
+    model=prepare(doc,A);sync();display();bindCanvas();load();frame=requestAnimationFrame(animate);q("[data-back]").focus();if(delta.length===1&&delta[0].startsWith("接线更新"))message(delta[0]);else if(delta.length)tools.inventory();
+  }
  function exit(){
    if(closed)return;closed=true;cancelAnimationFrame(frame);lifecycle.abort();clearTimeout(toastTimer);
    tools.dispose();if(active)stop();view?.dispose?.();A.share(false);stage.remove();A.root.removeAttribute("data-stage");
@@ -978,4 +995,3 @@ export function instruments(scene){
  }
  return {mount,draw,sample};
 }
-

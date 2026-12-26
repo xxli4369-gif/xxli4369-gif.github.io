@@ -71,10 +71,18 @@ export function object(kind,id,props={}){
   parent:str(props.parent),target:str(props.target),dynamic:!!props.dynamic&&["box","cyl","ball"].includes(kind),inputs:Array.isArray(props.inputs)?props.inputs.slice(0,4).map(v=>str(v,110)):[],
   sensor:str(props.sensor),motion:Object.hasOwn(actions,props.motion)?props.motion:"fixed",
   reverse:props.reverse===true,solid:typeof props.solid==="boolean"?props.solid:["box","wall","cyl","ball","tank","lift","plate","belt","door"].includes(kind)};
- o.hardware=str(props.hardware);
- o.form=["part","battery","servo","motor","pump"].includes(props.form)?props.form:"";
- if(Array.isArray(props.mesh)&&props.mesh.length>=9&&props.mesh.length<=180000&&props.mesh.length%9===0&&props.mesh.every(n=>Number.isFinite(n)&&Math.abs(n)<=.501))o.mesh=props.mesh;
- o.shaft=o.dynamic&&!!props.shaft;
+  o.hardware=str(props.hardware);
+  o.form=["part","battery","servo","motor","pump"].includes(props.form)?props.form:"";
+  if(Array.isArray(props.mesh)&&props.mesh.length>=9&&props.mesh.length<=180000&&props.mesh.length%9===0&&props.mesh.every(n=>Number.isFinite(n)&&Math.abs(n)<=.501))o.mesh=props.mesh;
+  o.material=Object.hasOwn({abs:1,pla:1,acrylic:1,carbon:1,wood:1,rubber:1,foam:1,glass:1,aluminum:1,steel:1},props.material)?props.material:"";
+  // Small, serialisable feature markers. Geometry remains ordinary mesh data,
+  // so old viewers and the physics engine need no new file format.
+  if(props.feature&&typeof props.feature.type==="string"){
+    if(props.feature.type==="rounded"&&Number.isFinite(props.feature.radius))
+      o.feature={type:"rounded",radius:clamp(props.feature.radius,0,20)};
+    else if(["extrude","primitive","hex","derived"].includes(props.feature.type))o.feature={type:props.feature.type};
+  }
+  o.shaft=o.dynamic&&!!props.shaft;
  o.link=["hinge","slide","spring","rope","rod","gear"].includes(props.link)?props.link:"";
  o.anchor=str(props.anchor);o.axis=["x","y","z"].includes(props.axis)?props.axis:"y";
  o.locked=props.locked===true;
@@ -894,4 +902,3 @@ function readDiscrete(b,voltage){
  if(out!=null&&sign*out<-.1)b.warn="反向接入，超出模型范围";
  if(Math.abs(b.voltage)>s.maxV)b.warn=s.type==="mos"?"超过 VDS 极限":"超过 VCEO 极限";
 }
-

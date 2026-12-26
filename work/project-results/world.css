@@ -190,3 +190,14 @@
 }
 #studio-workbench .we [data-filter]{width:100%;box-sizing:border-box;min-width:0;padding:8px 10px;border:1px solid #dbe6f3;border-radius:9px;font-size:12px;background:#f8fbff}
 #studio-workbench .we .cad-diff input{min-width:0;box-sizing:border-box;max-width:100%}
+#studio-workbench .we .cad-window:has([data-design-review]){width:min(760px,95vw)}
+#studio-workbench .we .cad-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px}
+#studio-workbench .we .cad-metric{padding:11px 12px;border:1px solid #d9e7f6;border-radius:12px;background:linear-gradient(145deg,#f8fbff,#edf6ff);display:grid;gap:4px;min-width:0}
+#studio-workbench .we .cad-metric small{font-size:12px;color:#56718c}
+#studio-workbench .we .cad-metric strong{font-size:16px;letter-spacing:-.01em;color:#0a3869;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#studio-workbench .we .cad-metric span{font-size:11px;line-height:1.45;color:#6c849c}
+#studio-workbench .we .cad-pass{margin:0;padding:11px 13px;border-radius:11px;background:#ecf9f3;color:#146a4d;font-size:13px;line-height:1.6}
+#studio-workbench .we .cad-bom{overflow-x:auto;margin-top:8px}
+#studio-workbench .we .cad-bom-row{display:grid;grid-template-columns:minmax(150px,1.45fr) minmax(130px,1.25fr) 86px 92px;gap:10px;min-width:530px;padding:7px 8px;border-bottom:1px solid #edf2f8;font-size:12px;line-height:1.45;font-variant-numeric:tabular-nums;align-items:start}
+#studio-workbench .we .cad-bom-row span{min-width:0;overflow-wrap:anywhere}
+#studio-workbench .we .cad-bom-head{font-weight:650;color:#54718f;background:#f5f9fe;border-radius:8px;position:sticky;top:0}

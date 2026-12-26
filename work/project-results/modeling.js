@@ -1,5 +1,6 @@
 import { localDelta, capacity, checks, ownerIds, wheelLayout } from "./assembly.js";
-import { surface, primitive, booleanShape, decodeMesh } from "./mesh-tools.js";
+import { surface, primitive, booleanShape, decodeMesh, roundedBox, hexPrism, cutFeature, shellFeature } from "./mesh-tools.js";
+import { MATERIALS, designReview, designCsv } from "./cad-review.js";
 import { isBelow, slots, accepts } from "./world-model.js";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -317,6 +318,7 @@ export function modeling(api) {
       node.setAttribute("aria-pressed", String(selected.includes(node.dataset.op)));
     q("[data-import]").textContent = "器件清单 · " + A.items.length + (reviewItems.length ? " · 待核对" : "");
     q("[data-mesh]").disabled = api.active;
+    q("[data-review]").disabled = api.active;
     if (api.circuit) {
       const head = q(".we-circuit-head");
       if (head) head.append(btn("三维装配", () => api.toggleCircuit()));
@@ -538,6 +540,34 @@ export function modeling(api) {
       side.append(
         note((o.mesh.length / 9).toLocaleString() + " 个三角面 · " + (o.dynamic ? "凸包碰撞" : "静态三角面")),
       );
+    if (o.feature?.type === "rounded" && o.mesh && !o.hardware && !o.dynamic) {
+      const radius = numeric(o.feature.radius, 0, 20, 0.001);
+      radius.setAttribute("aria-label", "圆角半径 m");
+      radius.dataset.featureRadius = "";
+      radius.onchange = () => {
+        const value = radius.valueAsNumber;
+        if (!Number.isFinite(value)) {
+          radius.value = o.feature.radius;
+          return;
+        }
+        try {
+          const data = roundedBox(o.w, o.h, o.d, value);
+          ensureReplacement(o, data.mesh.length);
+          change(() => {
+            o.mesh = data.mesh;
+            o.w = data.w;
+            o.h = data.h;
+            o.d = data.d;
+            o.feature = { type: "rounded", radius: Math.min(value, o.w * 0.49, o.d * 0.49, o.h * 0.45) };
+          });
+          message("已更新圆角特征，可用撤销返回上一个半径。");
+        } catch (e) {
+          radius.value = o.feature.radius;
+          message(e.message);
+        }
+      };
+      side.append(field("圆角半径 m", radius), note("这是可编辑的基础特征。孔、槽和抽壳属于后续加工特征，可逐步撤销。"));
+    }
     side.append(
       btn(extra.size ? "装配选中项 · " + chosen().length + " 件" : "装配与几何操作", assembly, "we-load"),
     );
@@ -916,17 +946,196 @@ export function modeling(api) {
   function ensureSize(size) {
     if (size + totalMesh() > 540000) throw Error("场景自定义网格总量上限为 60,000 面。");
   }
+  function ensureReplacement(o, size) {
+    if (totalMesh() - (o.mesh?.length || 0) + size > 540000)
+      throw Error("加工后的网格将超出场景总量，请简化模型或减少零件。");
+  }
+  function editableBody(o) {
+    return !!o && !o.hardware && !o.dynamic && ["box", "cyl", "ball"].includes(o.kind);
+  }
+  function setFeatureResult(o, data, text) {
+    ensureReplacement(o, data.mesh.length);
+    change(() => {
+      o.mesh = data.mesh;
+      o.w = data.w;
+      o.h = data.h;
+      o.d = data.d;
+      o.feature = { type: "derived" };
+    });
+    dialog.close();
+    message(text);
+  }
+  function featureTool(kind) {
+    const o = current();
+    if (api.active) return;
+    if (!editableBody(o)) return message("请先选择一个未绑定、未设为自由刚体的自建实体。工作台器件保留原始封装尺寸。");
+    const names = { hole: "钻孔", slot: "矩形槽", shell: "抽壳" };
+    const body = panel(names[kind] + " · " + o.name);
+    body.dataset.cadToolDialog = kind;
+    const alert = report(body, "");
+    const input = (key, value, min, max, step = 0.001) => {
+      const n = numeric(+Number(value).toFixed(4), min, max, step);
+      n.dataset.cadField = key;
+      n.setAttribute("aria-label", names[kind] + " " + key);
+      return n;
+    };
+    body.append(
+      note("局部加工特征 · 当前 " + o.w.toFixed(3) + " × " + o.h.toFixed(3) + " × " + o.d.toFixed(3) + " m。单位为米，可撤销。"),
+    );
+    if (kind === "hole") {
+      const diameter = input("diameter", Math.min(0.08, o.w * 0.3, o.d * 0.3), 0.002, 20, 0.001);
+      const depth = input("depth", Math.min(0.12, o.h * 0.5), 0.001, 20, 0.001);
+      const x = input("x", 0, -20, 20, 0.001);
+      const z = input("z", 0, -20, 20, 0.001);
+      const through = el("input");
+      through.type = "checkbox";
+      through.dataset.cadField = "through";
+      through.onchange = () => {
+        depth.disabled = through.checked;
+      };
+      const throughLabel = el("label", "we-check");
+      throughLabel.append(through, document.createTextNode("通孔（贯穿顶底）"));
+      body.append(
+        title("孔的位置与尺寸 · 从顶面向下加工"),
+        row(field("孔径 m", diameter), field("孔深 m", depth)),
+        row(field("X 偏移 m", x), field("Z 偏移 m", z)),
+        throughLabel,
+        note("孔轴沿局部 Y 方向。先试通孔，再用盲孔做沉头或安装孔。"),
+      );
+      var apply = () =>
+        setFeatureResult(
+          o,
+          cutFeature(o, { type: "hole", diameter: diameter.valueAsNumber, depth: depth.valueAsNumber, x: x.valueAsNumber, z: z.valueAsNumber, through: through.checked }),
+          "已应用钻孔特征，可用撤销返回。",
+        );
+    } else if (kind === "slot") {
+      const width = input("width", Math.min(0.18, o.w * 0.45), 0.002, 20, 0.001);
+      const length = input("length", Math.min(0.12, o.d * 0.45), 0.002, 20, 0.001);
+      const depth = input("depth", Math.min(0.06, o.h * 0.4), 0.001, 20, 0.001);
+      const x = input("x", 0, -20, 20, 0.001);
+      const z = input("z", 0, -20, 20, 0.001);
+      body.append(
+        title("矩形槽 · 从顶面向下切除"),
+        row(field("X 向宽度 m", width), field("Z 向长度 m", length)),
+        row(field("槽深 m", depth), field("X 偏移 m", x), field("Z 偏移 m", z)),
+        note("槽体必须完全位于零件内部。可连续切出按键窗、USB 口或减重槽。"),
+      );
+      var apply = () =>
+        setFeatureResult(
+          o,
+          cutFeature(o, { type: "slot", width: width.valueAsNumber, length: length.valueAsNumber, depth: depth.valueAsNumber, x: x.valueAsNumber, z: z.valueAsNumber }),
+          "已应用矩形槽特征，可用撤销返回。",
+        );
+    } else {
+      const wall = input("wall", Math.max(0.001, Math.min(0.02, o.w * 0.2, o.h * 0.2, o.d * 0.2)), 0.001, 20, 0.001);
+      const open = el("input");
+      open.type = "checkbox";
+      open.dataset.cadField = "open";
+      const openLabel = el("label", "we-check");
+      openLabel.append(open, document.createTextNode("顶部开口（盒盖式机壳）"));
+      body.append(
+        title("抽壳 · 生成均匀壁厚"),
+        row(field("壁厚 m", wall)),
+        openLabel,
+        note("关闭顶部可得到封闭腔体；勾选后形成开口机壳。壁厚必须小于最小外形尺寸的一半。"),
+      );
+      var apply = () =>
+        setFeatureResult(
+          o,
+          shellFeature(o, wall.valueAsNumber, open.checked),
+          "已应用抽壳特征，可用撤销返回。",
+        );
+    }
+    body.append(row(btn("应用" + names[kind], apply, "primary"), btn("返回建模菜单", modelingMenu)), alert);
+  }
+  function reviewDesign() {
+    if (api.active) return message("请先停止仿真，再进行静态设计检查。");
+    const review = designReview(api.doc, api.model.states);
+    const body = panel("设计检查 · " + review.objectCount + " 件");
+    body.dataset.designReview = "";
+    const metrics = el("div", "cad-metrics");
+    const metric = (label, value, hint) => {
+      const card = el("div", "cad-metric");
+      card.append(el("small", null, label), el("strong", null, value));
+      if (hint) card.append(el("span", null, hint));
+      metrics.append(card);
+    };
+    metric("构件总数", review.objectCount + " 件", "工作台器件与 CAD 实体");
+    metric("参与质量估算", review.massCount + " 件", "动态刚体用当前质量；自建件按材料密度");
+    metric("CAD 估算质量", review.totalMass ? review.totalMass.toFixed(3) + " kg" : "—", "不含工作台电子模块");
+    metric(
+      "估算质心",
+      review.centerOfMass ? "(" + review.centerOfMass.map((n) => n.toFixed(2)).join(", ") + ")" : "—",
+      "模型坐标系，单位 m",
+    );
+    body.append(
+      metrics,
+      note("质量 = 体积 × 材料密度；网格件用三角面有符号体积计算。静态自建件按指定材料或默认 ABS 估算，动态刚体用当前质量；工作台电子模块不计入合计。以下为设计辅助，不等同于实测或有限元认证。"),
+      title("静态干涉检查 · " + review.interferences.length),
+    );
+    if (review.interferences.length) {
+      for (const hit of review.interferences) {
+        body.append(
+          row(
+            note(hit.a.name + " × " + hit.b.name + " · 最小重叠约 " + (hit.depth * 1000).toFixed(1) + " mm"),
+            btn("定位 A", () => focus(hit.a.id)),
+            btn("定位 B", () => focus(hit.b.id)),
+          ),
+        );
+      }
+      body.append(note("只检查静态长方体 / 圆柱 / 球体的定向包络盒，间隙小于 2 mm 不报。相互安装的子件和关节端点已排除；正在运动的物体请运行物理仿真检查碰撞。"));
+    } else
+      body.append(
+        el("p", "cad-pass", "未发现超过 2 mm 的静态包围体重叠。此结果不包含工作台器件、动态刚体和已安装的子件。"),
+      );
+    const detail = el("details", "cad-unit");
+    detail.open = true;
+    detail.append(el("summary", null, "材料与质量明细 · " + review.entries.length + " 项"));
+    const bom = el("div", "cad-bom");
+    const rowEl = (cls, ...cells) => {
+      const r = el("div", cls);
+      for (const text of cells) r.append(el("span", null, text));
+      bom.append(r);
+    };
+    rowEl("cad-bom-row cad-bom-head", "零件", "材料 / 来源", "体积", "估算质量");
+    for (const item of review.entries) {
+      rowEl(
+        "cad-bom-row",
+        item.name + " · " + item.id,
+        item.material ? MATERIALS[item.material]?.label || item.material : item.source,
+        item.volume >= 0.001 ? (item.volume * 1e6).toFixed(1) + " cm³" : (item.volume * 1e9).toFixed(0) + " mm³",
+        item.kg == null ? "—" : item.kg >= 0.01 ? item.kg.toFixed(4) + " kg" : (item.kg * 1000).toFixed(2) + " g",
+      );
+    }
+    detail.append(bom);
+    body.append(detail);
+    const exportButton = btn("导出设计检查 CSV", () => api.doc && A.download(designCsv(review), "design-review.csv", "text/csv"));
+    exportButton.dataset.exportReview = "";
+    body.append(
+      row(exportButton, btn("返回建模菜单", modelingMenu)),
+      note("导出内容包含质量明细和干涉清单，可用于设计记录、答辩材料或继续核对手册尺寸。"),
+    );
+  }
   function modelingMenu() {
     if (api.active) return;
     const body = panel("自由建模");
     const error = report(body, lastError);
     lastError = "";
-    function add(data, name) {
+    function add(data, name, feature) {
       if (api.doc.items.length >= capacity) throw Error("场景已满。");
       ensureSize(data.mesh.length);
       change(() => {
         single();
-        place("box", { ...data, name: name.slice(0, 26), solid: true, color: "#4288d4" });
+        place("box", {
+          ...data,
+          name: name.slice(0, 26),
+          solid: true,
+          color: "#4288d4",
+          material: "abs",
+          friction: MATERIALS.abs.friction,
+          bounce: MATERIALS.abs.restitution,
+          ...(feature ? { feature } : {}),
+        });
       });
       dialog.close();
       api.view?.view?.("focus");
@@ -943,7 +1152,19 @@ export function modeling(api) {
       };
     }
     body.append(
-      title("实体库"),
+      title("尺寸驱动实体库"),
+      row(
+        btn(
+          "圆角盒",
+          guard(() => add(roundedBox(0.8, 0.5, 0.6, 0.04), "圆角盒", { type: "rounded", radius: 0.04 })),
+        ),
+        btn(
+          "六角柱",
+          guard(() => add(hexPrism(0.6, 0.3, 0.6), "六角柱", { type: "hex" })),
+        ),
+      ),
+      note("先添加，再在右侧「尺寸」中精确修改长宽高；圆角盒的半径也可在属性栏重新编辑。"),
+      title("更多常用实体"),
       row(
         ...[
           ["cone", "圆锥"],
@@ -955,11 +1176,30 @@ export function modeling(api) {
         ].map(([k, n]) =>
           btn(
             n,
-            guard(() => add(primitive(k), n)),
+            guard(() => add(primitive(k), n, { type: "primitive" })),
           ),
         ),
       ),
     );
+    const selected = current();
+    body.append(title("当前零件的加工特征"));
+    if (editableBody(selected)) {
+      const toolsRow = row();
+      for (const [kind, label] of [
+        ["hole", "钻孔"],
+        ["slot", "矩形槽"],
+        ["shell", "抽壳"],
+      ]) {
+        const b = btn(label, () => featureTool(kind));
+        b.dataset.cadTool = kind;
+        toolsRow.append(b);
+      }
+      body.append(
+        note("活动零件 · " + selected.name + " · " + selected.w.toFixed(3) + " × " + selected.h.toFixed(3) + " × " + selected.d.toFixed(3) + " m。加工会保留外形尺寸，可连续叠加并撤销。"),
+        toolsRow,
+      );
+    } else
+      body.append(note("先在三维视窗选择一个自建的固定实体（长方体外壳、圆柱或球），即可钻孔、开槽或抽壳。工作台器件保留原始封装尺寸。"));
     const c = el("canvas", "cad-sketch");
     c.width = 640;
     c.height = 290;
@@ -1036,6 +1276,7 @@ export function modeling(api) {
                 +bevel.value,
               ),
               "自绘挤出件",
+              { type: "extrude" },
             );
           }),
         ),
@@ -1097,6 +1338,7 @@ export function modeling(api) {
     review: (changes) => {
       reviewItems = changes;
     },
+    designReview: reviewDesign,
     dispose() {
       dialog.close();
       dialog.remove();

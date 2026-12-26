@@ -36,7 +36,9 @@
 
 [在线三维装配](https://xxli4369-gif.github.io/create/?stage=world) · [广场两轮小车](https://xxli4369-gif.github.io/car/?stage=world) · [智能工作间](https://xxli4369-gif.github.io/create/?example=room&stage=world)
 
-三维场景按工作台器件编号同步，支持装配树、草图挤出、布尔运算、阵列、安装点、物理关节与 GLB / STL / OBJ 静态网格导入。用 `node work/.asset-tools/check-assembly.mjs` 测试清单同步、装配关系和网格导入，用 `node work/.asset-tools/check-physics.mjs` 测试刚体行为。
+三维场景按工作台器件编号同步，支持装配树、草图挤出、布尔运算、阵列、安装点、物理关节与 GLB / STL / OBJ 静态网格导入。CAD 2.0 进一步加入圆角盒、六角柱、钻孔、矩形槽、抽壳、材料预设和质量/质心/静态干涉检查（可导出 CSV）：在「CAD 建模与导入」添加尺寸驱动实体，在右侧修改长宽高、材料或圆角半径，选中固定实体后继续加工。材料预设同时作用于 Rapier 刚体的质量、摩擦和恢复系数；设计检查会明确区分自建零件估算与未计入的工作台电子模块。
+
+本轮新增测试：`node work/.asset-tools/check-cad-features.mjs` 检查新几何、材料、质量与干涉算法，`node work/.asset-tools/check-cad-ui.mjs` 检查浏览器里的建模、加工、审查和 CSV 下载。原有 `check-assembly.mjs`、`check-physics.mjs`、`check-world-ui.mjs`、`check-rigid-editor.mjs` 继续用于回归。
 
 [演示空间使用说明](outputs/演示空间使用说明.md) · [电机与齿轮试验台](http://localhost:8765/create?example=dyno&stage=world) · [四旋翼自由试飞](http://localhost:8765/create?example=quad&stage=world) · [双轴平衡载物台](http://localhost:8765/create?example=balance&stage=world) · [自由搭建](http://localhost:8765/create?stage=world) · [智能工作间](http://localhost:8765/create?example=room&stage=world) · [小车巡航](http://localhost:8765/car?stage=rover) · [四旋翼演示](http://localhost:8765/create?example=quad&stage=flight) · [机械臂演示](http://localhost:8765/create?example=pca9685&stage=arm) · [水位反馈](http://localhost:8765/create?example=relay&stage=tank)
 
@@ -79,4 +81,3 @@ node work/build-stocked-workbench.mjs
 - [work/front-layouts.mjs](work/front-layouts.mjs) 记录每张图片的接点坐标和画布尺寸。引脚名称与原项目保持一致，确保旧接线可恢复。
 - 图像变更后，先执行 `npm ci --prefix work/.asset-tools` 安装所需依赖，再执行 `node work/.asset-tools/prepare-fronts.mjs` 检查原图并生成 WebP，最后执行 `node work/build-stocked-workbench.mjs` 更新网站和清单。
 - 服务启动后，用 `node work/.asset-tools/check-fronts.mjs` 检查新增图片、引脚位置和示例，用 `node work/.asset-tools/check-inspect.mjs` 测试电脑和手机尺寸下的大图定位。
-

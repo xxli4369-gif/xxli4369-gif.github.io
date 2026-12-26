@@ -33,7 +33,7 @@ const assets = new Map([
   ["/KICAD-LICENSE.txt",["KICAD-LICENSE.txt","text/plain; charset=utf-8"]],
   ["/ESP-LICENSE.txt",["ESP-LICENSE.txt","text/plain; charset=utf-8"]],
   ["/ST-LICENSE.txt",["ST-LICENSE.txt","text/plain; charset=utf-8"]],
-  ...["stage.js","stage-view.js","stage-model.js","stage-map.js","world.js","world-view.js","world-model.js","assembly.js","modeling.js","mesh-tools.js","solid-csg.js","world-physics.js","rapier.mjs","three.module.min.js"].map(name=>["/"+name,[name,"text/javascript; charset=utf-8"]]),
+  ...["stage.js","stage-view.js","stage-model.js","stage-map.js","world.js","world-view.js","world-model.js","assembly.js","modeling.js","mesh-tools.js","solid-csg.js","cad-review.js","world-physics.js","rapier.mjs","three.module.min.js"].map(name=>["/"+name,[name,"text/javascript; charset=utf-8"]]),
   ["/world.css",["world.css","text/css; charset=utf-8"]],
   ["/stage.css",["stage.css","text/css; charset=utf-8"]],
   ["/RAPIER-LICENSE.txt",["RAPIER-LICENSE.txt","text/plain; charset=utf-8"]],

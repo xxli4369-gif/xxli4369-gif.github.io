@@ -42,6 +42,13 @@ node work/build-stocked-workbench.mjs
 - 为便于队员克隆，仓库保留网站运行所需的优化后器件图（`work/front-renders` 中的 WebP/JPG）、`work/inline-renders`、构建后的 `work/project-results`、器件数据与源码；体积很大的 `work/image-sources/**/*.png` 原始生成图、`work/front-renders/*.png` 中间原稿、`work/assistant/preview/` 录屏与 `outputs/*.zip` 归档只留在本地工作目录，不纳入 Git。若确实需要把原始素材纳入版本管理，请先与所有者商定 Git LFS 或其他大文件存储方案，不要直接强制提交。
 - `work/.asset-tools` 的图片处理与界面测试依赖独立安装：`npm ci --prefix work/.asset-tools`。已有测试脚本与依赖位于同一目录。
 
+## 验证 CAD 特征、材料与设计检查
+
+- `cad-review.js` 是浏览器与 Node 测试共用的材料/质量/OBB 干涉计算模块；新增浏览器运行时文件时请同步三个白名单（Pages 构建、站点打包、MIME 表）。
+- `node work/.asset-tools/check-cad-features.mjs` 验证圆角/六角实体、孔/槽/抽壳、材料质量与串行化、质心、干涉和 CSV。
+- 启动完整服务后运行 `node work/.asset-tools/check-cad-ui.mjs`，真实浏览器会完成添加圆角盒、修改半径、切换材料、加工三种特征、查看设计检查并下载 CSV。
+- 自动化与人工改动前先读根目录 `ROADMAP.md` 的每轮约束；一次只交付一个可验证切片，不把估算、运动学或简化模型说成完整物理求解。
+
 ## 更新 GitHub Pages 静态版
 
 ~~~powershell
