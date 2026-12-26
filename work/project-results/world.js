@@ -608,11 +608,18 @@ export function mountStage(A){
      side.append(inputs);
      model.meters?.mount(side,A.example==="dyno"||!!model.energy.flights.length||passive||model.energy.checks.some(c=>c.spec.thermal));
      side.append(title("物体状态"),el("div","we-feedback"),title("串口与输出"),el("pre","we-serial"));climate();
-   }else if(o)properties(o);
-   else{
-     side.append(title("场地设置"),join(number(doc,"width","宽度 m",5,48,.5),number(doc,"depth","深度 m",4,48,.5)),check(doc,"snap","移动时吸附 0.1 m 网格"));
-     side.append(title("刚体物理"),join(number(doc,"gravity","重力 m/s²",0,30,.1),number(doc,"floor","地面摩擦",0,2,.05)),
-       note("球体、长方体和圆柱可设为自由刚体，也能绑定电机施加推力。勾选参与碰撞的物体可作为承载面。"));
+    }else if(o)properties(o);
+    else{
+      const grips=[["concrete","干燥混凝土",.8],["wood","木地板",.55],["rubber","橡胶防滑垫",1],["wet","湿瓷砖",.28],["ice","结冰路面",.04],["sand","压实砂土",.7]];
+      const gripMatch=grips.find(g=>Math.abs(g[2]-doc.floor)<.0005);
+      const grip=select("地面材质预设",[["","自定义 / 保持当前数值"],...grips.map(([k,label,v])=>[k,label+" · μ "+v])],gripMatch?.[0]||"",v=>{
+        const picked=grips.find(g=>g[0]===v);
+        if(picked)change(()=>{doc.floor=picked[2];});
+      });
+      grip.dataset.floorPreset="";
+      side.append(title("场地设置"),join(number(doc,"width","宽度 m",5,48,.5),number(doc,"depth","深度 m",4,48,.5)),check(doc,"snap","移动时吸附 0.1 m 网格"));
+      side.append(title("刚体物理"),field("地面材质",grip),join(number(doc,"gravity","重力 m/s²",0,30,.1),number(doc,"floor","地面摩擦 μ",0,2,.05)),
+        note("地面材质只改变动摩擦/附着系数：它限制自由刚体的接触摩擦，也限制两轮车的加速、制动和转向；不模拟滚动阻力、湿滑水膜或轮胎磨损。球体、长方体和圆柱可设为自由刚体，也能绑定电机施加推力。"));
      datasheets(A.items);powerOptions();climate();
      side.append(title("项目器件"),note(A.controller+" · "+out.length+" 个输出 · "+(sensors.length+plates.length)+" 个探头"));
      const info=el("details","we-info");info.append(el("summary",null,"查看器件与联动能力"));

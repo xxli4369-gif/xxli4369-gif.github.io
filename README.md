@@ -40,7 +40,7 @@
 
 本轮新增测试：`node work/.asset-tools/check-cad-features.mjs` 检查新几何、材料、质量与干涉算法，`node work/.asset-tools/check-cad-ui.mjs` 检查浏览器里的建模、加工、审查和 CSV 下载。原有 `check-assembly.mjs`、`check-physics.mjs`、`check-world-ui.mjs`、`check-rigid-editor.mjs` 继续用于回归。
 
-第二批升级：`check-fluid.mjs` / `check-fluid-ui.mjs` 验证水箱容量-流量-扬程-泄漏体积模型（旧 `%/s` 项目保持兼容）；`check-traction.mjs` 验证轮胎附着上限、冰面空转、低附着制动与转向；`check-mates.mjs` / `check-mates-ui.mjs` 验证参数化面贴合、中心对齐及参照尺寸变化后的自动重算；`check-cad-export.mjs` 验证毫米单位二进制 STL 导出并能被现有导入器读回。运行手册见[演示空间使用说明](outputs/演示空间使用说明.md)，完整升级记录见[大赛升级说明](outputs/第二十届软件创新大赛-升级说明.md)。
+第二批升级：`check-fluid.mjs` / `check-fluid-ui.mjs` 验证水箱容量-流量-扬程-泄漏体积模型（旧 `%/s` 项目保持兼容）；`check-traction.mjs` 验证轮胎附着上限、冰面空转、低附着制动与转向，`check-ground-ui.mjs` 验证地面材质预设；`check-mates.mjs` / `check-mates-ui.mjs` 验证参数化面贴合、中心对齐及参照尺寸变化后的自动重算；`check-cad-export.mjs` 验证毫米单位二进制 STL 导出并能被现有导入器读回。运行手册见[演示空间使用说明](outputs/演示空间使用说明.md)，完整升级记录见[大赛升级说明](outputs/第二十届软件创新大赛-升级说明.md)。
 
 [演示空间使用说明](outputs/演示空间使用说明.md) · [电机与齿轮试验台](http://localhost:8765/create?example=dyno&stage=world) · [四旋翼自由试飞](http://localhost:8765/create?example=quad&stage=world) · [双轴平衡载物台](http://localhost:8765/create?example=balance&stage=world) · [自由搭建](http://localhost:8765/create?stage=world) · [智能工作间](http://localhost:8765/create?example=room&stage=world) · [小车巡航](http://localhost:8765/car?stage=rover) · [四旋翼演示](http://localhost:8765/create?example=quad&stage=flight) · [机械臂演示](http://localhost:8765/create?example=pca9685&stage=arm) · [水位反馈](http://localhost:8765/create?example=relay&stage=tank)
 
