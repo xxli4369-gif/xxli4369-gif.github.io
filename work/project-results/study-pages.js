@@ -148,7 +148,10 @@
   }
   function tutor(u){
     const form=$(".tutor form"),reply=$(".tutor-reply"),online=$(".online-opt input");
-    if(!pages)vault.request("/api/assistant/status").then(r=>{
+    if(pages)import("/assistant-provider.js").then(m=>{
+      if(m.teamReady())$(".online-opt").hidden=false;
+    }).catch(()=>{});
+    else vault.request("/api/assistant/status").then(r=>{
       if(r.enabled)$(".online-opt").hidden=false;
     }).catch(()=>{});
     online.onchange=()=>{
@@ -162,9 +165,10 @@
       if(online.checked){
         submit.disabled=true;reply.textContent="正在查询…";
         try{
-          const result=await vault.request("/api/assistant/chat","POST",{question:"请用本课原理解释并提示验证步骤。"+u.principle+" 学生提问 "+q,context:{project:u.title,environment:"Arduino IDE",model:"esp",board:"ESP32"}});
+          const data={question:"请用本课原理解释并提示验证步骤。"+u.principle+" 学生提问 "+q,context:{project:u.title,environment:"Arduino IDE",model:"esp",board:"ESP32"}};
+          const result=pages?await (await import("/assistant-provider.js")).askTeam(data):await vault.request("/api/assistant/chat","POST",data);
           if(result.text){reply.textContent=result.text;return}
-        }catch{fallback="在线服务暂不可用。"}finally{submit.disabled=false}
+        }catch(e){fallback=pages?e.message:"在线服务暂不可用。"}finally{submit.disabled=false}
       }
       const terms=q.toLowerCase().match(/[a-z0-9]+/g);
       const words=[...(terms||[]).filter(Boolean),...Array.from(q.matchAll(/(?=([\u4e00-\u9fff]{2}))/g),m=>m[1])];

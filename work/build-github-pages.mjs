@@ -58,7 +58,7 @@ if([...studioAssets.values()].some(file=>file.startsWith("node_modules/")&&!exis
 }
 await Promise.all([...studioAssets].map(([url,file])=>copy(file,url)));
 
-// Only the static edition uses file-based projects and offline guidance.
+// The static edition uses file-based projects and an optional team service.
 async function page(name){
   const html=await readFile(path.join(results,name),"utf8");
   return html.replace('<html lang="zh-CN">','<html lang="zh-CN" data-pages>');
@@ -102,6 +102,6 @@ for (const model of extendedModels) {
 // Guest-only responses for the read-only demo. GitHub Pages answers POSTs with
 // 405, which the app catches: sharing, sign-in and cloud saving stay disabled.
 await write("api/account", JSON.stringify({ mode: "disabled", user: null }));
-await write("api/assistant/status", JSON.stringify({ enabled: false }));
+// Team Q&A uses the authenticated HTTPS Worker directly. No pretend chat API on Pages.
 await write(".nojekyll", "");
 console.log(`GitHub Pages build: ${output} (${webps.length} photos, ${extendedModels.length} controller diagrams)`);

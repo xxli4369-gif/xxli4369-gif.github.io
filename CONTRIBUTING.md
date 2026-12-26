@@ -71,6 +71,13 @@ node work/build-github-pages.mjs
 - 上线前另用手机与平板检查相机、语音和触控笔权限。同网直连不会请求公共信令。快速配对使用 PeerJS 和 Google STUN，页面要保持前台。无 TURN 中继，网络隔离可能阻止连接。
 - 可选的视觉模型只在完整服务中配置。设置 `VISION_API_URL` 为兼容 OpenAI Chat Completions 的 HTTPS 完整路径、`VISION_MODEL` 为支持图像输入的模型，并在服务器私下设置 `VISION_API_KEY`。只有用户主动确认，才会把处理后的照片提交给配置的服务。不可把密钥写入前端或仓库。
 
+## 小芯团队问答的部署与维护
+
+- [问答服务](https://xinchuang-xiaoxin-4369.xxli4369.chatgpt.site)单独发布。仓库中的 `work/team-assistant.mjs` 负责来源校验、限流和团队码验证。`node work/build-assistant-worker.mjs <输出文件路径>` 将工作台器件目录和问答逻辑打包成 Worker ES 模块，替换对应 Sites 源码的 worker/index.js，走独立发布流程。GitHub Actions 只发布前端。
+- 使用云端机密变量 `DEEPSEEK_API_KEY`、`DEEPSEEK_MODEL` 和 `TEAM_ACCESS`。团队码应随机生成，至少 20 位。修改变量后重新部署，轮换团队码会使已有会话失效。不要在仓库、接口地址、前端或日志中放入任何密钥或团队码。
+- 浏览器仅保存最长 7 天的签名会话。每个服务实例按分钟限制登录与问答请求，无法作为全局费用上限。请在模型服务商处监控额度和用量。接口故障时保留本地指引，恢复网络后再次提问，不会自动重放付费请求。
+- 运行 `node work/.asset-tools/check-team-assistant.mjs` 测试来源限制、错误团队码、会话和轮换失效逻辑。测试用模拟上游。
+
 ## 静态版与完整版的边界
 
 | 功能 | 本地 / 自有服务器（`main` 源码） | GitHub Pages 静态预览 |
@@ -80,6 +87,7 @@ node work/build-github-pages.mjs
 | 账号注册登录、云端项目同步、管理后台 | 需要 Node 服务 | 文件模式，通过 JSON 导入或导出项目 |
 | 浏览器直连、实时读数、授权遥控与项目接续 | 支持 | 支持 |
 | 本机图像比对、手绘、接线与教学辅助 | 支持 | 支持 |
-| 在线大模型、短信、服务器中转遥控 | 配置环境变量并运行服务后可用 | 无在线后端 |
+| 小芯在线问答 | 配置 DeepSeek 后可用 | 团队码登录后调用独立服务 |
+| 短信、服务器中转遥控 | 配置环境变量并运行服务后可用 | 未启用 |
 
 公开静态站只应包含适合公开的演示内容，不要把真实用户数据接入 Pages 构建产物。需要永久在线且具备账号与共享能力的部署，请按 `work/deploy/上线说明.md` 在支持长驻 Node.js、HTTPS 与持久卷的服务器上运行，并使用独立的生产环境变量和数据目录。

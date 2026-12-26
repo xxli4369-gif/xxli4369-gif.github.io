@@ -43,7 +43,7 @@ const instructions = [
 ].join("\n");
 const text = (value,limit) => typeof value === "string" ? value.slice(0,limit) : "";
 const list = (value,limit) => Array.isArray(value) ? value.slice(0,limit) : [];
-const error = (status) => Object.assign(new Error("Assistant request failed"),{status});
+const error = (status,reason) => Object.assign(new Error("Assistant request failed"),{status,reason});
 
 const quantity=n=>Number.isInteger(n)&&n>0?Math.min(n,250):1;
 function requestMessages(input) {
@@ -107,10 +107,13 @@ export function createDeepSeekAssistant({
         body:JSON.stringify({model,messages,stream:false,max_tokens:6500,thinking:{type:"disabled"},response_format:{type:"json_object"}}),
         signal:AbortSignal.timeout(58_000),
       });
-      if (!response.ok) throw error(502);
+      if (!response.ok) {
+        const reason=({401:"provider_auth",402:"balance",403:"provider_denied",429:"busy",503:"busy"})[response.status];
+        throw error(reason==="busy"?503:502,reason||"upstream");
+      }
       const upstream = await response.json();
       const content = upstream.choices?.[0]?.message?.content;
-      const answer = JSON.parse(content);
+      const answer = JSON.parse(content?.trim().replace(/^```(?:json)?\s*|\s*```$/gi,""));
       if (typeof answer?.text !== "string" || !answer.text.trim()) throw error(502);
       const source=answer.code?.content;
       const code=typeof source==="string"&&source.trim()&&source.length<=40000&&input.context?.file&&upstream.choices[0].finish_reason!=="length"?
@@ -122,8 +125,9 @@ export function createDeepSeekAssistant({
         .map(p=>({key:p.key,qty:quantity(p.qty),role:text(p.role,32)}));
       const connections=list(answer.connections,160).map(s=>text(s,260)).filter(Boolean);
       return {text:text(answer.text,3800),inventory,connections,code};
-    } catch {
-      throw error(502);
+    } catch (cause) {
+      if(cause?.reason)throw cause;
+      throw error(502,cause?.name==="TimeoutError"?"timeout":"upstream");
     } finally {
       pending--;
     }
