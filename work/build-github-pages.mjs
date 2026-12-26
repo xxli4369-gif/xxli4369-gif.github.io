@@ -59,10 +59,15 @@ if([...studioAssets.values()].some(file=>file.startsWith("node_modules/")&&!exis
 await Promise.all([...studioAssets].map(([url,file])=>copy(file,url)));
 
 // The static edition uses file-based projects and a public assistant endpoint.
+// A separate network failure for this tiny module used to leave visitors in offline mode.
+const assistantSource=await readFile(path.join(results,"assistant-provider.js"),"utf8");
+if(/<\/script/i.test(assistantSource))throw Error("Unexpected script terminator in assistant module.");
+const assistantTag='<script type="module" src="/assistant-provider.js"></script>';
 async function page(name){
   const html=await readFile(path.join(results,name),"utf8");
+  if(name.endsWith("-workbench.html")&&!html.includes(assistantTag))throw Error("Assistant entry missing in "+name);
   return html.replace('<html lang="zh-CN">','<html lang="zh-CN" data-pages>')
-    .replace('src="/assistant-provider.js"','src="/assistant-provider.js?v=public2"')
+    .replace(assistantTag,()=>'<script type="module" async data-public-assistant>'+assistantSource+'</script>')
     .replace('src="/study-pages.js"','src="/study-pages.js?v=public2"');
 }
 const portal=await page("portal.html");
