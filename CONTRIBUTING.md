@@ -52,7 +52,7 @@ node work/build-github-pages.mjs
 
 - 门户、项目广场、器件库和静态路由页面；
 - 浏览器端工作台、Three.js、Rapier、器件照片及全部预生成的控制器件引脚 SVG；
-- 仅返回访客状态的静态 `/api/account` 与已关闭的 `/api/assistant/status`；
+- 仅返回访客状态的静态 `/api/account` 和独立部署的在线问答接口；
 - 学习中心、虚拟实验室、文件协作与本机学习记录，页脚标明公开预览状态。
 
 改动 `work/project-results` 中的运行时文件后，如果新增了浏览器直接加载的脚本、样式或资源，也要同步更新 `work/build-github-pages.mjs` 的 `runtimeFiles` 清单。`work/project-results/server.mjs` 的完整服务端逻辑不变；静态版只做导出适配，不应成为唯一源码。GitHub Actions 会运行同一个生成命令；本地也可先查看生成的页面，或手动把生成目录发布到 Pages 进行排错。
@@ -71,12 +71,12 @@ node work/build-github-pages.mjs
 - 上线前另用手机与平板检查相机、语音和触控笔权限。同网直连不会请求公共信令。快速配对使用 PeerJS 和 Google STUN，页面要保持前台。无 TURN 中继，网络隔离可能阻止连接。
 - 可选的视觉模型只在完整服务中配置。设置 `VISION_API_URL` 为兼容 OpenAI Chat Completions 的 HTTPS 完整路径、`VISION_MODEL` 为支持图像输入的模型，并在服务器私下设置 `VISION_API_KEY`。只有用户主动确认，才会把处理后的照片提交给配置的服务。不可把密钥写入前端或仓库。
 
-## 小芯团队问答的部署与维护
+## 小芯在线问答的部署与维护
 
-- [问答服务](https://xinchuang-xiaoxin-4369.xxli4369.chatgpt.site)单独发布。仓库中的 `work/team-assistant.mjs` 负责来源校验、限流和团队码验证。`node work/build-assistant-worker.mjs <输出文件路径>` 将工作台器件目录和问答逻辑打包成 Worker ES 模块，替换对应 Sites 源码的 worker/index.js，走独立发布流程。GitHub Actions 只发布前端。
-- 使用云端机密变量 `DEEPSEEK_API_KEY`、`DEEPSEEK_MODEL` 和 `TEAM_ACCESS`。团队码应随机生成，至少 20 位。修改变量后重新部署，轮换团队码会使已有会话失效。不要在仓库、接口地址、前端或日志中放入任何密钥或团队码。
-- 浏览器仅保存最长 7 天的签名会话。每个服务实例按分钟限制登录与问答请求，无法作为全局费用上限。请在模型服务商处监控额度和用量。接口故障时保留本地指引，恢复网络后再次提问，不会自动重放付费请求。
-- 运行 `node work/.asset-tools/check-team-assistant.mjs` 测试来源限制、错误团队码、会话和轮换失效逻辑。测试用模拟上游。
+- [问答服务](https://xinchuang-xiaoxin-4369.xxli4369.chatgpt.site)单独发布。仓库中的 `work/team-assistant.mjs` 负责来源校验和请求限流。`node work/build-assistant-worker.mjs <输出文件路径>` 将工作台器件目录和问答逻辑打包成 Worker ES 模块，替换对应 Sites 源码的 worker/index.js，走独立发布流程。GitHub Actions 只发布前端。
+- 云端机密变量为 `DEEPSEEK_API_KEY` 和 `DEEPSEEK_MODEL`。修改后需重新部署。密钥不得写入仓库、前端或日志。
+- 所有访客都能直接从工作台提问，费用由服务所有者承担。Worker 按服务实例限流，每个来源 IP 每分钟最多 12 次，实例每分钟最多 36 次，同一实例最多同时处理 4 次请求。来源检查不能替代身份验证，这些限制也无法作为全局费用上限。请在模型服务商处监控余额与用量。网络异常时不自动重放付费请求。
+- 运行 `node work/.asset-tools/check-team-assistant.mjs` 检查免登录提问、来源限制、凭据隔离和限流，测试使用模拟上游。
 
 ## 静态版与完整版的边界
 
@@ -87,7 +87,7 @@ node work/build-github-pages.mjs
 | 账号注册登录、云端项目同步、管理后台 | 需要 Node 服务 | 文件模式，通过 JSON 导入或导出项目 |
 | 浏览器直连、实时读数、授权遥控与项目接续 | 支持 | 支持 |
 | 本机图像比对、手绘、接线与教学辅助 | 支持 | 支持 |
-| 小芯在线问答 | 配置 DeepSeek 后可用 | 团队码登录后调用独立服务 |
+| 小芯在线问答 | 配置 DeepSeek 后可用 | 无需登录，直接调用独立服务 |
 | 短信、服务器中转遥控 | 配置环境变量并运行服务后可用 | 未启用 |
 
 公开静态站只应包含适合公开的演示内容，不要把真实用户数据接入 Pages 构建产物。需要永久在线且具备账号与共享能力的部署，请按 `work/deploy/上线说明.md` 在支持长驻 Node.js、HTTPS 与持久卷的服务器上运行，并使用独立的生产环境变量和数据目录。

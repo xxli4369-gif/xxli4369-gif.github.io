@@ -78,8 +78,8 @@ function checkOrigin(request) {
       origin !== publicOrigin)) throw bad(403);
 }
 
-function canUseAssistant(request) {
-  if((publicOrigin||process.env.NODE_ENV==="production")&&!accounts.member(request))return false;
+function canUseAssistant(request,visionOnly=false) {
+  if(visionOnly&&(publicOrigin||process.env.NODE_ENV==="production")&&!accounts.member(request))return false;
   return !assistantLocalOnly || (
     ["127.0.0.1","::1","::ffff:127.0.0.1"].includes(request.socket.remoteAddress) &&
     /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(request.headers.host || "")
@@ -259,11 +259,11 @@ async function serve(request,response,remote) {
       return;
     }
     if(request.method==="GET"&&path==="/api/vision/status"){
-      send(response,200,{enabled:vision.enabled&&canUseAssistant(request)});return;
+      send(response,200,{enabled:vision.enabled&&canUseAssistant(request,true)});return;
     }
     if(request.method==="POST"&&path==="/api/vision/analyze"){
       checkOrigin(request);
-      if(!canUseAssistant(request))throw bad(403);
+      if(!canUseAssistant(request,true))throw bad(403);
       const result=await vision.analyze(await json(request,3000000),accounts.member(request)?.id||request.socket.remoteAddress);
       send(response,200,result);return;
     }

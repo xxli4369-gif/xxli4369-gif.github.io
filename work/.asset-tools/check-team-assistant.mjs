@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import service from "../team-assistant.mjs";
 
-const secret = randomUUID(),
-  origin = "https://xxli4369-gif.github.io";
-const env = { TEAM_ACCESS: secret, DEEPSEEK_API_KEY: randomUUID(), DEEPSEEK_MODEL: "test" };
+const origin = "https://xxli4369-gif.github.io";
+const env = { DEEPSEEK_API_KEY: randomUUID(), DEEPSEEK_MODEL: "test" };
 async function send(path, body, params = {}) {
   const method = body ? "POST" : params.method || "GET";
-  const headers = { origin: params.origin || origin, "Content-Type": "application/json" };
-  if (params.token) headers["X-Xiaoxin-Session"] = params.token;
+  const headers = {
+    origin: params.origin ?? origin,
+    "Content-Type": "application/json",
+    "cf-connecting-ip": params.ip || "192.0.2.1",
+  };
   return service.fetch(
     new Request("https://service.test/api/assistant/" + path, {
       method,
@@ -25,32 +27,30 @@ try {
     calls++;
     assert.equal(url, "https://api.deepseek.com/chat/completions");
     assert.equal(options.headers.Authorization, "Bearer " + env.DEEPSEEK_API_KEY);
-    const payload = JSON.parse(options.body);
-    assert.equal(payload.model, "test");
-    assert.ok(!options.body.includes(secret));
+    assert.equal(JSON.parse(options.body).model, "test");
     assert.ok(!options.body.includes(env.DEEPSEEK_API_KEY));
     return Response.json({
       choices: [{ message: { content: JSON.stringify({ text: "测试通过", parts: [{ key: "esp", qty: 1 }] }) } }],
     });
   };
-  assert.equal((await send("status", null, { origin: "https://example.org" })).status, 403);
+  assert.deepEqual(await (await send("status")).json(), { enabled: true });
+  assert.equal((await send("session", { code: "old" })).status, 404);
   const cors = await send("chat", null, { method: "OPTIONS" });
   assert.equal(cors.status, 204);
   assert.equal(cors.headers.get("access-control-allow-origin"), origin);
-  const body = { question: "ESP32 怎么用？", context: {} };
-  assert.equal((await send("chat", body)).status, 401);
-  assert.equal((await send("session", { code: "wrong" })).status, 403);
-  const { token } = await (await send("session", { code: secret })).json();
-  assert.ok(token && !token.includes(secret));
-  assert.equal((await send("chat", body, { token: "0" + token })).status, 401);
+  const body = { question: "我要让电机顺时针转速30rad/s", context: {} };
+  for (const other of ["", "https://example.org"])
+    assert.equal((await send("chat", body, { origin: other })).status, 403);
   assert.equal(calls, 0);
-  const answer = await (await send("chat", body, { token })).json();
-  assert.equal(answer.text, "测试通过");
-  assert.equal(calls, 1);
-  env.TEAM_ACCESS = randomUUID();
-  assert.equal((await send("chat", body, { token })).status, 401);
-  assert.equal(calls, 1);
-  console.log("OK: restricted origins, team login, expiring session, key isolation and access revocation");
+  for (let i = 0; i < 12; i++) {
+    const answer = await (await send("chat", body)).json();
+    assert.equal(answer.text, "测试通过");
+    assert.ok(!JSON.stringify(answer).includes(env.DEEPSEEK_API_KEY));
+  }
+  assert.equal((await send("chat", body)).status, 429);
+  assert.equal(calls, 12);
+  assert.equal((await send("chat", body, { ip: "192.0.2.2" })).status, 200);
+  console.log("OK: anonymous chat, allowed origins, session endpoint removed, key isolation and limits");
 } finally {
   globalThis.fetch = upstream;
 }
