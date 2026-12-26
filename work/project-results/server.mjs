@@ -46,7 +46,7 @@ const assets = new Map([
   ["/vault.js",["vault.js","text/javascript; charset=utf-8"]],
   ["/catalog.json",["catalog.json","application/json; charset=utf-8"]],
   ["/brand.svg",["brand.svg","image/svg+xml; charset=utf-8"]],
-  ["/portal-board.webp",["portal-board.webp","image/webp"]],
+  ["/portal-board.svg",["portal-board.svg","image/svg+xml; charset=utf-8"]],
   ["/create", ["create-workbench.html","text/html; charset=utf-8"]],
   ["/weather", ["workbench.html","text/html; charset=utf-8"]],
   ["/car", ["car-workbench.html","text/html; charset=utf-8"]],
