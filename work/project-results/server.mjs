@@ -1,6 +1,6 @@
 import { createVision } from "./studio-vision.mjs";
 import { studioAssets, assetType } from "./studio-assets.mjs";
-import { validSnapshot } from "./stage-model.js";
+import { validSnapshot, capacity } from "./stage-model.js";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { networkInterfaces } from "node:os";
@@ -33,7 +33,7 @@ const assets = new Map([
   ["/KICAD-LICENSE.txt",["KICAD-LICENSE.txt","text/plain; charset=utf-8"]],
   ["/ESP-LICENSE.txt",["ESP-LICENSE.txt","text/plain; charset=utf-8"]],
   ["/ST-LICENSE.txt",["ST-LICENSE.txt","text/plain; charset=utf-8"]],
-  ...["stage.js","stage-view.js","stage-model.js","stage-map.js","world.js","world-view.js","world-model.js","world-physics.js","rapier.mjs","three.module.min.js"].map(name=>["/"+name,[name,"text/javascript; charset=utf-8"]]),
+  ...["stage.js","stage-view.js","stage-model.js","stage-map.js","world.js","world-view.js","world-model.js","assembly.js","modeling.js","mesh-tools.js","solid-csg.js","world-physics.js","rapier.mjs","three.module.min.js"].map(name=>["/"+name,[name,"text/javascript; charset=utf-8"]]),
   ["/world.css",["world.css","text/css; charset=utf-8"]],
   ["/stage.css",["stage.css","text/css; charset=utf-8"]],
   ["/RAPIER-LICENSE.txt",["RAPIER-LICENSE.txt","text/plain; charset=utf-8"]],
@@ -134,7 +134,7 @@ function snapshot(value) {
     if(value.stage.mode==="world"){
       const {width,depth,shapes,live}=value.stage;
       if(typeof live!=="boolean"||![width,depth].every(n=>Number.isFinite(n)&&n>=4&&n<=48)||
-        !Array.isArray(shapes)||shapes.length>100||!shapes.every(row=>Array.isArray(row)&&(row.length===9||row.length===10&&typeof row[9]==="string"&&/^[a-z]{1,16}$/.test(row[9]))&&
+        !Array.isArray(shapes)||shapes.length>capacity||!shapes.every(row=>Array.isArray(row)&&(row.length===9||row.length===10&&typeof row[9]==="string"&&/^[a-z]{1,16}$/.test(row[9]))&&
         row.slice(0,7).every(n=>Number.isFinite(n)&&Math.abs(n)<10000)&&/^#[a-f0-9]{6}$/i.test(String(row[7]))&&typeof row[7]==="string"&&typeof row[8]==="string"&&row[8].length<=26))throw bad();
       stage={mode:"world",width,depth,live,shapes};
     }else{

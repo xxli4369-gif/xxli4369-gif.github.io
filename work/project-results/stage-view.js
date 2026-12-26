@@ -1,3 +1,4 @@
+import {wheelLayout} from "./assembly.js";
 import * as T from "./three.module.min.js";
 import {clamp} from "./stage-model.js";
 
@@ -61,14 +62,9 @@ export function makeView(canvas,mode,cfg){
     box(body,ink,-.08,.441,0,.37,.06,.34);
     box(body,0x627c96,-.12,.49,.03,.21,.042,.2);
     for(let i=0;i<6;i++)box(body,0xffbf49,-.23+i*.055,.48,-.136,.027,.025,.027);
-    box(body,white,.28,.49,0,.1,.156,.42);
-    for(const s of [-1,1]){
-      const eye=cyl(body,steel,.341,.506,s*.108,.15,.078,.15);eye.rotation.z=Math.PI/2;
-      cyl(body,black,.384,.506,s*.108,.104,.008,.104).rotation.z=Math.PI/2;
-      box(body,mint,.435,.213,s*.164,.02,.054,.104);
-      box(body,orange,-.44,.214,s*.164,.022,.05,.103);
-      for(const x of [-.26,.26]){
-        const axle=group(body,x,.173,s*.315);parts.push(axle);
+    for(const {side:s,x,channel} of wheelLayout){
+      {
+        const axle=group(body,x,.173,s*.315);parts[channel]=axle;axle.name="wheel-"+channel;
         const wheel=cyl(axle,black,0,0,0,.346,.123,.346);wheel.rotation.x=Math.PI/2;
         disc(axle,0,0,s*.064,.224,steel);disc(axle,0,0,s*.081,.152,white);
         disc(axle,.045,0,s*.094,.056,blue);
@@ -182,7 +178,7 @@ export function makeView(canvas,mode,cfg){
     if(side){
       body.position.set(w.x,w.h,w.z);body.rotation.set(w.roll,-w.yaw,-w.pitch,"YXZ");
       shade.position.set(w.x,.012,w.z);shade.material.opacity=1-w.h*.16;
-      parts.forEach((wheel,i)=>wheel.rotation.z=-w.a[i>>1]);
+      parts.forEach((wheel,i)=>wheel.rotation.z=-w.a[i]);
       rotors.forEach((r,i)=>r.rotation.y=w.turn*([1,2].includes(i)?1:-1));
     }else if(mode==="arm"){
       body.rotation.y=-w.yaw;parts[0].rotation.z=w.pitch;parts[1].rotation.z=w.roll-w.pitch;parts[2].rotation.z=-w.roll;

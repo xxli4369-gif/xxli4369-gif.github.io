@@ -38,8 +38,8 @@ try{
  const code="void setup() { pinMode(18, OUTPUT); }\nvoid loop() { analogWrite(18, 51); delay(50); }";
  await q("[data-sketch]").fill(code);await c("[data-stage-open]");await c(play);await wait(".we-feedback","20%");
  await c(exit);await q('[data-wire-index="'+(wireCount-1)+'"]').evaluate(e=>e.click());
- await c("[data-stage-open]");await c(play);await wait(".we-feedback","0%");
- assert.equal(await v(".we-feedback"),"指示灯\n0%");
+ await c("[data-stage-open]");await wait(".we [data-message]","接线更新");await c(".we [data-import]");await wait(".cad-content","接线更新");await c(".cad-head button");await c(play);await wait(".we-feedback","0%");
+ assert.match(await v(".we-feedback"),/LED|发光|指示灯/i);assert.match(await v(".we-feedback"),/\n0%$/);
  await c(exit);assert.equal(await q("[data-sketch]").inputValue(),code);
  console.log("Edit, drag, undo, parent, program change and broken LED circuit passed");
  await go("/create?in=pir&out=redled&stage=world");await add("person");await num("x",-1);await num("z",1);await c(play);
@@ -56,12 +56,12 @@ try{
  await phone.goto(await q("[data-share-url]").inputValue());await phone.locator(".drive-4").click();await wait(".we-feedback","-65%");
  await c("[data-share-stop]");await c("[data-monitor-close]");await c(exit);
  await wait("[data-save-status]","已同步");
- await p.goto(base+"/projects");await c(".project-row .open-demo");await q(".we-canvas canvas").waitFor();assert.equal(await q(".we-tree button").count(),4);
+ await p.goto(base+"/projects");await c(".project-row .open-demo");await q(".we-canvas canvas").waitFor();assert.equal(await q(".we-tree button").count(),10);
  await c(".we-tree button:last-child");assert.equal(await q('[data-key=yaw]').inputValue(),"90");
- await q(".we [data-modes] select").selectOption("rover");await q("[data-cruise]").waitFor();await c("[data-world-open]");await q(".we-canvas canvas").waitFor();assert.equal(await q(".we-tree button").count(),4);
+ await q(".we [data-modes] select").selectOption("rover");await q("[data-cruise]").waitFor();await c("[data-world-open]");await q(".we-canvas canvas").waitFor();assert.equal(await q(".we-tree button").count(),10);
  console.log("Line braking, remote commands and sharing, save, restore and scene switching passed");
  await p.setViewportSize({width:390,height:844});await c(".we [data-list]");await add("ball");await c(".we [data-props]");
- assert.ok(await q(".we-side").isVisible());assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await p.screenshot({path:"work/world-mobile.png"});
+ assert.ok(await q(".we-side").isVisible());assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await p.screenshot({path:"work/qa-ac-world-mobile.png"});
  await c(".we [data-props]");await c(play);await c(".we [data-props]");await q(".we .drive-1").waitFor();
  assert.deepEqual(errors,[]);console.log("Mobile editor passed");
  async function numRemote(n){await q(".we-remote input").first().evaluate((el,v)=>{el.value=v;el.dispatchEvent(new Event("change"));},n);}

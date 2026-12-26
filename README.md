@@ -34,6 +34,10 @@
 
 站点默认监听 8765 端口。`-ShareLan` 仅在生成分享链接后提供局域网查看与授权遥控，限可信网络。只在本机使用时去掉 `-ShareLan`。需要在其他设备打开完整的工作台时可改用 `-Lan`。
 
+[在线三维装配](https://xxli4369-gif.github.io/create/?stage=world) · [广场两轮小车](https://xxli4369-gif.github.io/car/?stage=world) · [智能工作间](https://xxli4369-gif.github.io/create/?example=room&stage=world)
+
+三维场景按工作台器件编号同步，支持装配树、草图挤出、布尔运算、阵列、安装点、物理关节与 GLB / STL / OBJ 静态网格导入。用 `node work/.asset-tools/check-assembly.mjs` 测试清单同步、装配关系和网格导入，用 `node work/.asset-tools/check-physics.mjs` 测试刚体行为。
+
 [演示空间使用说明](outputs/演示空间使用说明.md) · [电机与齿轮试验台](http://localhost:8765/create?example=dyno&stage=world) · [四旋翼自由试飞](http://localhost:8765/create?example=quad&stage=world) · [双轴平衡载物台](http://localhost:8765/create?example=balance&stage=world) · [自由搭建](http://localhost:8765/create?stage=world) · [智能工作间](http://localhost:8765/create?example=room&stage=world) · [小车巡航](http://localhost:8765/car?stage=rover) · [四旋翼演示](http://localhost:8765/create?example=quad&stage=flight) · [机械臂演示](http://localhost:8765/create?example=pca9685&stage=arm) · [水位反馈](http://localhost:8765/create?example=relay&stage=tank)
 
 在新工作区首次构建时，先安装 Node.js 24 LTS并执行下方命令。

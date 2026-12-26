@@ -1,4 +1,6 @@
 // Local coordinates in metres, yaw in degrees. Only the circuit provides actuator values.
+import {Vector3} from "./three.module.min.js";
+import {orientation,rotationOf,capacity,normalizeAssembly,wheelLayout} from "./assembly.js";
 import {clamp,round,createWorld,advance,settings} from "./stage-model.js";
 export const types={
  plate:["双轴载物台",1.9,.115,1.48,"#126cd4"],box:["长方体",1,.6,.7,"#7095bd"],cyl:["圆柱",.7,1,.7,"#6987ae"],ball:["球体",.6,.6,.6,"#ee9244"],
@@ -19,7 +21,7 @@ export function accepts(o){
   const arr=({plate:["joint"],lamp:light,fan:motor,door:rot,lift:drive.rise,belt:motor,tank:["load"],buzzer:["audio"],screen:["display"],rover:["wheel"],flight:["rotor"]})[o.kind];
   return arr|| (isShape(o)?drive[o.motion]:null)||[];
 }
-export function slots(o){return o.kind==="plate"?["X 方向舵机","Z 方向舵机"]:o.kind==="rover"?["左轮","右轮"]:o.kind==="flight"?["左前","右前","左后","右后"]:accepts(o).length?["驱动器件"]:[];}
+export function slots(o){return o.kind==="plate"?["X 方向舵机","Z 方向舵机"]:o.kind==="rover"?wheelLayout.map(w=>w.label):o.kind==="flight"?["左前","右前","左后","右后"]:accepts(o).length?["驱动器件"]:[];}
 export function senses(p){
  const k=p.model.key;
  if(["limit","doorsw","reedsw","weightlimit"].includes(k))return "接触开关";
@@ -69,10 +71,17 @@ export function object(kind,id,props={}){
   parent:str(props.parent),target:str(props.target),dynamic:!!props.dynamic&&["box","cyl","ball"].includes(kind),inputs:Array.isArray(props.inputs)?props.inputs.slice(0,4).map(v=>str(v,110)):[],
   sensor:str(props.sensor),motion:Object.hasOwn(actions,props.motion)?props.motion:"fixed",
   reverse:props.reverse===true,solid:typeof props.solid==="boolean"?props.solid:["box","wall","cyl","ball","tank","lift","plate","belt","door"].includes(kind)};
+ o.hardware=str(props.hardware);
+ o.form=["part","battery","servo","motor","pump"].includes(props.form)?props.form:"";
+ if(Array.isArray(props.mesh)&&props.mesh.length>=9&&props.mesh.length<=180000&&props.mesh.length%9===0&&props.mesh.every(n=>Number.isFinite(n)&&Math.abs(n)<=.501))o.mesh=props.mesh;
  o.shaft=o.dynamic&&!!props.shaft;
  o.link=["hinge","slide","spring","rope","rod","gear"].includes(props.link)?props.link:"";
  o.anchor=str(props.anchor);o.axis=["x","y","z"].includes(props.axis)?props.axis:"y";
  o.locked=props.locked===true;
+ o.sizeLocked=props.sizeLocked==null?!!o.hardware:!!props.sizeLocked;
+ o.mounts=Array.isArray(props.mounts)?props.mounts.slice(0,32)
+  .filter(a=>a&&typeof a.name==="string"&&[a.x,a.y,a.z].every(n=>Number.isFinite(n)&&Math.abs(n)<=30))
+  .map(({name,x,y,z})=>({name:str(name,24),x,y,z})):[];
  for(const [k,a,b,v] of [
   ["bias",-200,200,0],["noise",0,100,0],["period",0,5000,0],["sensorDelay",0,3000,0],["lag",0,60000,0],["quantum",0,100,0],
   ["drag",0,4,kind==="flight"?1.05:0],["propD",.04,1,.23],["ct",.01,.4,.105],["cp",.005,.25,.047],["maxRpm",200,50000,8400],
@@ -81,8 +90,8 @@ export function object(kind,id,props={}){
   ["servoNm",.01,80,.23],["servoA",.05,50,.85],["thermalMass",.1,1000,4.8],["thermalR",.1,500,18],["tripTemp",30,245,100],["loadNm",0,100,0],["viscous",0,2,.00025],
   ["payload",0,500,0],["pulley",.001,2,.033],
   ["thrust",.001,1000,6],["elevation",-90,90,0],["mass",.001,500,kind==="ball"?.15:kind==="flight"?.82:1],["friction",0,2,.66],["bounce",0,1,kind==="ball"?.2:.05],
-  ["damping",0,8,.22],["incline",-80,80,0],["bank",-80,80,0],["limit",1,45,22],["slew",1,240,48],
-  ["x",-30,30,0],["y",0,20,0],["z",-30,30,0],["yaw",-360,360,0],["w",.04,20,w],["h",.01,20,h],["d",.04,20,d],
+  ["damping",0,8,.22],["incline",-360,360,0],["bank",-360,360,0],["limit",1,45,22],["slew",1,240,48],
+  ["x",-30,30,0],["y",props.parent?-30:0,20,0],["z",-30,30,0],["yaw",-360,360,0],["w",.001,20,w],["h",.001,20,h],["d",.001,20,d],
   ["rate",.01,1000,kind==="tank"?13:kind==="fan"?100:kind==="rover"?1.45:kind==="flight"?1:kind==="belt"?1:kind==="probe"?2:60],
   ["response",.01,5,.14],["travel",.01,20,1.4],["loss",0,100,3],["level",0,100,35],["track",.08,5,.46]])o[k]=num(props[k],a,b,v);
  // Preserve old projects with previously edited values. Persist explicit zero overrides.
@@ -95,10 +104,10 @@ export function object(kind,id,props={}){
 }
 export function worldData(raw={}){
  raw=raw||{};
- const doc={power:powerSettings(raw.power),seed:Math.floor(num(raw.seed,0,999999,42)),density:num(raw.density,0,4,1.225),gust:num(raw.gust,0,25,0),gravity:num(raw.gravity,0,30,9.81),floor:num(raw.floor,0,2,.65),width:num(raw.width,5,48,12),depth:num(raw.depth,4,48,9),light:num(raw.light,0,100,32),temp:num(raw.temp,-20,60,24),
+ const doc={inventory:normalizeAssembly(raw.inventory),power:powerSettings(raw.power),seed:Math.floor(num(raw.seed,0,999999,42)),density:num(raw.density,0,4,1.225),gust:num(raw.gust,0,25,0),gravity:num(raw.gravity,0,30,9.81),floor:num(raw.floor,0,2,.65),width:num(raw.width,5,48,12),depth:num(raw.depth,4,48,9),light:num(raw.light,0,100,32),temp:num(raw.temp,-20,60,24),
   rh:num(raw.rh,0,100,55),smoke:num(raw.smoke,0,100,0),wind:num(raw.wind,-30,30,0),snap:raw.snap!==false,items:[]};
  const ids=new Set();
- if(Array.isArray(raw.items))for(const r of raw.items.slice(0,100)){
+ if(Array.isArray(raw.items))for(const r of raw.items.slice(0,capacity)){
    if(!r||!Object.hasOwn(types,r.kind)||typeof r.id!=="string"||!/^w\d{1,8}$/.test(r.id)||ids.has(r.id))continue;
    ids.add(r.id);doc.items.push(object(r.kind,r.id,r));
  }
@@ -137,7 +146,7 @@ export function reposition(s){
    if(t.rigid)return;
    const {o,vehicle}=t,parent=s.states.get(o.parent);
    if(parent)place(parent);
-   const rot=parent?.yaw||0;
+   const rot=(parent?.yaw||0)+(parent?.o.motion==="spin"?parent.phase:0);
    const m=o.kind==="lift"?"rise":isShape(o)?o.motion:"";
    const r=o.yaw*deg,dist=m==="slide"?t.pos:0;
    const x=o.x+dist*Math.cos(r),z=o.z+dist*Math.sin(r);
@@ -147,7 +156,17 @@ export function reposition(s){
    t.yaw=vehicle?.yaw??(rot+r+(o.kind==="door"||m==="pivot"?t.phase:0));
    t.slope=o.incline*deg+(o.kind==="plate"?t.angleX:m==="tilt"?t.phase:0);
    t.bank=o.bank*deg+(o.kind==="plate"?t.angleZ:0);
-   if(o.kind==="door"){
+   if(parent){
+      const pq=rotationOf(parent),localYaw=t.yaw-rot;
+      const v=new Vector3(x,o.y+(o.h-parent.o.h)/2+(m==="rise"?t.pos:0),z);
+      if(o.kind==="door"){
+        v.x+=(Math.cos(localYaw)-Math.cos(r))*o.w/2;
+        v.z+=(Math.sin(localYaw)-Math.sin(r))*o.w/2;
+      }
+      v.applyQuaternion(pq);
+      t.x=parent.x+v.x;t.z=parent.z+v.z;t.y=parent.y+v.y+(parent.o.h-o.h)/2;
+      t.mountQ=pq.multiply(orientation(t.bank,localYaw,t.slope,m==="spin"?t.phase:0));
+   }else if(o.kind==="door"){
      t.x+=(Math.cos(t.yaw)-Math.cos(rot+r))*o.w/2;
      t.z+=(Math.sin(t.yaw)-Math.sin(rot+r))*o.w/2;
    }
@@ -167,7 +186,7 @@ function actuate(t,dt,s){
  if(t.error||!used.length)return;
  const raw=used.map(c=>c.read()),ch=used[0];
  t.missing=raw.some((v,i)=>used[i].type==="display"?typeof v!=="string":!Number.isFinite(v));
- const a=t.missing?raw.map(()=>0):raw;
+ const a=t.missing?raw.map(v=>o.kind==="rover"&&Number.isFinite(v)?v:0):raw;
  const gain=1-Math.exp(-dt/o.response),sign=o.reverse?-1:1;
  if(t.rails?.some(v=>v<4.3||v>6.6))t.missing=true;
  const duty=clamp(a[0]/100,-1,1)*sign;

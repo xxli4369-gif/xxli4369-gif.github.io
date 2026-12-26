@@ -2012,7 +2012,7 @@ open.onclick=()=>launch(query.get("stage"));
 async function launch(requested){
 if(activeStage||open.disabled)return;
 open.disabled=true;
-const custom=requested==="world"||(!requested||requested==="auto")&&(stageSettings?.editor??(projectType==="create"||!parts.size));
+const custom=requested==="world"||(!requested||requested==="auto")&&(stageSettings?.editor!==false);
 const config=()=>firmware.get(target.value);
 const startedHere=!config()?.running;
 const running=()=>projectType==="signals"?instrumentsRunning:!!(config()?.running&&config().source===editor.value&&config().ide===ide.value);
@@ -2065,6 +2065,9 @@ const transition=kind=>{activeStage.exit();launch(kind);};
 activeStage=mountStage({
 root,title:$("title").value,example:presets[projectType].example,items,outputs,
 settings:stageSettings,requested,transition,
+wiring:wires.map(w=>w.map(pin=>pin.key)),
+locate:id=>{activeStage.exit();fitView();const el=[...root.querySelectorAll(".device")].find(n=>n.dataset.part===id);
+el?.animate([{outline:"5px solid #076aff"},{outline:"4px solid transparent"}],{duration:1200,iterations:3});},
 sources:powerSources,net:()=>circuitGraph().net,drivers:driverSpecs,
 gpio:()=>config()?.running?config().levels:null,board:target.value,adc:f=>stageAdc=f,
 save:value=>{stageSettings=custom?{...stageSettings,editor:true,world:value}:{...value,editor:false,world:stageSettings?.world};markChange();},
@@ -6586,7 +6589,7 @@ hardwareNote:p.hardwareNote||undefined,calibration:p.calibration,measuredAddress
 generator:p.generator?{shape:p.generator.shape,frequency:p.generator.frequency}:undefined,
 points:p.model.custom?p.model.contacts.map(([n])=>{const pin=pins.get(portKey(p.id,n));return [pin.x,pin.y];}):undefined
 }));
-return {version:1,ink:ink.length?ink:undefined,review:teamNotes.length?teamNotes:undefined,name:$("title").value.trim()||"未命名项目",type:projectType,example:presets[projectType].example,input:presets[projectType].input,output:presets[projectType].output,rules:presets[projectType].rules,
+return {version:1,nextId,ink:ink.length?ink:undefined,review:teamNotes.length?teamNotes:undefined,name:$("title").value.trim()||"未命名项目",type:projectType,example:presets[projectType].example,input:presets[projectType].input,output:presets[projectType].output,rules:presets[projectType].rules,
 stage:stageSettings,
 parts:list,wires:wires.map(pair=>pair.map(p=>p.key)),
 assistantFile:lastAssistantCode?.project===currentKey?lastAssistantCode:undefined,
@@ -6680,7 +6683,7 @@ if (p.model.custom) p.model.contacts.forEach(([name],i)=>{
 const pin=pins.get(portKey(p.id,name));[pin.x,pin.y]=item.points[i];placePin(pin);
 });
 }
-nextId=high+1;
+nextId=Math.max(high+1,Number.isSafeInteger(data.nextId)&&data.nextId<=99999999?data.nextId:1);
 const preset=presets[projectType];
 preset.slots=new Map(preset.devices.map(([k,x,y,slot],i)=>[slot||k,parts.get("part-"+(i+1))]));
 for(const pair of data.wires)wires.push(pair.map(key=>pins.get(key)));

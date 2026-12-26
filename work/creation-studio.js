@@ -125,7 +125,7 @@
       generator:p.generator?{shape:p.generator.shape,frequency:p.generator.frequency}:undefined,
       points:p.model.custom?p.model.contacts.map(([n])=>{const pin=pins.get(portKey(p.id,n));return [pin.x,pin.y];}):undefined
     }));
-    return {version:1,ink:ink.length?ink:undefined,review:teamNotes.length?teamNotes:undefined,name:$("title").value.trim()||"未命名项目",type:projectType,example:presets[projectType].example,input:presets[projectType].input,output:presets[projectType].output,rules:presets[projectType].rules,
+    return {version:1,nextId,ink:ink.length?ink:undefined,review:teamNotes.length?teamNotes:undefined,name:$("title").value.trim()||"未命名项目",type:projectType,example:presets[projectType].example,input:presets[projectType].input,output:presets[projectType].output,rules:presets[projectType].rules,
       stage:stageSettings,
       parts:list,wires:wires.map(pair=>pair.map(p=>p.key)),
       assistantFile:lastAssistantCode?.project===currentKey?lastAssistantCode:undefined,
@@ -219,7 +219,7 @@
         const pin=pins.get(portKey(p.id,name));[pin.x,pin.y]=item.points[i];placePin(pin);
       });
     }
-    nextId=high+1;
+    nextId=Math.max(high+1,Number.isSafeInteger(data.nextId)&&data.nextId<=99999999?data.nextId:1);
     const preset=presets[projectType];
     preset.slots=new Map(preset.devices.map(([k,x,y,slot],i)=>[slot||k,parts.get("part-"+(i+1))]));
     for(const pair of data.wires)wires.push(pair.map(key=>pins.get(key)));

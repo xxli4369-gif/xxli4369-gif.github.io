@@ -7,8 +7,14 @@ import {Vector3 as V} from "./three.module.min.js";
 import {sample} from "./world-model.js";
 await R.init();
 const center=t=>({x:t.x,y:t.y+t.o.h/2,z:t.z});
-const rotation=t=>new Quaternion().setFromEuler(new Euler(-t.bank,-t.yaw-(t.o.motion==="spin"?t.phase:0),t.slope,"YZX"));
+import {rotationOf as rotation} from "./assembly.js";
 function shape(o){
+ if(o.mesh){
+   const xyz=Float32Array.from(o.mesh,(v,i)=>v*[o.w,o.h,o.d][i%3]);
+   if(!o.dynamic)return R.ColliderDesc.trimesh(xyz,Uint32Array.from({length:xyz.length/3},(_,i)=>i));
+   const hull=R.ColliderDesc.convexHull(xyz);if(hull)return hull;
+   throw Error(o.name+" 无法生成刚体凸包，请检查模型是否有厚度。");
+ }
  if(o.kind==="ball"&&o.w===o.d&&o.w===o.h)return R.ColliderDesc.ball(o.w/2);
  if(o.kind==="cyl"&&o.w===o.d)return R.ColliderDesc.cylinder(o.h/2,o.w/2);
  if(o.kind==="ball"||o.kind==="cyl"){

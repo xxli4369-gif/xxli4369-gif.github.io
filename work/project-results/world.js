@@ -1,3 +1,5 @@
+import {modeling} from "./modeling.js";
+import {reparent,capacity,present,diffInventory,reconcile} from "./assembly.js";
 import {types,actions,slots,colors,isShape,accepts,senses,worldData,object,isBelow,prepare,advanceScene,reposition,createEnergy,supplies,branchParts,deviceSpec,automaticValues} from "./world-model.js";
 import {clamp,round,modes,compareRun} from "./stage-model.js";
 import {drawMap} from "./stage-map.js";
@@ -73,7 +75,8 @@ function circuitView(A,card){
 }
 
 export function mountStage(A){
- let wiring;
+ let wiring,circuitMode=false;
+ const legacy=A.settings?.world&&!A.settings.world.inventory?structuredClone(A.settings.world):null;
  let doc=worldData(A.settings?.world),model,selected="",active=false,closed=false,view,frame,canvas,drag,serial=0;
  let loading=false,passive=false,paused=false;
  let accum=0,last=performance.now(),paintAt=0,drawAt=0,toastTimer;
@@ -83,16 +86,16 @@ export function mountStage(A){
  const temperatureDemo=["lm35","tmp36","mcp9700"].includes(A.example)&&sensors.some(p=>p.model.key===A.example);
  const stage=el("section","sim-stage we");
  stage.setAttribute("aria-label","自由场景编辑器");
- stage.innerHTML=`<header><button data-back>‹ 返回工作台</button><div class="stage-title"><strong></strong><span>自由场景</span></div><div data-modes></div><button data-share>连接与遥控</button><button class="primary" data-play>▶ 运行项目</button></header>
+ stage.innerHTML=`<header><button data-back>‹ 返回工作台</button><div class="stage-title"><strong></strong><span>三维装配</span></div><div data-modes></div><button data-share>连接与遥控</button><button class="primary" data-play>▶ 运行项目</button></header>
  <div class="we-layout">
-  <aside class="we-list"><div class="we-section"><button data-add class="primary">＋ 添加物体</button><button data-import>从接线图添加</button></div>
-   <div class="we-tree-head"><b>场景物体</b><span></span></div><div class="we-tree"></div>
+  <aside class="we-list"><div class="we-section"><button data-add class="primary">＋ 添加物体</button><button data-import>工作台器件</button><button data-mesh>建模与导入</button></div>
+   <div class="we-tree-head"><b>场景物体</b><span></span></div><input type="search" data-filter aria-label="搜索场景物体" placeholder="搜索零件、型号或编号"><div class="we-tree"></div>
    <button data-env>场地与环境</button>
   </aside>
   <section class="we-viewport"><div class="we-canvas"></div>
    <div class="we-tools"><div><button data-undo title="撤销" aria-label="撤销">↶</button><button data-redo title="重做" aria-label="重做">↷</button></div>
     <div><button data-camera="normal">视角复位</button><button data-camera="top">俯视</button><button data-camera="focus">聚焦</button></div></div>
-   <div class="we-empty"><strong>搭建自己的仿真场景</strong><p>从物体库开始，或带入接线图里的执行器和探头。</p><button data-begin class="primary">＋ 添加第一个物体</button></div>
+   <div class="we-empty"><strong>搭建自己的仿真场景</strong><p>添加基础形状、绘制截面或导入模型。</p><button data-begin class="primary">＋ 添加第一个物体</button></div>
    <div class="we-foot"><span data-message role="status"></span><div class="we-dock"><button data-list>物体</button><button data-plus>＋</button><span data-state></span><button data-minus>−</button><button data-props>属性</button></div></div>
   </section>
   <aside class="we-side"></aside>
@@ -110,9 +113,9 @@ export function mountStage(A){
    if(text)toastTimer=setTimeout(()=>message(""),5200);
  }
  function checkpoint(){
-   history.push(structuredClone(doc));if(history.length>50)history.shift();future.length=0;
+   history.push(structuredClone(doc));if(history.length>50)history.shift();if(doc.items.some(o=>o.mesh)&&history.length>8)history.splice(0,history.length-8);future.length=0;
  }
- function change(fn){checkpoint();fn();commit();}
+ function change(fn){if(active||closed||loading)return;checkpoint();fn();commit();}
  function commit(){
    model=prepare(doc,A);persist();sync();display();
  }
@@ -121,7 +124,7 @@ export function mountStage(A){
    to.push(doc);doc=from.pop();if(!current())selected="";commit();
  }
  function place(kind,props={}){
-   if(doc.items.length>=100)return;
+   if(doc.items.length>=capacity)return;
    while(lookup("w"+(++serial))){}
    let x=0,z=0;
    for(let i=0;i<180;i++){
@@ -202,7 +205,7 @@ export function mountStage(A){
  }
  function cargo(o){
    const p=model.states.get(o.id);
-   if(doc.items.length>=100)return message("场景已满。");
+   if(doc.items.length>=capacity)return message("场景已满。");
    change(()=>{
      const n=place("ball",{x:p.x,z:p.z,y:p.y+o.h+.01,w:Math.min(.32,o.w*.35,o.d*.35),dynamic:true});
      if(o.kind==="plate")o.target=n.id;
@@ -210,70 +213,82 @@ export function mountStage(A){
  }
  function add(kind){
    if(active)return;
-   if(doc.items.length>=100){message("当前场景最多放置 100 个物体。");return;}
+   if(doc.items.length>=capacity){message("当前场景最多放置 350 个物体。");return;}
    change(()=>{
      const o=place(kind,kind==="ball"?{dynamic:true,y:1.3}:{});
-     autoBind(o);
-     if(kind==="plate")o.sensor=plates.find(p=>!doc.items.some(t=>t.sensor===p.id))?.id||"";
+     if(!["rover","flight","tank","belt","door","plate","lift","fan"].includes(kind))autoBind(o);
    });
    palette.hidden=true;stage.dataset.drawer="";message("拖动物体调整位置，属性面板可指定信号来源。");
  }
- function bring(){
-   const toUse=out.filter(x=>!doc.items.some(o=>o.inputs.includes(x.id)));
-   const parts=sensors.filter(p=>!doc.items.some(o=>o.sensor===p.id));
+ function bring(only=null){
    const before=doc.items.length;
-   if(!parts.length&&!toUse.length)return 0;
-   const pick=(type,kind,count=1)=>{
-     const chosen=toUse.filter(c=>c.type===type).slice(0,count);
-     if(chosen.length<count||doc.items.length>=100)return false;
-     const o=place(kind,{inputs:chosen.map(c=>c.id)});
-     chosen.forEach(c=>toUse.splice(toUse.indexOf(c),1));
-     if(kind==="door")o.name="转动机构 "+serial;
-     return true;
-   };
-   for(const sensor of plates){
-     if(!doc.items.some(t=>t.sensor===sensor.id)&&pick("joint","plate",2))doc.items.at(-1).sensor=sensor.id;
-   }
-   while(pick("wheel","rover",2)){}
-   while(pick("rotor","flight",4)){}
-   for(const ch of toUse.filter(ch=>ch.type==="load")){
-     const kind=["pump","dosing","peristaltic","diaphragm","valve"].includes(ch.key)?"tank":
-       ["fan2","exhaust","peltfan","airpump","vacuum"].includes(ch.key)?"fan":
-       ["linear","solenoid","lockcoil"].includes(ch.key)?"lift":["growlight","ledlamp"].includes(ch.key)?"lamp":"box";
-     place(kind,{inputs:[ch.id],name:ch.label.trim(),motion:kind==="box"?"glow":"fixed"});
-   }
-   for(const [type,kind] of [["lamp","lamp"],["display","screen"],["audio","buzzer"],["joint","door"],["step","door"],["wheel","fan"]])while(pick(type,kind)){}
-   for(const p of parts){
-     const tank=doc.items.find(o=>o.kind==="tank");
-     const car=doc.items.find(o=>o.kind==="rover");
-     let extra={};
-     if(["water","soil"].includes(p.model.key)&&tank)extra={parent:tank.id,x:0,z:0,y:tank.h};
-     if(p.model.key==="line-sensor"&&car)extra={parent:car.id,x:car.w*.5,z:0,y:.1};
-     place("probe",{name:senses(p)+"探头",sensor:p.id,...extra});
+   const missing=A.items.filter(p=>(!only||only.has(p.id))&&!doc.items.some(o=>o.hardware===p.id));
+   // Place declared assemblies first. A pair of unconnected motors remains a pair of motors.
+   const rank=p=>["car-chassis","quad-demo"].includes(p.model.key)?0:senses(p)?2:1;
+   for(const p of missing.sort((a,b)=>rank(a)-rank(b))){
+     if(doc.items.length>=capacity)break;
+     const [kind,props]=present(p,A,doc,senses);
+     place(kind,props);
    }
    return doc.items.length-before;
  }
- function copy(){
-   const o=current();if(!o||active)return;
-   if(doc.items.length>=100)return message("场景已满。");
-   change(()=>{const n=place(o.kind,{...o,name:o.name+" 副本",x:Math.min(doc.width/2-.1,o.x+.6),z:o.z+.44,inputs:[],sensor:""});autoBind(n);});
+ // The original gallery car is an authored assembly, never inferred from motor count.
+ function galleryCar(){
+   const keys=["esp","tb6612","ir-remote","ir-receiver","line-sensor","car-chassis","aa4","breadboard170"];
+   if(A.items.length!==keys.length||!keys.every((k,i)=>A.items.some(p=>p.id==="part-"+(i+1)&&p.model.key===k)))return;
+   const at=n=>doc.items.find(o=>o.hardware==="part-"+n);
+   const car=at(6);if(!car)return;
+   const mount=(n,x,y,z,w,h,d)=>Object.assign(at(n),{parent:car.id,x,y,z,w,h,d});
+   mount(7,-.246,.403,0,.362,.16,.493);
+   mount(2,.31,.403,.135,.19,.05,.18);
+   mount(1,.068,.403,.115,.195,.055,.301);
+   mount(8,.185,.403,-.157,.435,.04,.173);
+   mount(4,.35,.443,-.13,.078,.075,.091);
+   mount(5,.48,.09,0,.108,.09,.119);
+   Object.assign(at(3),{x:-1.16,z:.12,w:.37,h:.055,d:.85});
  }
+ function startAssembly(){
+   const previous=A.settings?.world,baseline=doc.inventory;
+   const known=new Set((baseline?.hardware||[]).map(a=>a[0]));
+   const delta=diffInventory(doc,A);
+   const changes=reconcile(doc,A);
+   const added=new Set(A.items.filter(p=>!known.has(p.id)||delta.lost.has(p.id)).map(p=>p.id));
+   const example=A.example;
+   if(!previous){
+     if(example==="balance")balance();
+     if(example==="dyno")dyno();
+     if(example==="relay"||example==="room"){
+       // Only these authored projects include an external reservoir or a door.
+       const layout=example==="relay"?["load","tank",["pump","dosing","peristaltic","diaphragm","valve"]]:["joint","door",["servo"]];
+       const ch=out.find(c=>c.type===layout[0]&&layout[2].includes(c.key));
+       if(ch)place(layout[1],{inputs:[ch.id]});
+     }
+   }
+   if(!previous||baseline)bring(added);
+   if(!previous)galleryCar();
+   if(!previous&&example==="relay"){
+     const tank=doc.items.find(o=>o.kind==="tank");
+     if(tank)for(const o of doc.items.filter(o=>o.kind==="probe"))Object.assign(o,{parent:tank.id,x:0,z:0,y:tank.h});
+   }
+   if(!previous&&example==="room")room();
+   if(!previous&&example==="quad")Object.assign(doc,{width:6,depth:5});
+   if(!previous&&temperatureDemo)doc.temp=25;
+   selected="";
+   if(previous&&!baseline){
+     changes.unshift("旧版场景 · 原有结构已保留，请核对各轴。未放置的器件可从清单添加。");
+   }
+   if(!previous||changes.length)persist();
+   return previous?changes:[];
+ }
+ function copy(){tools.copy()}
  function drop(){
-   if(!current()||active)return;
-   change(()=>{
-     for(const child of doc.items.filter(o=>o.parent===selected))attach(child,"");
-     doc.items=doc.items.filter(o=>o.id!==selected);selected="";
-   });
+   if(!current()||active)return;tools.remove();
  }
  function attach(o,id){
-   const state=model.states.get(o.id),parent=model.states.get(id);
-   const rot=parent?.yaw||0,c=Math.cos(rot),a=Math.sin(rot);
-   const x=state.x-(parent?.x||0),z=state.z-(parent?.z||0);
-   o.x=round(x*c+z*a);o.z=round(z*c-x*a);o.y=round(Math.max(0,state.y-(parent?.y||0)));
-   o.yaw=round((state.yaw-rot)*180/Math.PI%360);o.parent=id;
+   reparent(o,model.states.get(o.id),model.states.get(id));
  }
  function selectObject(id){
-   selected=id||"";stage.dataset.drawer="";sync();
+   selected=id||"";tools.single();stage.dataset.drawer="";sync();
  }
  function library(){
    if(active)return;
@@ -400,8 +415,8 @@ export function mountStage(A){
  function properties(o){
    const name=el("input");name.value=o.name;name.maxLength=26;name.setAttribute("aria-label","物体名称");
    name.onchange=()=>change(()=>o.name=name.value.trim()||types[o.kind][0]);
-   side.append(title(types[o.kind][0]),name);
-   if(["ball","box","cyl"].includes(o.kind)){
+   side.append(title(o.mesh?"网格实体":o.hardware?"工作台器件":types[o.kind][0]),name);tools.properties(o);
+   if(["ball","box","cyl"].includes(o.kind)&&!o.hardware){
      const mode=select("物理类型",[["base","固定 / 执行器驱动"],["free","自由刚体"],["motor","自由刚体 · 电机推力"],["shaft","自由刚体 · 电机轴"]],o.shaft?"shaft":o.propulsion?"motor":o.dynamic?"free":"base",v=>change(()=>{
        if(v!=="base")for(const child of doc.items.filter(t=>t.parent===o.id))attach(child,"");
        Object.assign(o,object(o.kind,o.id,{...o,dynamic:v!=="base",propulsion:v==="motor",shaft:v==="shaft",link:v==="shaft"?(o.link||"hinge"):o.link,inputs:[]}));
@@ -423,35 +438,41 @@ export function mountStage(A){
        join(number(o,"servoNm","5 V 堵转扭矩 N·m",.01,80),number(o,"servoA","堵转电流 A",.05,50)),number(o,"limit","最大偏转 °",1,45,1),number(o,"slew","最大角速度 °/s",1,240,1),note("90° 为中位。X、Z 引脚输出对应坐标，HIT 表示物体在台面附近。位置板为理想化虚拟传感器。"));
    }
    if(!o.dynamic&&["box","lift","plate","belt"].includes(o.kind))side.append(btn("＋ 在上方放置小球",()=>cargo(o),"we-load"));
-   if(isShape(o)&&!o.dynamic)side.append(field("运动方式",select("运动方式",Object.entries(actions),o.motion,v=>change(()=>{o.motion=v;autoBind(o); }))));
+   if(isShape(o)&&!o.dynamic&&!o.hardware)side.append(field("运动方式",select("运动方式",Object.entries(actions),o.motion,v=>change(()=>{o.motion=v;autoBind(o); }))));
    const channels=slots(o);
    if(channels.length){
      const options=[["","未绑定"],...out.filter(x=>accepts(o).includes(x.type)).map(x=>[x.id,x.label+" · "+x.id])];
      channels.forEach((label,i)=>{
-       const sel=select(label,options,o.inputs[i],id=>change(()=>o.inputs[i]=id));sel.dataset.channel=i;side.append(field(label,sel));
+       const sel=select(label,options,o.inputs[i],id=>change(()=>o.inputs[i]=id));sel.disabled=!!o.hardware;sel.dataset.channel=i;side.append(field(label,sel));
      });
      if(options.length<2)side.append(note("接线图中没有匹配的执行器。返回工作台添加并接线后再选择。"));
      const error=model.states.get(o.id).error;if(error)side.append(el("p","we-warn",error+"，该物体不会运行。"));
    }
    if(o.kind==="probe"){
-     side.append(field("反馈至器件",select("反馈至器件",[["","未绑定"],...sensors.map(p=>[p.id,p.label+" · "+p.id])],o.sensor,id=>change(()=>o.sensor=id))));
+     if(!o.hardware)side.append(field("反馈至器件",select("反馈至器件",[["","未绑定"],...sensors.map(p=>[p.id,p.label+" · "+p.id])],o.sensor,id=>change(()=>o.sensor=id))));
      const s=model.states.get(o.id),key=s.probe?.model.key;
      if(s.error)side.append(el("p","we-warn",s.error));
      if(key==="pir")side.append(number(o,"rate","感应半径 m",.05,20));
      if(key==="float")side.append(number(o,"level","闭合液位 %",0,100,1));
      side.append(note((["soil","water"].includes(key)?"将探头放在水箱范围内。":key==="line-sensor"?"安装到底盘上，探头经过黑线时输出低电平。":key==="pir"?"运行时拖动「移动目标」进出探头范围。":"探头按位置与环境条件取样。")+"只有正确供电、接线并读取的程序才会收到数据。"));
    }
-   side.append(title("位置 · 米"),join(number(o,"x","X",-30,30),number(o,"y","高度 Y",0,20),number(o,"z","Z",-30,30)),number(o,"yaw","朝向 °",-360,360,5));
+   side.append(title("位置 · 米"),join(number(o,"x","X",-30,30),number(o,"y","高度 Y",o.parent?-30:0,20),number(o,"z","Z",-30,30)),number(o,"yaw","朝向 °",-360,360,5));
    if(!moving(o)&&!o.dynamic){
      const options=doc.items.filter(p=>!p.dynamic&&!isBelow(doc,p.id,o.id)).map(p=>[p.id,p.name+" · "+p.id]);
      side.append(field("安装到",select("安装到",[["","场地"],...options],o.parent,id=>change(()=>attach(o,id)))));
-     if(o.parent)side.append(note("当前位置相对于所选物体，跟随它的位移和水平朝向。"));
+     if(o.parent)side.append(note("当前位置相对于所选物体，跟随它的位移和三轴旋转。"));
    }
    const roundBody=o.dynamic&&o.kind!=="box";
-   const dims=[number(o,"w",roundBody?"直径":"宽 X",.04,20)];
-   if(!o.dynamic||o.kind!=="ball")dims.push(number(o,"h","高 Y",.01,20));
-   if(!roundBody)dims.push(number(o,"d","深 Z",.04,20));
-   side.append(title("尺寸 · 米"),join(...dims));
+   const dims=[number(o,"w",roundBody?"直径":"宽 X",.001,20,.001)];
+   if(!o.dynamic||o.kind!=="ball")dims.push(number(o,"h","高 Y",.001,20,.001));
+   if(!roundBody)dims.push(number(o,"d","深 Z",.001,20,.001));
+   const dimensions=join(...dims);
+   side.append(title("尺寸 · 米"));
+   if(o.hardware){
+     for(const input of dimensions.querySelectorAll("input"))input.disabled=o.sizeLocked;
+     side.append(btn(o.sizeLocked?"尺寸已锁定 · 点击校准":"锁定尺寸",()=>change(()=>o.sizeLocked=!o.sizeLocked),"we-load"))
+   }
+   side.append(dimensions);
    const swatches=el("div","we-swatches");
    for(const c of colors){const b=btn("",()=>change(()=>o.color=c));b.setAttribute("aria-label","颜色 "+c);b.style.background=c;b.setAttribute("aria-pressed",String(c===o.color));swatches.append(b);}
    const picker=el("input");picker.type="color";picker.value=o.color;picker.setAttribute("aria-label","自选颜色");picker.onchange=()=>change(()=>o.color=picker.value);
@@ -475,18 +496,37 @@ export function mountStage(A){
    if(!moving(o)&&!o.dynamic)side.append(check(o,"solid","参与碰撞与承载"));
    if(o.solid||o.dynamic||moving(o)){
      side.append(title("接触属性"),join(number(o,"friction","摩擦系数",0,2,.05),number(o,"bounce","恢复系数",0,1,.05)));
-     if(!moving(o))side.append(join(number(o,"incline","X 坡度 °",-80,80,1),number(o,"bank","Z 坡度 °",-80,80,1)));
    }
-   const remove=btn("删除",drop,"we-danger");remove.dataset.delete="";
+   if(!moving(o))side.append(join(number(o,"incline","绕 Z °",-360,360,1),number(o,"bank","绕 X °",-360,360,1)));
+   const remove=btn(o.hardware?"收回到清单":"删除",drop,"we-danger");remove.dataset.delete="";
    side.append(join(btn("复制",copy),remove));
  }
 
+ function renderTree(){
+   tree.replaceChildren();
+   const query=q("[data-filter]").value.trim().toLowerCase();
+   function visit(parent,depth){
+     for(const item of doc.items.filter(o=>o.parent===parent)){
+       const part=A.items.find(p=>p.id===item.hardware);
+       if([item.name,item.hardware,item.id,item.kind,part?.model.key,part?.label,...item.inputs].join(" ").toLowerCase().includes(query)){
+         const b=btn("",event=>tools.pick(item.id,event.shiftKey));b.dataset.obj=item.id;b.setAttribute("aria-pressed",String(tools.marked(item.id)));
+         b.title=item.name+" · "+item.id+(parent?" · 安装到 "+lookup(parent).name:"");
+         b.style.paddingLeft=(8+Math.min(depth,5)*10)+"px";
+         const dot=el("i");dot.style.background=item.color;
+         b.append(dot,el("span",null,(parent?"↳ ":"")+item.name),el("small",null,item.hardware?.replace("part-","#")||item.id));tree.append(b);
+       }
+       visit(item.id,depth+1);
+     }
+   }
+   visit("",0);
+   if(!tree.children.length)tree.append(note(query?"没有匹配的零件":"暂无物体"));
+ }
  function sync(){
    const o=current();
    stage.classList.toggle("we-running",active);q("[data-play]").textContent=active?"■ 停止演示":"▶ 运行项目";
    q("[data-undo]").disabled=active||!history.length;q("[data-redo]").disabled=active||!future.length;
    q("[data-camera=focus]").disabled=!o;
-   const showCircuit=!doc.items.length&&!!(branchParts(A).length||A.items.some(p=>p.model.volts||p.model.key==="usb5v"||deviceSpec(p)?.rails));
+   const showCircuit=circuitMode&&A.items.length>0;
    q(".we-empty").hidden=!!doc.items.length||active||showCircuit;
    q("[data-camera=focus]").hidden=q("[data-camera=top]").hidden=showCircuit;
    q(".we-circuit")?.remove();wiring=null;
@@ -498,14 +538,8 @@ export function mountStage(A){
      wiring=circuitView(A,card);
      card.append(active?el("div"):note(temperatureDemo?"点击「运行项目」对照 OUT 电压和串口读数。可在「场地与环境」中改变气温。":"点击「运行项目」查看电流、电压和功率。需要修改接线时，请返回工作台。"));
    }
-   q(".we-tree-head span").textContent=doc.items.length+" / 100";
-   tree.replaceChildren();
-   for(const item of doc.items){
-     const b=btn("",()=>selectObject(item.id));b.dataset.obj=item.id;b.setAttribute("aria-pressed",String(item===o));
-     const dot=el("i");dot.style.background=item.color;
-     b.append(dot,el("span",null,(item.parent?"↳ ":"")+item.name),el("small",null,item.id));tree.append(b);
-   }
-   if(!doc.items.length)tree.append(note("暂无物体"));
+   q(".we-tree-head span").textContent=doc.items.length+" / "+capacity;
+   renderTree();
    const scroll=side.dataset.target===selected+active?side.scrollTop:0;
    side.dataset.target=selected+active;side.replaceChildren();
    if(active){
@@ -548,7 +582,7 @@ export function mountStage(A){
      if(doc.items.length)side.append(btn("清空场地",()=>{change(()=>doc.items=[]);message("场地已清空，可撤销。");},"we-danger"));
    }
    if(active)datasheets(A.items);
-   side.scrollTop=scroll;
+   side.scrollTop=scroll;tools.sync();
  }
  function display(){
    if(!model)return;
@@ -609,10 +643,10 @@ export function mountStage(A){
    if(active){stop();return;}
    const circuit=branchParts(A).length||A.items.some(p=>p.model.volts||p.model.key==="usb5v"||deviceSpec(p)?.rails);
    if(!doc.items.length&&!circuit){message("先从接线图添加器件或放置场景物体。");return;}
-   palette.hidden=true;model=prepare(doc,A);
+   view?.inspect?.("");palette.hidden=true;model=prepare(doc,A);
    passive=![...model.states.values()].some(s=>(!s.error&&(s.used.length||s.probe))||(s.o.kind==="plate"&&plates.some(p=>p.id===s.o.sensor)));
    if(A.controller==="无主控"&&circuit&&[...model.states.values()].every(t=>t.used.every(c=>!c||c.type==="wheel")))passive=true;
-   if(!doc.items.length&&temperatureDemo&&A.controller!=="无主控")passive=false;
+   if(temperatureDemo&&A.controller!=="无主控")passive=false;
    if(passive&&!circuit&&!doc.items.some(o=>o.dynamic||o.kind==="flight")){
       message("没有已绑定的器件。请添加执行器、探头或自由刚体。");return;
    }
@@ -630,6 +664,7 @@ export function mountStage(A){
      model.energy=createEnergy(model);model.meters=instruments(model);
      advanceScene(model,0);
      if(!passive&&!A.start(true)){const why=A.status();stop();message(why||"请先在工作台烧录可运行的程序。");return;}
+     if(doc.items.some(o=>o.kind==="rover"))view?.view?.("reset");
      active=true;accum=0;last=performance.now();persist();
      stage.dataset.drawer="";sync();display();
    }catch(e){
@@ -673,27 +708,38 @@ export function mountStage(A){
      }
    }
    if(now>paintAt){display();paintAt=now+175;}
-   if(view&&now>drawAt){view.render(model,selected);drawAt=now+1000/(active||drag?45:24);}
+   if(view&&now>drawAt){view.render(model,selected);tools.project();drawAt=now+1000/(active||drag?45:24);}
    frame=requestAnimationFrame(animate);
  }
  function bindCanvas(){
    area.onpointerdown=e=>{
-     if(!view||drag||!area.firstChild||e.button!==0)return;
+     if(!view||drag||!area.firstChild)return;
+     if(view.pan&&(e.button===1||e.button===0&&(e.ctrlKey||e.metaKey))){
+       e.preventDefault();area.setPointerCapture(e.pointerId);
+       drag={pan:true,pointer:e.pointerId,x:e.clientX,y:e.clientY};return;
+     }
+     if(e.button!==0)return;
      palette.hidden=true;stage.dataset.drawer="";area.setPointerCapture(e.pointerId);
      const id=view.pick(e),s=model.states.get(id);
+     if(view.inspecting){
+       drag={id,move:false,x:e.clientX,y:e.clientY,pointer:e.pointerId,dirty:false};return;
+     }
+     if(!active&&tools.begin(id,e))return;
      const move=s&&(!active||s.o.kind==="person");
      drag={id,move,x:e.clientX,y:e.clientY,pointer:e.pointerId,dirty:false};
      if(move){
        const [x,z]=view.point(e,s.y);drag.dy=s.y;drag.dx=s.x-x;drag.dz=s.z-z;
-       selected=id;
+       selected=id;tools.single();
      }
    };
    area.onpointermove=e=>{
+     if(tools.move(e))return;
      if(!drag||drag.pointer!==e.pointerId)return;
      const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
      if(!drag.dirty&&Math.hypot(dx,dy)<3)return;
      if(!drag.dirty&&drag.move&&!active)checkpoint();
      drag.x=e.clientX;drag.y=e.clientY;drag.dirty=true;
+     if(drag.pan){view.pan(dx,dy);return;}
      if(!drag.move){view.orient?.(dx,dy);return;}
      const s=model.states.get(drag.id);if(!s)return;
      const [x,z]=view.point(e,drag.dy),parent=model.states.get(s.o.parent),yaw=parent?.yaw||0;
@@ -705,8 +751,9 @@ export function mountStage(A){
      reposition(model);
    };
    area.onpointerup=area.onpointercancel=e=>{
+     if(tools.end(e))return;
      if(!drag||drag.pointer!==e.pointerId)return;
-     const d=drag;drag=null;
+     const d=drag;drag=null;if(d.pan)return;
      if(d.move&&d.dirty){if(!active)commit();else sync();}
      else if(!d.dirty)selectObject(d.id);
    };
@@ -716,52 +763,54 @@ export function mountStage(A){
    canvas=el("canvas");canvas.setAttribute("aria-label","三维场景画布");area.append(canvas);
    try{
      const {sceneView}=await import("./world-view.js");if(closed)return;
-     view=sceneView(canvas);view.render(model,selected);
+     view=sceneView(canvas);
+     if(doc.items.length===8&&doc.items.some(o=>o.kind==="rover"&&o.hardware&&doc.items.filter(c=>c.parent===o.id).length===6)&&doc.items.every(o=>o.parent||Math.hypot(o.x,o.z)<1.6))view.zoom(4.25);
+     view.render(model,selected);
      canvas.addEventListener("webglcontextlost",flatView,{once:true});
    }catch{flatView();}
  }
+ const tools=modeling({
+   stage,A,legacy,q,el,btn,note,join,field,select,title,message,number,side,place,attach,change,selectObject,bring,exit,
+   current,lookup,get selected(){return selected},get view(){return view},get doc(){return doc},
+   get model(){return model},get active(){return active||loading},lifecycle,
+   choose:id=>{selected=id},reset:()=>{drag=null;sync()},commit,checkpoint,refresh:()=>{
+     for(const {vehicle,o} of model.states.values())if(vehicle)Object.assign(vehicle,{x:o.x,z:o.z,yaw:o.yaw*Math.PI/180});
+     reposition(model);
+   },
+   toggleCircuit:()=>{circuitMode=!circuitMode;sync()},get circuit(){return circuitMode}
+ });
  function init(){
    q(".stage-title strong").textContent=A.title||"未命名项目";
    q("[data-back]").onclick=exit;
-   q("[data-modes]").append(select("场景模式",[["world","自由搭建"],...Object.entries(modes)],"world",A.transition));
+   q("[data-modes]").append(select("场景模式",[["world","自由装配"],...Object.entries(modes).map(([k,v])=>[k,"预设 · "+v])],"world",A.transition));
    q("[data-play]").onclick=run;q("[data-share]").onclick=()=>A.share(true);
    q("[data-add]").onclick=q("[data-begin]").onclick=q("[data-hide]").onclick=library;
-   q("[data-import]").onclick=()=>{
-     checkpoint();const count=bring();
-     if(count){commit();message("已按器件类型添加 "+count+" 个物体，请核对动作和绑定。");}
-     else{history.pop();message("没有可新增的输出或探头。请先在工作台添加器件。");}
-   };
+   q("[data-import]").onclick=()=>tools.inventory();
    q("[data-undo]").onclick=()=>travel(history,future);q("[data-redo]").onclick=()=>travel(future,history);
    q("[data-env]").onclick=()=>{selectObject("");stage.dataset.drawer="side";};
-   for(const b of all("[data-camera]"))b.onclick=()=>(wiring||view)?.view?.(b.dataset.camera);
+   for(const b of all("[data-camera]"))b.onclick=()=>{
+     if(b.dataset.camera==="normal"){view?.inspect?.("");tools.sync();}
+     (wiring||view)?.view?.(b.dataset.camera);
+   };
    q("[data-plus]").onclick=()=>(wiring||view)?.zoom?.(1.25);q("[data-minus]").onclick=()=>(wiring||view)?.zoom?.(.8);
    q("[data-list]").onclick=()=>{palette.hidden=true;stage.dataset.drawer=stage.dataset.drawer==="list"?"":"list";};
    q("[data-props]").onclick=()=>{palette.hidden=true;stage.dataset.drawer=stage.dataset.drawer==="side"?"":"side";};
-   q("[data-query]").oninput=listKinds;
+   q("[data-filter]").oninput=renderTree;q("[data-query]").oninput=listKinds;
    window.addEventListener("keydown",e=>{
      if(A.sharing()||e.target.matches("input,textarea,select"))return;
-     if(loading)return;
+     if(loading||tools.key(e))return;
      if(e.key==="Escape"){palette.hidden=true;stage.dataset.drawer="";return;}
      if(active)return;
      if((e.ctrlKey||e.metaKey)&&e.code==="KeyZ"){e.preventDefault();e.stopImmediatePropagation();e.shiftKey?travel(future,history):travel(history,future);}
      if(e.key==="Delete"){e.preventDefault();e.stopImmediatePropagation();drop();}
    },{capture:true,signal:lifecycle.signal});
    document.addEventListener("visibilitychange",()=>{if(document.hidden&&active){stop();message("页面进入后台，演示已停止。");}},{signal:lifecycle.signal});
-   if(!A.settings?.world&&A.example==="dyno"){dyno();message("运行后调节旋钮，观察两只齿轮的转速。试试加大负载或模拟堵转。");}
-   else if(!A.settings?.world&&A.example==="balance"){balance();message("点击运行项目，观察运输滑台加速、制动时的小球位置。");}
-   else if(!A.settings?.world&&temperatureDemo&&!out.length&&sensors.length===1){
-     doc.temp=25;message("在「场地与环境」中修改气温，运行后对照电压和串口输出。");
-   }
-   else if(!A.settings?.world&&bring()){
-     if(A.example==="room")room();
-     if(A.example==="quad")Object.assign(doc,{width:6,depth:5});
-     selected="";message(A.example==="room"?"点击运行项目，拖动橙色人物靠近或离开门口，调节气温观察风扇。":"已从接线图带入物体。选中物体可修改绑定和位置。");
-   }
-   model=prepare(doc,A);sync();display();bindCanvas();load();frame=requestAnimationFrame(animate);q("[data-back]").focus();
+   const delta=startAssembly();tools.review(delta);
+   model=prepare(doc,A);sync();display();bindCanvas();load();frame=requestAnimationFrame(animate);q("[data-back]").focus();if(delta.length===1&&delta[0].startsWith("接线更新"))message(delta[0]);else if(delta.length)tools.inventory();
  }
  function exit(){
    if(closed)return;closed=true;cancelAnimationFrame(frame);lifecycle.abort();clearTimeout(toastTimer);
-   if(active)stop();view?.dispose?.();A.share(false);stage.remove();A.root.removeAttribute("data-stage");
+   tools.dispose();if(active)stop();view?.dispose?.();A.share(false);stage.remove();A.root.removeAttribute("data-stage");
    for(const n of excluded){n.inert=false;delete n.dataset.stageInert;}
    A.close();
  }

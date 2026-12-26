@@ -1,3 +1,5 @@
+import {geometry} from "./mesh-tools.js";
+import {rotationOf,wheelLayout} from "./assembly.js";
 import * as T from "./three.module.min.js";
 import {clamp} from "./stage-model.js";
 export function sceneView(canvas){
@@ -5,6 +7,16 @@ export function sceneView(canvas){
  G.setClearColor(0xeff4fa);
  const scene=new T.Scene(),cam=new T.OrthographicCamera(-6,6,5,-5,.02,280);
  let alpha=.42,beta=.77,zoom=1,focus=false,model,handles=[],target=new T.Vector3(),root,outline;
+ const pan=new T.Vector3(),section=new T.Plane(new T.Vector3(-1,0,0),0),spread=new Map();
+ let inspection="";
+ function separate(t){
+    if(!inspection||inspection!=="explode")return 0;
+    if(spread.has(t))return spread.get(t);
+    const p=model.states.get(t.o.parent);
+    const height=p?separate(p)+Math.max(.12,p.o.h*.48,t.o.h*.45):0;
+    spread.set(t,height);
+    return height;
+ }
  const blue=0x0a73ed,ink=0x1c3756,steel=0x6a849d,white=0xf8fdff,base=0xdde9f6,orange=0xff912c;
  const geo={box:new T.BoxGeometry(),cyl:new T.CylinderGeometry(.5,.5,1,32),ball:new T.SphereGeometry(.5,20,14),ring:new T.TorusGeometry(.47,.026,8,44)};
  const edge=new T.EdgesGeometry(geo.box);
@@ -59,7 +71,32 @@ export function sceneView(canvas){
    const o=t.o,c=o.color,g=group(root),b=group(g),k=o.kind;
    g.userData.pick=o.id;b.scale.set(o.w,o.h,o.d);
    let change=()=>{};
-   if(o.dynamic&&o.link==="gear")gear(b,o);
+   if(o.mesh){
+     const mesh=new T.Mesh(geometry(o),new T.MeshStandardMaterial({color:c,side:T.DoubleSide,roughness:.6}));
+     mesh.userData.dispose=true;b.add(mesh);mesh.position.y=.5;
+   }else if(o.form==="motor"||o.form==="pump"){
+     box(b,c,-.17,.5,0,.59,.9,.89);
+     cyl(b,steel,.19,.5,0,.81,.37,.81).rotation.z=Math.PI/2;
+     cyl(b,ink,.44,.5,0,.21,.24,.21).rotation.z=Math.PI/2;
+     if(o.form==="pump")cyl(b,steel,-.24,1,0,.24,.49,.24);
+   }else if(o.form==="servo"){
+     box(b,c,0,.4,0,.83,.8,1);box(b,c,0,.6,0,1,.08,.94);
+     cyl(b,white,.18,.87,0,.32,.24,.43);box(b,white,0,.99,0,.79,.06,.22);
+   }else if(o.form==="battery"){
+     box(b,ink,0,.15,0,1,.3,1);
+     for(let i=0;i<4;i++){cyl(b,i%2?steel:blue,0,.6,-.36+i*.24,.23,.92,.8).rotation.z=Math.PI/2;}
+   }else if(o.form==="part"){
+     box(b,c,0,.47,0,1,.94,1);
+     const p=model.A.items.find(p=>p.id===o.hardware),url=p?.model.src;
+     if(url&&/^(?:data:image\/(?:png|jpeg|webp);base64,|\/parts\/|\/controllers\/|parts\/)/.test(url)){
+       const map=new T.TextureLoader().load(url);map.colorSpace=T.SRGBColorSpace;
+       const face=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map,transparent:true,alphaTest:.1}));
+       face.rotation.x=-Math.PI/2;face.position.y=1;face.userData.dispose=true;b.add(face);
+     }else{
+       box(b,ink,0,1.3,0,.52,1,.49);
+       for(const x of [-.39,.39])for(let i=0;i<6;i++)box(b,0xe4be63,x,1.08,i*.136-.34,.08,.33,.06);
+     }
+   }else if(o.dynamic&&o.link==="gear")gear(b,o);
    else if(k==="plate"){
      box(b,ink,0,.34,0,1,.68,1);
      box(b,c,0,.78,0,1,.40,1);
@@ -110,17 +147,17 @@ export function sceneView(canvas){
      const liquid=box(b,c,0,.12,0,.93,.1,.93,.85);
      change=()=>{liquid.scale.y=Math.max(.001,.85*t.level/100);liquid.position.y=.1+liquid.scale.y/2;};
    }else if(k==="rover"){
-     box(b,ink,0,.41,0,.94,.35,.79);box(b,c,0,.69,0,.96,.23,.78);box(b,white,-.13,.87,0,.42,.13,.62);
+     box(b,ink,0,.41,0,.94,.35,.79);box(b,c,0,.69,0,.96,.23,.78);
      const wheels=[];
-     for(const s of [-1,1]){
-       box(b,orange,.483,.6,s*.22,.04,.13,.15);
-       for(const x of [-.28,.28]){
-         const r=group(b,x,.29,s*.415);wheels.push(r);r.scale.set(.3,.58,.16);
+     for(const {side:s,x,channel} of wheelLayout){
+
+       {
+         const r=group(b,x,.29,s*.415);wheels[channel]=r;r.name="wheel-"+channel;r.scale.set(.34,.58,.17);
          cyl(r,ink,0,0,0,1,1,1).rotation.x=Math.PI/2;cyl(r,base,0,0,s*.54,.64,.13,.64).rotation.x=Math.PI/2;
          box(r,blue,.11,0,s*.64,.3,.11,.06);
        }
      }
-     change=()=>wheels.forEach((r,i)=>r.rotation.z=-t.vehicle.a[i>>1]);
+     change=()=>wheels.forEach((r,i)=>r.rotation.z=-t.vehicle.a[i]);
    }else if(k==="flight"){
      box(b,c,0,.41,0,.38,.51,.35);box(b,white,0,.73,0,.26,.16,.28);const rot=[];
      for(const x of [.293,-.293])for(const z of [-.293,.293]){
@@ -176,21 +213,20 @@ export function sceneView(canvas){
    shade.visible=!(o.kind==="wall"||o.h<.1||o.y>0&&o.kind!=="flight");
    b.position.y=-o.h/2;
    return ()=>{
-     g.position.set(t.x,t.y+o.h/2+.018,t.z);pose(g,t);
+     b.scale.set(o.w,o.h,o.d);b.position.y=-o.h/2;g.position.set(t.x,t.y+o.h/2+.018+separate(t),t.z);pose(g,t);
      if(o.dynamic)shade.visible=t.y<.065;
      shade.position.set(t.x,.012,t.z);shade.rotation.y=-t.yaw;change();
    };
  }
  function pose(g,t){
-   if(t.quat)g.quaternion.copy(t.quat);
-   else g.rotation.set(-t.bank,-t.yaw-(t.o.motion==="spin"?t.phase:0),t.slope,"YZX");
+   g.quaternion.copy(rotationOf(t));
  }
  function clear(){
    root?.traverse(n=>{if(n.userData.dispose){n.material.map?.dispose();n.material.dispose();if(!Object.values(geo).includes(n.geometry))n.geometry.dispose();}});
    if(root)scene.remove(root);handles=[];
  }
  function rebuild(s){
-   clear();root=group(scene);model=s;
+   clear();spread.clear();root=group(scene);model=s;
    const {width:w,depth:d}=s.doc;
    box(root,0xb0c7dd,0,-.16,0,w+.12,.23,d+.12);box(root,0xe6eff9,0,-.04,0,w,.08,d);
    const points=[],spacing=Math.max(w,d)>20?1:.5;
@@ -209,18 +245,20 @@ export function sceneView(canvas){
    const chosen=s.states.get(selected),w=canvas.clientWidth,h=canvas.clientHeight;
    if(!w||!h)return;
    if(canvas.width!==Math.floor(w*G.getPixelRatio())||canvas.height!==Math.floor(h*G.getPixelRatio()))G.setSize(w,h,false);
+   if(inspection==="clip")section.constant=chosen?.x||0;
    for(const update of handles)update();
    outline.visible=!!chosen;
-   if(chosen){const {o,x,y,z,yaw}=chosen;outline.position.set(x,y+o.h/2+.018,z);outline.scale.set(o.w+.08,o.h+.08,o.d+.08);pose(outline,chosen);}
+   if(chosen){const {o,x,y,z,yaw}=chosen;outline.position.set(x,y+o.h/2+.018+separate(chosen),z);outline.scale.set(o.w+.08,o.h+.08,o.d+.08);pose(outline,chosen);}
    const {width,depth}=s.doc,ratio=w/h,a=Math.abs(Math.cos(alpha)),b=Math.abs(Math.sin(alpha));
-   const scale=Math.max((width*a+depth*b)/ratio,(width*b+depth*a)*Math.sin(beta)+1.8*Math.cos(beta))*.555/zoom;
+   const scale=focus&&chosen?Math.max(chosen.o.w,chosen.o.h,chosen.o.d)*1.22/zoom:Math.max((width*a+depth*b)/ratio,(width*b+depth*a)*Math.sin(beta)+1.8*Math.cos(beta))*.555/zoom;
    cam.left=-scale*ratio;cam.right=-cam.left;cam.top=scale;cam.bottom=-scale;
-   if(focus&&chosen)target.set(chosen.x,chosen.y+.42,chosen.z);
+   if(focus&&chosen)target.set(chosen.x,chosen.y+chosen.o.h*.5,chosen.z);
    else{
      const airborne=[...s.states.values()].find(t=>t.o.kind==="flight"&&t.rigid);
      if(airborne&&beta<1.53)target.set(airborne.x*.84,Math.max(0,airborne.y-1.35),airborne.z*.84);
      else target.set(0,0,0);
    }
+   target.add(pan);
    cam.position.set(Math.sin(alpha)*Math.cos(beta),Math.sin(beta),Math.cos(alpha)*Math.cos(beta)).multiplyScalar(110).add(target);
    cam.lookAt(target);cam.updateProjectionMatrix();cam.updateMatrixWorld();G.render(scene,cam);
  }
@@ -228,12 +266,22 @@ export function sceneView(canvas){
    const r=new T.Raycaster(),b=canvas.getBoundingClientRect();
    r.setFromCamera(new T.Vector2((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2),cam);return r;
  }
- return {render,point(e,y=0){
-   const v=ray(e).ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-y),new T.Vector3());return [v.x,v.z];
+ return {render,get inspecting(){return inspection},
+ inspect(mode){
+    spread.clear();inspection=mode;G.clippingPlanes=mode==="clip"?[section]:[];
+ },
+ pan(dx,dy){
+    const pixel=2*cam.top/canvas.clientHeight;
+    pan.addScaledVector(new T.Vector3().setFromMatrixColumn(cam.matrixWorld,0),-dx*pixel);
+    pan.addScaledVector(new T.Vector3().setFromMatrixColumn(cam.matrixWorld,1),dy*pixel);
+ },screen(x,y,z){
+    const v=new T.Vector3(x,y,z).project(cam);return [(1+v.x)*canvas.clientWidth/2,(1-v.y)*canvas.clientHeight/2]
+ },units:()=>2*cam.top/canvas.clientHeight,point(e,y=0){
+   const v=ray(e).ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-y),new T.Vector3());return v?[v.x,v.z]:[0,0];
  },pick(e){
-   for(const hit of ray(e).intersectObject(root,true))for(let obj=hit.object;obj;obj=obj.parent)if(obj.userData.pick)return obj.userData.pick;
+   for(const hit of ray(e).intersectObject(root,true))if(inspection!=="clip"||section.distanceToPoint(hit.point)>=0)for(let obj=hit.object;obj;obj=obj.parent)if(obj.userData.pick)return obj.userData.pick;
  },orient(dx,dy){alpha-=dx*.008;beta=clamp(beta+dy*.008,.17,1.569);},
- zoom(k){zoom=clamp(zoom*k,.55,8);},view(k){focus=k==="focus";target.set(0,0,0);zoom=focus?2.4:1;alpha=k==="top"?0:.42;beta=k==="top"?1.569:.77;},
+ zoom(k){zoom=clamp(zoom*k,.25,36);},view(k){pan.set(0,0,0);focus=k==="focus";target.set(0,0,0);zoom=1;alpha=k==="side"?Math.PI/2:k==="front"||k==="top"?0:.42;beta=k==="top"?1.569:k==="front"||k==="side"?.001:.77;},
  dispose(){clear();for(const g of Object.values(geo))g.dispose();edge.dispose();outline.material.dispose();mats.forEach(m=>m.dispose());G.dispose();G.forceContextLoss();}};
 }
 

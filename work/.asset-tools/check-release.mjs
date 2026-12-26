@@ -21,7 +21,7 @@ const p=spawn(process.execPath,["server.mjs"],{cwd:site,env});
 p.stderr.on("data",c=>console.log(c.toString().slice(0,260)));
 try{
  const url=await new Promise((done,fail)=>{p.stdout.once("data",buf=>done(buf.toString().match(/http:\/\/127\.0\.0\.1:\d+/)[0]));p.once("exit",()=>fail(Error("Failed boot")))});
- for(const [path,status] of Object.entries({"/":200,"/admin":200,"/brand.svg":200,"/create":200,"/projects":200,"/controllers.js":200,"/library-index.js":200,"/stage.css":200,"/stage.js":200,"/three.module.min.js":200,"/stage-view.js":200,"/stage-model.js":200,"/stage-map.js":200,"/world.js":200,"/world.css":200,"/world-model.js":200,"/world-view.js":200,"/world-physics.js":200,"/rapier.mjs":200,"/RAPIER-LICENSE.txt":200,"/api/admin/overview":401,"/api/files":401,"/ST-LICENSE.txt":200,"/ESP-LICENSE.txt":200,"/parts/pi4.webp":200,"/overlays/pi4.svg":200,"/diagrams/esp32-s3.svg":200})){
+ for(const [path,status] of Object.entries({"/":200,"/admin":200,"/brand.svg":200,"/create":200,"/projects":200,"/controllers.js":200,"/library-index.js":200,"/stage.css":200,"/stage.js":200,"/three.module.min.js":200,"/stage-view.js":200,"/stage-model.js":200,"/stage-map.js":200,"/world.js":200,"/assembly.js":200,"/modeling.js":200,"/mesh-tools.js":200,"/solid-csg.js":200,"/world.css":200,"/world-model.js":200,"/world-view.js":200,"/world-physics.js":200,"/rapier.mjs":200,"/RAPIER-LICENSE.txt":200,"/api/admin/overview":401,"/api/files":401,"/ST-LICENSE.txt":200,"/ESP-LICENSE.txt":200,"/parts/pi4.webp":200,"/overlays/pi4.svg":200,"/diagrams/esp32-s3.svg":200})){
   const r=await fetch(url+path);assert.equal(r.status,status,path);await r.arrayBuffer();
  }
  const images=models.filter(row=>row[3]===1);

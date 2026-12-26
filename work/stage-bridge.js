@@ -9,7 +9,7 @@
     async function launch(requested){
       if(activeStage||open.disabled)return;
       open.disabled=true;
-      const custom=requested==="world"||(!requested||requested==="auto")&&(stageSettings?.editor??(projectType==="create"||!parts.size));
+      const custom=requested==="world"||(!requested||requested==="auto")&&(stageSettings?.editor!==false);
       const config=()=>firmware.get(target.value);
       const startedHere=!config()?.running;
       const running=()=>projectType==="signals"?instrumentsRunning:!!(config()?.running&&config().source===editor.value&&config().ide===ide.value);
@@ -62,6 +62,9 @@
         activeStage=mountStage({
           root,title:$("title").value,example:presets[projectType].example,items,outputs,
           settings:stageSettings,requested,transition,
+          wiring:wires.map(w=>w.map(pin=>pin.key)),
+          locate:id=>{activeStage.exit();fitView();const el=[...root.querySelectorAll(".device")].find(n=>n.dataset.part===id);
+            el?.animate([{outline:"5px solid #076aff"},{outline:"4px solid transparent"}],{duration:1200,iterations:3});},
           sources:powerSources,net:()=>circuitGraph().net,drivers:driverSpecs,
           gpio:()=>config()?.running?config().levels:null,board:target.value,adc:f=>stageAdc=f,
           save:value=>{stageSettings=custom?{...stageSettings,editor:true,world:value}:{...value,editor:false,world:stageSettings?.world};markChange();},

@@ -1,4 +1,9 @@
 // SI units. +x is forward at zero heading, positive yaw turns toward +z.
+export const wheelLayout=Object.freeze([
+ {side:-1,x:0,channel:0,label:"左轮",port:"L"},
+ {side:1,x:0,channel:1,label:"右轮",port:"R"}
+]);
+export const capacity=350;
 export const modes={rover:"地面小车",flight:"四旋翼",arm:"机械臂",tank:"水位与灌溉",bench:"通用装置"};
 export const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
 export const defaults={speed:1.45,track:0.46,response:0.09,trim:0,load:1,fill:13,drain:3,lag:0.18,wind:0};

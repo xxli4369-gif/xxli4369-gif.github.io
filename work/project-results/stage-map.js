@@ -1,4 +1,5 @@
 // Compact, read-only mobile projection. The host alone advances the scene.
+import {wheelLayout} from "./stage-model.js";
 export function drawMap(el,s){
   const b=el.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1);
   const W=Math.round(b.width*dpr),H=Math.round(b.height*dpr);
@@ -19,6 +20,7 @@ export function drawMap(el,s){
         ctx.ellipse(0,0,Math.abs(w/2),Math.abs(d/2),0,0,Math.PI*2);ctx.globalAlpha=1;
       }else ctx.rect(-w/2,-d/2,w,d);
       ctx.fill();ctx.stroke();
+      if(kind==="rover"){ctx.fillStyle="#1e3047";for(const wheel of wheelLayout)ctx.fillRect(-w*.16,d*wheel.side*.5-.07,w*.32,.14)}
       ctx.fillStyle="#fff";
       if(kind==="plate"){
         ctx.strokeStyle="#8afff6";ctx.lineWidth=2/unit;
@@ -51,7 +53,7 @@ export function drawMap(el,s){
     if(s.mode==="flight"){
       for(const dx of [-.34,.34])for(const dz of [-.34,.34]){path([[0,0],[dx,dz]],ink,.09);dot(dx,dz,.2,ink);dot(dx,dz,.14,"#dce8f3");}
     }else{
-      ctx.fillStyle=ink;ctx.fillRect(-.34,-.29,.68,.58);
+      ctx.fillStyle=ink;ctx.fillRect(-.34,-.29,.68,.58);for(const wheel of wheelLayout)ctx.fillRect(-.135,.29*wheel.side-.055,.27,.11);
     }
     dot(0,0,.25,s.contact?"#ea6c26":blue);path([[-.04,-.11],[.11,0],[-.04,.11]],"white",.065);ctx.restore();
   }else if(s.mode==="arm"){

@@ -25,9 +25,10 @@ export function mountStage(A){
   const C=settings(A.settings);
   const has=t=>A.outputs.some(o=>o.type===t);
   const sensor=A.items.find(p=>["water","soil"].includes(p.model.key));
-  const autoMode=has("rotor")?"flight":A.outputs.filter(o=>o.type==="wheel").length>=2?"rover":
+  const autoMode=has("rotor")?"flight":A.items.some(p=>p.model.key==="car-chassis")?"rover":
     has("joint")?"arm":has("load")&&sensor?"tank":"bench";
-  let mode=Object.hasOwn(modes,A.requested)?A.requested:C.mode||autoMode;
+  const stale=C.mode==="rover"&&!A.items.some(p=>p.model.key==="car-chassis")||C.mode==="flight"&&!has("rotor");
+  let mode=Object.hasOwn(modes,A.requested)?A.requested:stale?autoMode:C.mode||autoMode;
   let power,world,paused=false,cruise=false,closed=false,direction="stop",notice="",frame,view,loading=0,edit="",trace=[],tick=0,manualTimer;
   let stalled=0,calibratable=true;
   const measurements=new Map();
@@ -42,6 +43,8 @@ export function mountStage(A){
   const q=selector=>stage.querySelector(selector);
   const controls=q("[data-stage-control]"),preferences=q("[data-stage-config]"),canvasArea=q(".stage-canvas");
   q(".stage-title strong").textContent=A.title||"未命名项目";
+  q(".stage-title span").textContent="预设试验台 · "+A.items.length+" 个项目器件";
+  q("[data-stage-share]").before(button("装配编辑",()=>A.transition("world")));
   const inert=[...A.root.children].filter(n=>n.id!=="studio-monitor"&&!n.inert);
   inert.forEach(n=>{n.inert=true;n.dataset.stageInert="";});A.root.append(stage);A.root.dataset.stage="open";
   const save=()=>{C.mode=mode;A.save(structuredClone(C));};
