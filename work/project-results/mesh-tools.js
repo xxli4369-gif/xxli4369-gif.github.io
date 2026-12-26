@@ -38,6 +38,39 @@ export function geometry(o) {
   if (o.kind === "ball") return new T.SphereGeometry(0.5, 16, 10);
   return new T.BoxGeometry();
 }
+// Binary STL in millimetres, in the part's local frame (origin at its centre).
+// Only triangle positions are needed, so hardware proxy bodies are not exported.
+export function stlBinary(o, unit = 1000) {
+  requireMesh(
+    o && (o.mesh || ["box", "cyl", "ball"].includes(o.kind)) && [o.w, o.h, o.d].every((n) => Number.isFinite(n) && n > 0),
+    "请选择一个自建 CAD 实体再导出 STL。",
+  );
+  const g = geometry(o), source = g.index ? g.toNonIndexed() : g, pos = source.getAttribute("position").array;
+  const count = pos.length / 9;
+  requireMesh(Number.isInteger(count) && count > 0 && count <= LIMIT, "网格为空或超过 20,000 个三角面。");
+  const out = new ArrayBuffer(84 + count * 50), v = new DataView(out);
+  const title = "Xinchuang Workshop binary STL - millimetres - local part frame";
+  for (let i = 0; i < title.length; i++) v.setUint8(i, title.charCodeAt(i));
+  v.setUint32(80, count, true);
+  let off = 84;
+  for (let t = 0; t < count; t++) {
+    const p = [];
+    for (let k = 0; k < 9; k++) p.push(pos[t * 9 + k] * [o.w, o.h, o.d][k % 3] * unit);
+    const ux = p[3] - p[0], uy = p[4] - p[1], uz = p[5] - p[2];
+    const wx = p[6] - p[0], wy = p[7] - p[1], wz = p[8] - p[2];
+    let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+    const len = Math.hypot(nx, ny, nz);
+    if (len > 1e-12) {
+      nx /= len; ny /= len; nz /= len;
+    } else nx = ny = nz = 0;
+    v.setFloat32(off, nx, true); v.setFloat32(off + 4, ny, true); v.setFloat32(off + 8, nz, true); off += 12;
+    for (const n of p) { v.setFloat32(off, n, true); off += 4; }
+    v.setUint16(off, 0, true); off += 2;
+  }
+  g.dispose();
+  if (source !== g) source.dispose();
+  return out;
+}
 export function surface(kind, points, height = 0.18, bevel = 0) {
   const p = points.map(([x, y]) => new T.Vector2(x, -y));
   requireMesh(p.length >= 3 && Math.abs(T.ShapeUtils.area(p)) > 0.00001, "请画出至少三个不共线的点。");

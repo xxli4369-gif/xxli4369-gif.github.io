@@ -46,6 +46,11 @@ try {
   await page.waitForFunction(() => /松木/.test(document.querySelector(".we-side")?.innerText || ""));
   assert.match(await q(".we-side").innerText(), /估算质量/);
   assert.ok((await q(".we-side").innerText()).includes("松木"));
+  const [stlDownload] = await Promise.all([page.waitForEvent("download"), click(".we [data-export-stl]")]);
+  assert.match(stlDownload.suggestedFilename(), /\.stl$/);
+  const stlBuffer = await readFile(await stlDownload.path());
+  assert.equal(stlBuffer.subarray(0, 6).toString(), "Xinchu");
+  assert.ok(stlBuffer.length > 84 && stlBuffer.readUInt32LE(80) > 0);
 
   await openMesh();
   const trisBefore = +(areaBefore.match(/([\d,]+) 个三角面/) || [])[1]?.replaceAll(",", "") || 0;

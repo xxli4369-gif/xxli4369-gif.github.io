@@ -48,6 +48,7 @@ node work/build-stocked-workbench.mjs
 - `node work/.asset-tools/check-cad-features.mjs` 验证圆角/六角实体、孔/槽/抽壳、材料质量与串行化、质心、干涉和 CSV。
 - 启动完整服务后运行 `node work/.asset-tools/check-cad-ui.mjs`，真实浏览器会完成添加圆角盒、修改半径、切换材料、加工三种特征、查看设计检查并下载 CSV。
 - 第二批升级由 `check-fluid.mjs` / `check-fluid-ui.mjs`（水箱体积模型）、`check-traction.mjs`（轮胎附着上限）与 `check-mates.mjs` / `check-mates-ui.mjs`（参数化配合）覆盖；新增运行时模块 `mates.js` 同样必须加入三个资源清单。
+- 自建 CAD 实体的二进制 STL 导出由 `check-cad-export.mjs` 做边界、法线、加工后网格和导入往返验证；浏览器下载在 `check-cad-ui.mjs` 内验证。
 - 自动化与人工改动前先读根目录 `ROADMAP.md` 的每轮约束；一次只交付一个可验证切片，不把估算、运动学或简化模型说成完整物理求解。
 
 ## 更新 GitHub Pages 静态版

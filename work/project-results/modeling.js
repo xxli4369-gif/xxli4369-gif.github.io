@@ -1,5 +1,5 @@
 import { localDelta, capacity, checks, ownerIds, wheelLayout } from "./assembly.js";
-import { surface, primitive, booleanShape, decodeMesh, roundedBox, hexPrism, cutFeature, shellFeature } from "./mesh-tools.js";
+import { surface, primitive, booleanShape, decodeMesh, roundedBox, hexPrism, cutFeature, shellFeature, stlBinary } from "./mesh-tools.js";
 import { MATERIALS, designReview, designCsv } from "./cad-review.js";
 import { mateLabel } from "./mates.js";
 import { isBelow, slots, accepts } from "./world-model.js";
@@ -215,6 +215,15 @@ export function modeling(api) {
         list.append(note(A.items.length ? "未找到器件" : "工作台为空，可以先搭建纯机械场景。"));
     };
     input.oninput();
+  }
+  function exportStl(o) {
+    try {
+      const name = String(o.name || "part").replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-").trim().slice(0, 40) || "part";
+      A.download(stlBinary(o), name + ".stl", "model/stl");
+      message("STL 已导出：毫米单位，零件局部坐标，原点位于包围盒中心。");
+    } catch (e) {
+      message(e.message);
+    }
   }
   function focus(id) {
     dialog.close();
@@ -550,6 +559,11 @@ export function modeling(api) {
       );
     if (o.mate && o.parent)
       side.append(note("参数化配合 · " + mateLabel(o.mate) + "。参照件改尺寸会自动重算；拖动或修改此件位姿会解除配合。"));
+    if (!o.hardware && (o.mesh || ["box", "cyl", "ball"].includes(o.kind))) {
+      const exportButton = btn("导出当前零件 STL · 毫米", () => exportStl(o));
+      exportButton.dataset.exportStl = "";
+      side.append(exportButton, note("二进制 STL，保留三角网格/基础形状的局部尺寸；不应用场景位姿，不包含材质与贴图，可打印前在切片软件中检查单位、水密性和细节。"));
+    }
     if (o.feature?.type === "rounded" && o.mesh && !o.hardware && !o.dynamic) {
       const radius = numeric(o.feature.radius, 0, 20, 0.001);
       radius.setAttribute("aria-label", "圆角半径 m");
@@ -1305,6 +1319,14 @@ export function modeling(api) {
       );
     } else
       body.append(note("先在三维视窗选择一个自建的固定实体（长方体外壳、圆柱或球），即可钻孔、开槽或抽壳。工作台器件保留原始封装尺寸。"));
+    if (selected && !selected.hardware && (selected.mesh || ["box", "cyl", "ball"].includes(selected.kind))) {
+      const exportMenu = btn("导出当前零件 STL（毫米）", () => {
+        dialog.close();
+        exportStl(selected);
+      });
+      exportMenu.dataset.exportStlMenu = "";
+      body.append(note("加工结果可以导出为二进制 STL，便于送入切片软件或外部建模软件继续处理。导出的是当前活动零件的局部尺寸，不包含场景位姿、材质或贴图。"), row(exportMenu));
+    }
     const c = el("canvas", "cad-sketch");
     c.width = 640;
     c.height = 290;
