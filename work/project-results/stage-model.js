@@ -24,7 +24,7 @@ export function settings(raw={}){
 export function createWorld(mode,level=35){
   return {mode,x:mode==="rover"?-2.65:0,z:mode==="rover"?1.56:0,h:0,yaw:0,pitch:0,roll:0,
     vx:0,vz:0,vy:0,l:0,r:0,speed:0,meters:0,time:0,contact:false,dark:false,level,
-    a:mode==="arm"?[90,90,90,90]:[0,0,0,0],turn:0,goal:0,trail:[]};
+    a:mode==="arm"?[90,90,90,90]:[0,0,0,0],turn:0,goal:0,trail:[],slip:0,slipLong:0,slipTurn:0};
 }
 export function pilot(w,c){
   if(w.contact||w.dark||!c.route.length)return "stop";
@@ -50,8 +50,22 @@ export function advance(w,c,input,dt){
   if(w.mode==="rover"){
     w.l=relax(w.l,u[0]*c.speed*(1+c.trim/100),c.response);
     w.r=relax(w.r,u[1]*c.speed*(1-c.trim/100),c.response);
-    w.speed=(w.l+w.r)/2;
-    const turn=(w.l-w.r)/c.track*dt;
+    const want=(w.l+w.r)/2;
+    const grip=Number.isFinite(c.grip)?Math.max(0,c.grip):.65;
+    const gravity=Number.isFinite(c.gravity)?Math.max(0,c.gravity):9.81;
+    const maxAccel=grip*gravity;
+    const maxDv=maxAccel*dt;
+    const demand=want-w.speed;
+    w.speed+=clamp(demand,-maxDv,maxDv);
+    w.slipLong=Math.abs(demand)>maxDv+1e-9&&Math.abs(demand)>.001?clamp((Math.abs(demand)-maxDv)/Math.abs(demand),0,1):0;
+    // A skid-steer turn also needs lateral grip. At low speed the yaw limit is
+    // large; at speed it falls as mu*g / |v|. Excess steering becomes side slip.
+    const requestedTurn=(w.l-w.r)/c.track;
+    const maxTurn=Math.abs(w.speed)>.04&&maxAccel>0?maxAccel/Math.abs(w.speed):maxAccel>0?Infinity:0;
+    const yawRate=clamp(requestedTurn,-maxTurn,maxTurn);
+    w.slipTurn=Math.abs(requestedTurn)>maxTurn+1e-9?clamp((Math.abs(requestedTurn)-maxTurn)/Math.max(Math.abs(requestedTurn),.001),0,1):0;
+    w.slip=Math.max(w.slipLong,w.slipTurn);
+    const turn=yawRate*dt;
     w.x+=Math.cos(w.yaw+turn/2)*w.speed*dt;
     w.z+=Math.sin(w.yaw+turn/2)*w.speed*dt;
     w.yaw=angle(w.yaw+turn);
@@ -189,4 +203,3 @@ export function fitRun(mode,column,points,trace,cfg) {
   if(before<.001||after>=before*.9)return null;
   return {name,value,before,after,basis};
 }
-

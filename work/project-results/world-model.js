@@ -2,6 +2,7 @@
 import {Vector3} from "./three.module.min.js";
 import {orientation,rotationOf,capacity,normalizeAssembly,wheelLayout} from "./assembly.js";
 import {clamp,round,createWorld,advance,settings} from "./stage-model.js";
+import {normalizeMate,solveMates} from "./mates.js";
 export const types={
  plate:["双轴载物台",1.9,.115,1.48,"#126cd4"],box:["长方体",1,.6,.7,"#7095bd"],cyl:["圆柱",.7,1,.7,"#6987ae"],ball:["球体",.6,.6,.6,"#ee9244"],
  wall:["隔墙",2,1.1,.16,"#a1b5cb"],line:["地面黑线",.16,.018,2,"#203041"],person:["移动目标",.45,1.28,.45,"#f79131"],
@@ -75,6 +76,7 @@ export function object(kind,id,props={}){
   o.form=["part","battery","servo","motor","pump"].includes(props.form)?props.form:"";
   if(Array.isArray(props.mesh)&&props.mesh.length>=9&&props.mesh.length<=180000&&props.mesh.length%9===0&&props.mesh.every(n=>Number.isFinite(n)&&Math.abs(n)<=.501))o.mesh=props.mesh;
   o.material=Object.hasOwn({abs:1,pla:1,acrylic:1,carbon:1,wood:1,rubber:1,foam:1,glass:1,aluminum:1,steel:1},props.material)?props.material:"";
+  o.fluidMode=kind==="tank"?(props.fluidMode==="legacy"?"legacy":"volume"):"";
   // Small, serialisable feature markers. Geometry remains ordinary mesh data,
   // so old viewers and the physics engine need no new file format.
   if(props.feature&&typeof props.feature.type==="string"){
@@ -82,6 +84,7 @@ export function object(kind,id,props={}){
       o.feature={type:"rounded",radius:clamp(props.feature.radius,0,20)};
     else if(["extrude","primitive","hex","derived"].includes(props.feature.type))o.feature={type:props.feature.type};
   }
+  o.mate=normalizeMate(props.mate);
   o.shaft=o.dynamic&&!!props.shaft;
  o.link=["hinge","slide","spring","rope","rod","gear"].includes(props.link)?props.link:"";
  o.anchor=str(props.anchor);o.axis=["x","y","z"].includes(props.axis)?props.axis:"y";
@@ -101,11 +104,12 @@ export function object(kind,id,props={}){
   ["damping",0,8,.22],["incline",-360,360,0],["bank",-360,360,0],["limit",1,45,22],["slew",1,240,48],
   ["x",-30,30,0],["y",props.parent?-30:0,20,0],["z",-30,30,0],["yaw",-360,360,0],["w",.001,20,w],["h",.001,20,h],["d",.001,20,d],
   ["rate",.01,1000,kind==="tank"?13:kind==="fan"?100:kind==="rover"?1.45:kind==="flight"?1:kind==="belt"?1:kind==="probe"?2:60],
-  ["response",.01,5,.14],["travel",.01,20,1.4],["loss",0,100,3],["level",0,100,35],["track",.08,5,.46]])o[k]=num(props[k],a,b,v);
+  ["response",.01,5,.14],["travel",.01,20,1.4],["loss",0,100,3],["level",0,100,35],["track",.08,5,.46],
+  ["capacity",.01,100000,kind==="tank"?4:1],["flow",0,100000,kind==="tank"?24:0],["maxHead",.001,100,kind==="tank"?2.5:1],["leak",0,1000,kind==="tank"?.4:0]])o[k]=num(props[k],a,b,v);
  // Preserve old projects with previously edited values. Persist explicit zero overrides.
  o.manual=Object.keys(tuneDefaults).filter(k=>Array.isArray(props.manual)?props.manual.includes(k):o[k]!==tuneDefaults[k]);
  o.propulsion=o.dynamic&&!o.shaft&&props.propulsion===true;
- if(o.dynamic){o.parent="";o.motion="fixed";if(!o.propulsion&&!o.shaft)o.inputs=[];o.solid=true;}
+ if(o.dynamic){o.parent="";o.mate=null;o.motion="fixed";if(!o.propulsion&&!o.shaft)o.inputs=[];o.solid=true;}
  if(kind==="ball"&&o.dynamic)o.d=o.h=o.w;
  if(kind==="cyl"&&o.dynamic)o.d=o.w;
  return o;
@@ -117,9 +121,13 @@ export function worldData(raw={}){
  const ids=new Set();
  if(Array.isArray(raw.items))for(const r of raw.items.slice(0,capacity)){
    if(!r||!Object.hasOwn(types,r.kind)||typeof r.id!=="string"||!/^w\d{1,8}$/.test(r.id)||ids.has(r.id))continue;
-   ids.add(r.id);doc.items.push(object(r.kind,r.id,r));
+   ids.add(r.id);
+   // Projects saved before the volumetric flow model keep their authored %/s rates.
+   const legacyTank=r.kind==="tank"&&r.fluidMode==null?{...r,fluidMode:"legacy"}:r;
+   doc.items.push(object(r.kind,r.id,legacyTank));
  }
- for(const o of doc.items)if(!ids.has(o.parent)||doc.items.some(p=>p.id===o.parent&&p.dynamic)||isBelow(doc,o.parent,o.id)||["rover","flight"].includes(o.kind))o.parent="";
+ for(const o of doc.items)if(!ids.has(o.parent)||doc.items.some(p=>p.id===o.parent&&p.dynamic)||isBelow(doc,o.parent,o.id)||["rover","flight"].includes(o.kind)){o.parent="";o.mate=null;}
+ solveMates(doc.items);
  return doc;
 }
 export function isBelow(doc,id,ancestor){
@@ -127,7 +135,8 @@ export function isBelow(doc,id,ancestor){
  return false;
 }
 export function prepare(doc,A){
- const outs=new Map(A.outputs.map(o=>[o.id,o]));
+  const outs=new Map(A.outputs.map(o=>[o.id,o]));
+  solveMates(doc.items);
  const scene={doc,A,states:new Map(),time:0};
  const sensors=new Set(),known=new Set();
  for(const o of doc.items){
@@ -142,8 +151,8 @@ export function prepare(doc,A){
    if(!error)for(const u of used)known.add(u.id);
    const vehicle=["rover","flight"].includes(o.kind)?createWorld(o.kind):null;
    if(vehicle)Object.assign(vehicle,{x:o.x,z:o.z,h:0,yaw:o.yaw*deg});
-   scene.states.set(o.id,{o,used,probe,error,vehicle,signal:"",v:0,phase:0,level:o.level,display:"",pos:0,angleX:0,angleZ:0,contact:false,
-     cfg:vehicle?{...settings({speed:o.rate,track:o.track,response:o.response,load:o.rate,wind:doc.wind,blocks:[]}),arena:[doc.width,doc.depth]}:null});
+    scene.states.set(o.id,{o,used,probe,error,vehicle,signal:"",v:0,phase:0,level:o.level,flow:null,leakFlow:null,head:0,display:"",pos:0,angleX:0,angleZ:0,contact:false,slip:0,
+     cfg:vehicle?{...settings({speed:o.rate,track:o.track,response:o.response,load:o.rate,wind:doc.wind,blocks:[]}),grip:clamp((doc.floor+o.friction)/2,0,2),gravity:doc.gravity,arena:[doc.width,doc.depth]}:null});
  }
  reposition(scene);return scene;
 }
@@ -231,12 +240,27 @@ function actuate(t,dt,s){
    for(const b of s.states.values()){
      if(b.rigid||b.o.dynamic||!b.o.solid||isBelow(s.doc,b.o.id,o.id)||o.y+w.h>=b.y+b.o.h||o.y+w.h+o.h<=b.y)continue;
      if(inside(b,w.x,w.z,Math.min(o.w,o.d)*.44)){w.x=px;w.z=pz;w.speed=0;w.contact=true;w.meters=old;break;}
-   }
-   t.contact=w.contact;
- }else if(o.kind==="tank"){
-   t.level=clamp(t.level+(Math.max(0,duty)*o.rate-o.loss)*dt,0,100);
-   t.signal+=" · "+t.level.toFixed(1)+"%";
- }else if(o.kind==="buzzer")t.v=a[0]>0?1:0;
+    }
+    t.contact=w.contact;
+    t.slip=w.slip||0;
+    if(t.slip>.08)t.signal+=" · 轮胎滑移 "+Math.round(t.slip*100)+"%";
+  }else if(o.kind==="tank"){
+    if(o.fluidMode==="legacy"){
+      t.flow=null;t.leakFlow=null;t.head=o.h*clamp(t.level/100,0,1);
+      t.level=clamp(t.level+(Math.max(0,duty)*o.rate-o.loss)*dt,0,100);
+      t.signal+=" · "+t.level.toFixed(1)+"%";
+    }else{
+      const capacity=Math.max(.01,o.capacity);
+      t.capacity=capacity;
+      t.head=o.h*clamp(t.level/100,0,1);
+      // A simple rising-head pump curve. Inflow falls as the column rises; a
+      // natural leak is proportional to the wetted level.
+      t.flow=o.flow*Math.max(0,duty)*clamp(1-t.head/Math.max(.001,o.maxHead),0,1);
+      t.leakFlow=o.leak*clamp(t.level/100,0,1);
+      t.level=clamp(t.level+(t.flow-t.leakFlow)/60/capacity*100*dt,0,100);
+      t.signal+=" · "+t.level.toFixed(1)+"% · "+(t.level/100*capacity).toFixed(2)+" L / "+capacity.toFixed(2)+" L";
+    }
+  }else if(o.kind==="buzzer")t.v=a[0]>0?1:0;
  else if(o.kind==="lamp"||o.motion==="glow"){
    t.v=t.led?Math.min(1,Math.max(0,t.led.current/.008)):Math.abs(duty);
  }

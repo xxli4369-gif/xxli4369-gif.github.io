@@ -18,7 +18,7 @@ async function add(from,files,dest=""){
 }
 await add(doc,["compose.yaml","Caddyfile","Dockerfile","env.example",".dockerignore","上线说明.md"]);
 await add(work,["interactive-parts.mjs","generated-front-models.mjs","front-layouts.mjs","mapped-482.mjs","peripheral-catalog.mjs"]);
-await add(site,["admin-api.mjs","admin.js","admin.css","admin.html","controller-models.mjs","controllers.js","library-index.js","stage.css","world.css","world.js","world-view.js","world-model.js","assembly.js","modeling.js","mesh-tools.js","solid-csg.js","cad-review.js","world-physics.js","rapier.mjs","RAPIER-LICENSE.txt","stage.js","stage-model.js","stage-map.js","stage-view.js","three.module.min.js","THREE-LICENSE.txt","controllers.json","ST-LICENSE.txt","ESP-LICENSE.txt","KICAD-LICENSE.txt",
+await add(site,["admin-api.mjs","admin.js","admin.css","admin.html","controller-models.mjs","controllers.js","library-index.js","stage.css","world.css","world.js","world-view.js","world-model.js","assembly.js","modeling.js","mesh-tools.js","solid-csg.js","cad-review.js","mates.js","world-physics.js","rapier.mjs","RAPIER-LICENSE.txt","stage.js","stage-model.js","stage-map.js","stage-view.js","three.module.min.js","THREE-LICENSE.txt","controllers.json","ST-LICENSE.txt","ESP-LICENSE.txt","KICAD-LICENSE.txt",
   "package.json","package-lock.json","server.mjs","accounts.mjs","deepseek-assistant.mjs",
   "assistant-provider.js","portal.css","portal.html","portal.js","academy.js","study-pages.js","bench-guide.js","academy.css","brand.svg","portal-board.svg","catalog.json","vault.js",
   "results-view.css","results-view.js","publish.js","viewer.html","viewer.js","site.css",

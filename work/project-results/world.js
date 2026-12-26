@@ -262,7 +262,9 @@ export function mountStage(A){
        // Only these authored projects include an external reservoir or a door.
        const layout=example==="relay"?["load","tank",["pump","dosing","peristaltic","diaphragm","valve"]]:["joint","door",["servo"]];
        const ch=out.find(c=>c.type===layout[0]&&layout[2].includes(c.key));
-       if(ch)place(layout[1],{inputs:[ch.id]});
+        if(ch)place(layout[1],example==="relay"
+          ?{inputs:[ch.id],fluidMode:"volume",capacity:1.5,flow:24,maxHead:2,leak:.3}
+          :{inputs:[ch.id]});
      }
    }
    if(!previous||baseline)bring(added);
@@ -316,10 +318,11 @@ export function mountStage(A){
      if(!Number.isFinite(n.valueAsNumber)){n.value=initial;return;}
      const v=+clamp(n.valueAsNumber,min,max).toFixed(6);
      if(active){obj[k]=v;persist();for(const s of model.states.values())if(s.cfg)s.cfg.wind=doc.wind;}
-     else if(v!==initial)change(()=>{
-       if(obj.manual&&!obj.manual.includes(k)&&["servoNm","lag","noise","quantum","period","resistance","ke","viscous","gear","efficiency"].includes(k))obj.manual.push(k);
-       obj[k]=v;
-       if(k==="w"&&obj.dynamic){
+      else if(v!==initial)change(()=>{
+        if(obj.manual&&!obj.manual.includes(k)&&["servoNm","lag","noise","quantum","period","resistance","ke","viscous","gear","efficiency"].includes(k))obj.manual.push(k);
+        obj[k]=v;
+        if(obj.mate&&["x","y","z","yaw","bank","incline"].includes(k))obj.mate=null;
+        if(k==="w"&&obj.dynamic){
          if(obj.kind==="ball")obj.h=v;
          if(["cyl","ball"].includes(obj.kind))obj.d=v;
        }
@@ -461,7 +464,10 @@ export function mountStage(A){
    side.append(title("位置 · 米"),join(number(o,"x","X",-30,30),number(o,"y","高度 Y",o.parent?-30:0,20),number(o,"z","Z",-30,30)),number(o,"yaw","朝向 °",-360,360,5));
    if(!moving(o)&&!o.dynamic){
      const options=doc.items.filter(p=>!p.dynamic&&!isBelow(doc,p.id,o.id)).map(p=>[p.id,p.name+" · "+p.id]);
-     side.append(field("安装到",select("安装到",[["","场地"],...options],o.parent,id=>change(()=>attach(o,id)))));
+      side.append(field("安装到",select("安装到",[["","场地"],...options],o.parent,id=>change(()=>{
+        if(o.parent!==id)o.mate=null;
+        attach(o,id);
+      }))));
      if(o.parent)side.append(note("当前位置相对于所选物体，跟随它的位移和三轴旋转。"));
    }
    const roundBody=o.dynamic&&o.kind!=="box";
@@ -495,7 +501,26 @@ export function mountStage(A){
    swatches.append(picker);side.append(swatches);
    if(channels.length&&!["screen","lamp","buzzer"].includes(o.kind)&&o.motion!=="glow"){
      side.append(title("物理参数"));
-     if(o.kind==="tank")side.append(number(o,"level","初始液位 %",0,100),number(o,"rate","注入 %/s",.01,100),number(o,"loss","流失 %/s",0,100));
+      if(o.kind==="tank"){
+        if(o.fluidMode==="legacy"){
+          side.append(
+            number(o,"level","初始液位 %",0,100),
+            number(o,"rate","注入 %/s",.01,100),
+            number(o,"loss","流失 %/s",0,100),
+            note("旧版百分比模型：流量不随液位高度或泵扬程变化。新项目默认使用体积流量模型。"),
+            btn("启用体积流量模型",()=>change(()=>{
+              Object.assign(o,{fluidMode:"volume",capacity:4,flow:24,maxHead:2.5,leak:.4});
+            }),"we-load"),
+          );
+        }else{
+          side.append(
+            number(o,"level","初始液位 %",0,100),
+            join(number(o,"capacity","容量 L",.01,100000,.01),number(o,"flow","满占空比流量 L/min",0,100000,.1)),
+            join(number(o,"maxHead","最大扬程 m",.001,100,.01),number(o,"leak","满液位泄漏 L/min",0,1000,.01)),
+            note("简化泵曲线：进水 = 流量 × 占空比 × max(0, 1 − 当前液位高度 / 最大扬程)；泄漏按液位比例变化。容量决定相同流量下的液位变化速度，液位高度 = 当前液位% × 水箱高度。"),
+          );
+        }
+      }
      else if(o.kind==="flight")side.append(join(number(o,"mass","总质量 kg",.001,500,.01),number(o,"propD","桨直径 m",.04,1)),join(number(o,"maxRpm","11.1 V 转速 rpm",200,50000,100),number(o,"response","响应时间 s",.01,5)),join(number(o,"ct","推力系数 Ct",.01,.4,.005),number(o,"cp","功率系数 Cp",.005,.25,.001)),join(number(o,"drag","阻力系数",0,4),number(o,"efficiency","电机效率",.05,1)),note("需给仿真负载的 VBAT、GND 接入 3S 电池。四路 PWM 分别控制各桨，无自动调平。"));
      else{
        if(o.propulsion)side.append(number(o,"thrust","满输出推力 N",.001,1000,.01),number(o,"elevation","推力仰角 °",-90,90,1));
@@ -504,9 +529,10 @@ export function mountStage(A){
        else if(o.kind==="lift"||["slide","rise"].includes(o.motion)){
          side.append(number(o,"travel","满行程或每转距离 m",.01,20));
          if(!["step","joint"].includes(model.states.get(o.id).used[0]?.type))side.append(number(o,"rate","满速 m/s",.01,20));
-       }else if(o.kind==="belt")side.append(number(o,"rate","带速 m/s",.01,10));
-       side.append(number(o,"response","响应时间 s",.01,5),check(o,"reverse","反向安装"));
-     }
+        }else if(o.kind==="belt")side.append(number(o,"rate","带速 m/s",.01,10));
+        side.append(number(o,"response","响应时间 s",.01,5),check(o,"reverse","反向安装"));
+        if(o.kind==="rover")side.append(note("轮胎附着上限：有效摩擦 μ 取地面与轮胎摩擦系数的均值，最大纵向加速度 μg、转向角速度上限 μg/|v|。超过上限的驱动会显示为轮胎滑移；仍为带附着约束的差速运动学，不是独立多刚体轮胎。"));
+      }
    }
    if(channels.length&&model.states.get(o.id).used.some(c=>c?.type==="wheel"))motorOptions(o);
    if(!moving(o)&&!o.dynamic)side.append(check(o,"solid","参与碰撞与承载"));
@@ -762,8 +788,9 @@ export function mountStage(A){
      const px=clamp(x+drag.dx,-doc.width/2,doc.width/2)-(parent?.x||0);
      const pz=clamp(z+drag.dz,-doc.depth/2,doc.depth/2)-(parent?.z||0);
      const snap=v=>doc.snap?Math.round(v*10)/10:round(v);
-     s.o.x=snap(px*Math.cos(yaw)+pz*Math.sin(yaw));s.o.z=snap(pz*Math.cos(yaw)-px*Math.sin(yaw));
-     if(s.vehicle){s.vehicle.x=s.o.x;s.vehicle.z=s.o.z;}
+      s.o.x=snap(px*Math.cos(yaw)+pz*Math.sin(yaw));s.o.z=snap(pz*Math.cos(yaw)-px*Math.sin(yaw));
+      if(!active&&s.o.mate)s.o.mate=null;
+      if(s.vehicle){s.vehicle.x=s.o.x;s.vehicle.z=s.o.z;}
      reposition(model);
    };
    area.onpointerup=area.onpointercancel=e=>{
@@ -876,9 +903,18 @@ export function instruments(scene){
    if(t.o.dynamic){
      add(t.o.name+" 高度","m",()=>t.y+t.o.h/2);add(t.o.name+" 速度","m/s",()=>t.speed);
      if(t.o.link)add(t.o.name+" 角速度","rad/s",()=>t.axialSpeed);
-   }
-   if(t.o.kind==="plate")add(t.o.name+" 偏移","cm",()=>100*t.offset);
-   if(t.probe&&deviceSpec(t.probe)?.sensing?.rh)add(t.o.name+" 湿度","%RH",()=>A.climate.get(t.probe.id)?.rh);
+    }
+    if(t.o.kind==="plate")add(t.o.name+" 偏移","cm",()=>100*t.offset);
+    if(t.o.kind==="tank"){
+      add(t.o.name+" 体积","L",()=>t.level/100*(t.capacity??t.o.capacity));
+      add(t.o.name+" 净流量","L/min",()=>t.flow==null?NaN:t.flow-t.leakFlow);
+      add(t.o.name+" 液位高度","m",()=>t.head);
+    }
+    if(t.vehicle){
+      add(t.o.name+" 车速","m/s",()=>t.vehicle.speed);
+      if(t.o.kind==="rover")add(t.o.name+" 轮胎滑移","%",()=>100*(t.vehicle.slip||0));
+    }
+    if(t.probe&&deviceSpec(t.probe)?.sensing?.rh)add(t.o.name+" 湿度","%RH",()=>A.climate.get(t.probe.id)?.rh);
    if(t.probe)add(t.o.name+" 采样","",()=>A.levels.get(t.probe.id)??(t.probe.model.key==="bh1750"?A.climate.get(t.probe.id)?.lux:A.climate.get(t.probe.id)?.temp));
  }
  let next=.1,idx=0,chart,plot,list,alert,points=[];

@@ -138,6 +138,7 @@ export function reconcile(doc, A) {
       const q = pq.multiply(orientation(o.bank * rad, o.yaw * rad, o.incline * rad));
       reparent(o, { x: p.x + offset.x, y: p.y + offset.y + (p.h - o.h) / 2, z: p.z + offset.z, quat: q });
       o.parent = p.parent;
+      o.mate = null;
     }
     if (retired.has(o.anchor)) {
       o.anchor = "";
@@ -203,7 +204,7 @@ export function checks(doc, A, model) {
     )
       warnings.push([o.id, o.name + " · 未接线"]);
     if (o.kind === "rover")
-      warnings.push([o.id, "两只驱动轮 · 需核对支撑或自平衡设计。当前底盘按差速运动学估算。"]);
+      warnings.push([o.id, "两只驱动轮 · 需核对支撑或自平衡设计。当前底盘按带轮胎附着上限的差速运动学估算。"]);
     if (o.mesh) warnings.push([o.id, o.name + " · 网格碰撞按" + (o.dynamic ? "凸包" : "三角面") + "近似"]);
   }
   return warnings;
