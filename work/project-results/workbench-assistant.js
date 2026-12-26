@@ -446,6 +446,8 @@
       return direct({text:"已检查"+(useLast?"上次生成的 ":"编辑区的 ")+context.file+"。点击「实机准备」可核对库来源和实物接线。",items:[...librarySummary(code),...hints.map(s=>"按器件推荐，可选　"+s)]});
     }
     if(onlyCanvas)return direct(canvasSummary());
+    const motion=constantStepperReply(question,context);
+    if(motion)return direct(localCheck()||motion);
     if(flags.check||flags.wiring){
       const problem=localCheck();
       if(problem)return direct(problem);
@@ -505,8 +507,14 @@
       if(!answer&&assistantProvider){
         try{
           assistantStatus("小芯正在分析项目…");
-          const reference=plan&&!plan.remote?{name:plan.name,matched:!!verified,parts:planDevices(plan),
+          let reference=plan&&!plan.remote?{name:plan.name,matched:!!verified,parts:planDevices(plan),
             connections:planWiring(followCanvasPins(plan)).map(l=>l.state+" "+l.text)}:undefined;
+          if(context?.model==="esp"&&[...parts.values()].some(p=>p.model.key==="nema17")){
+            const motion=stepperTarget(question);
+            reference??={name:"当前画布",matched:false,parts:[],connections:[]};
+            reference.connections.push("NEMA 17 仿真为 1.8° 整步，每圈 200 个 STEP 上升沿。ESP32 Arduino 工作台支持 delayMicroseconds 和 micros，按画布实际 STEP、DIR 接线编程。"+
+              (motion?"整步直驱时 "+motion.speed+" 对应 "+motion.hz.toFixed(3)+" Hz，高低电平合计一个周期。":""));
+          }
           const limits=question.match(/\d+(?:\.\d+)?\s*[%％]/g);
           if(verified?.irrigation&&flags.code&&limits?.length===1&&/低于|小于/.test(question)&&/达到|恢复|否则|关泵|停止/.test(question)){
             const {raw,operator}=soilThreshold(parseFloat(limits[0]));

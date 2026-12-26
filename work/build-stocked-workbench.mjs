@@ -157,7 +157,7 @@ async function renderPage(small){
     .replace("__RESULTS_CSS__",()=>resultsCss)
     .replace("__FRONT_PHOTOS__",()=>photos.join("\n  "));
 }
-const full=await renderPage(false),output=previewEnabled?await renderPage(true):full;
+const full=await renderPage(false),output=previewEnabled?(await renderPage(true)).replace(/^ +/gm,""):full;
 const bytes = Buffer.byteLength(output);
 if (previewEnabled && bytes > 1048576) throw new Error("Embed size: " + bytes);
 const previews = ["pin-and-toolchain-workbench.html","stocked-workbench.html","studio-workbench.html","photo-workbench.html"];

@@ -198,8 +198,8 @@
     function need(t) { if (!take(t)) fail("需要 "+t+"，遇到 "+(peek()||"结尾")); }
     function identifier() { if (!/^[a-z_]\w*$/i.test(peek()||"")) fail("需要变量名"); return tokens[pos++][0]; }
     const precedence = new Map([["||",1],["&&",2],["==",3],["!=",3],["<",4],[">",4],["<=",4],[">=",4],["+",5],["-",5],["*",6],["/",6],["%",6]]);
-    const functions = new Map(Object.entries({digitalRead:1,analogRead:1,millis:0,map:5,constrain:3,abs:1,min:2,max:2,
-      digitalWrite:2,analogWrite:2,pinMode:2,delay:1,tone:2,noTone:1,"Serial.begin":1,"Serial.println":[0,1,2],"Serial.print":[1,2],"Serial.write":1,"Wire.begin":[0,2]}));
+    const functions = new Map(Object.entries({digitalRead:1,analogRead:1,millis:0,micros:0,map:5,constrain:3,abs:1,min:2,max:2,
+      digitalWrite:2,analogWrite:2,pinMode:2,delay:1,delayMicroseconds:1,tone:2,noTone:1,"Serial.begin":1,"Serial.println":[0,1,2],"Serial.print":[1,2],"Serial.write":1,"Wire.begin":[0,2]}));
     const drivers=new Map();
     const register=(type,name,args)=>{
       if(drivers.has(name))fail("重复声明 "+name);
@@ -211,7 +211,7 @@
     register("HardwareSerial","Serial2",[{literal:2}]);
     register("WireBus","Wire",[]);
     functions.set("String",1);functions.set("SPI.begin",0);
-    const constants = {HIGH:1,LOW:0,true:1,false:0,OUTPUT:1,INPUT:0,INPUT_PULLUP:2,INPUT_PULLDOWN:3,LED_BUILTIN:2,
+    const constants = {HIGH:1,LOW:0,true:1,false:0,OUTPUT:1,INPUT:0,INPUT_PULLUP:2,INPUT_PULLDOWN:3,LED_BUILTIN:2,PI:Math.PI,TWO_PI:2*Math.PI,
       SSD1306_WHITE:1,SSD1306_SWITCHCAPVCC:2,DHT11:11,DHT22:22,DHT21:21,AM2301:21,DHT_TYPE_22:22,
       SERIAL_8N1:0x800001c,AHTXX_ADDRESS_X38:56,AHT1x_SENSOR:1,AHT2x_SENSOR:2,
       PN532_MIFARE_ISO14443A:0,CAN_OK:0,CAN_MSGAVAIL:3,CAN_NOMSG:4,MCP_ANY:3,MCP_NORMAL:0,
@@ -335,7 +335,13 @@
     let virtual=stageClock,epoch=performance.now();
     const now=()=>virtual??performance.now()-epoch;
     const variables=new Map(Object.entries(config.constants)), modes=new Map(), attached=new Map();
-    let pc=0,buffer="",serial="",next=0,connected;
+    let pc=0,buffer="",serial="",timeUs=0,connected,onRise,moved;
+    let loopDelayed=false,polling=false;
+    function writeOutput(pin,level){
+      const rising=level>=0.5&&!(config.levels[pin]>=0.5);
+      config.levels[pin]=level;
+      if(rising&&onRise?.(pin))moved=true;
+    }
     Object.assign(config,{levels:{},tones:{},angles:{},serial:"程序运行中",value:"",readings:[],error:null,sda:null,scl:null});
     const pinFor = (n,input) => {
       const name = input && n===36 ? "VP" : input && n===39 ? "VN" : input ? carGpio(n) : getGpio(n);
@@ -440,12 +446,20 @@
         case "pinMode": pinFor(a,b!==1);modes.set(a,b);break;
         case "digitalRead": return readPin(a,false);
         case "analogRead": return readPin(a,true);
-        case "digitalWrite": config.levels[pinFor(a)]=Number(Boolean(b));break;
-        case "analogWrite": config.levels[pinFor(a)]=Math.max(0,Math.min(255,b))/255;break;
+        case "digitalWrite": writeOutput(pinFor(a),Number(Boolean(b)));break;
+        case "analogWrite": writeOutput(pinFor(a),Math.max(0,Math.min(255,b))/255);break;
         case "tone": config.tones[pinFor(a)]=Math.max(0,Math.min(20000,b));break;
         case "noTone": delete config.tones[pinFor(a)];break;
-        case "millis": return Math.floor(now());
-        case "delay": next=now()+Math.max(0,Math.min(3600000,a));break;
+        case "millis": return Math.floor(timeUs/1000);
+        case "micros": return timeUs>>>0;
+        case "delay":
+        case "delayMicroseconds": {
+          if(!Number.isFinite(a)||a<0)throw new Error(label+" 延时必须为非负数");
+          const duration=Math.min(3600000000,Math.trunc(a)*(label==="delay"?1000:1));
+          timeUs+=duration;
+          if(duration&&pc>config.sections.loop)loopDelayed=true;
+          break;
+        }
         case "map": if (b===c) throw new Error("map 输入范围不能为零"); return Math.trunc((a-b)*(e-d)/(c-b))+d;
         case "constrain":return Math.max(b,Math.min(c,a));
         case "abs":return Math.abs(a);
@@ -483,14 +497,29 @@
       return {"+":a+b,"-":a-b,"*":a*b,"/":Math.trunc(a/b),"%":a%b,"==":+(a===b),"!=":+(a!==b),">":+(a>b),"<":+(a<b),">=":+(a>=b),"<=":+(a<=b)}[t.op];
     }
     const step = () => {
-      if (now()<next) return;
+      // The browser timer only schedules rendering. Keep all delay deadlines
+      // on the same integer microsecond clock in the bench and the 3D stage.
+      const until=Math.floor(now()*1000);
+      if(timeUs>until)return;
+      if(polling){timeUs=until;polling=false;}
       try {
         connected=circuitGraph();
+        onRise=stepperOutputs(board,connected);
+        moved=false;
         const before=JSON.stringify([config.levels,config.tones,config.angles,config.serial,config.value]);
-        for (let n=0;pc<config.commands.length && next<=now();n++) {
-          if (n>2000) throw new Error("单轮指令过多");
+        let uninterrupted=0,previousUs=timeUs;
+        for (let n=0;timeUs<=until;n++) {
+          if(pc===config.commands.length){
+            pc=config.sections.loop;
+            if(!loopDelayed){polling=true;break;}
+            loopDelayed=false;
+            continue;
+          }
+          if(previousUs!==timeUs){uninterrupted=0;previousUs=timeUs;}
+          if(++uninterrupted>2000)throw new Error("单轮指令过多");
+          if(n>=50000)throw new Error("当前脉冲频率或积压指令超过仿真处理能力，请降低频率后重试");
           const cmd=config.commands[pc++];
-          if(cmd.endFunction){pc=config.sections.loop;break;}
+          if(cmd.endFunction){pc=pc<=config.sections.loop?config.sections.loop:config.commands.length;continue;}
           if(cmd.init){peripherals.init(cmd.init);continue;}
           if (cmd.to!==undefined) { if (!cmd.test||!value(cmd.test)) pc=cmd.to; continue; }
           const result=value(cmd.expr);
@@ -498,8 +527,7 @@
             const buf=variables.get(cmd.set);buf[arrayIndex(buf,value(cmd.index))]=result;
           }else if (cmd.set) variables.set(cmd.set,result);
         }
-        if (pc===config.commands.length) pc=config.sections.loop;
-        if (peripherals.changed || before!==JSON.stringify([config.levels,config.tones,config.angles,config.serial,config.value])) {
+        if (moved || peripherals.changed || before!==JSON.stringify([config.levels,config.tones,config.angles,config.serial,config.value])) {
           peripherals.changed=false;updateDisplays();
         }
       } catch(error) {

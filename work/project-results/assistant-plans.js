@@ -111,7 +111,7 @@
   // Only substitute pin arguments at supported call sites, never every matching number in a sketch.
   function followCanvasPins(plan) {
     const slots=planOnCanvas(plan),board=slots.get("esp");
-    if(!board||!plan.source||(!plan.input&&!plan.irrigation&&plan.name!==presets.oled.name&&plan.name!==presets.weather.name))return plan;
+    if(!board||!plan.source||(!plan.input&&!plan.irrigation&&plan.example!=="stepper"&&plan.name!==presets.oled.name&&plan.name!==presets.weather.name))return plan;
     const linked=circuitGraph(),changes=new Map();
     const lines=plan.wires.map(([a,x,b,y])=>{
       const other=slots.get(b);
@@ -124,7 +124,8 @@
     });
     if(!changes.size)return plan;
     const source=plan.source.replace(/(\b(?:pinMode|analogRead|digitalRead|digitalWrite|analogWrite|tone|noTone|attach|sensor)\s*\()(\d+)/g,(_,prefix,n)=>prefix+(changes.get(n)||n))
-      .replace(/Wire\.begin\((\d+),\s*(\d+)\)/g,(_,a,b)=>"Wire.begin("+(changes.get(a)||a)+", "+(changes.get(b)||b)+")");
+      .replace(/Wire\.begin\((\d+),\s*(\d+)\)/g,(_,a,b)=>"Wire.begin("+(changes.get(a)||a)+", "+(changes.get(b)||b)+")")
+      .replace(/(const int (?:STEP|DIR)_PIN = )(\d+)/g,(_,prefix,n)=>prefix+(changes.get(n)||n));
     const corrected=plan.name!==presets.weather.name?source:source.replace(/(#define\s+(?:I2C_SDA_PIN|I2C_SCL_PIN|DHT_PIN)\s+)(\d+)(?:[ \t]*\/\/[ \t]*D\d+)?/g,(_,prefix,n)=>prefix+(changes.get(n)||n))
       .replace(/(SDA->D|SCL->D|DATA->GPIO)(\d+)/g,(_,prefix,n)=>prefix+(changes.get(n)||n));
     return {...plan,source:corrected,wires:lines};
@@ -170,6 +171,59 @@
     const inspect=/(?:画布|现在|当前|已经|已添加|已加入|现有).*(?:有哪些|有什么|加了|放了|已有|哪些器件|哪些元件)|(?:列出|读取|查看).*(?:画布|已有|已添加)|画布器件/.test(q)&&!/(需要|缺|怎么|如何|程序|代码|接线|推荐)/.test(q);
     const check=/检查|核对|接对|接错|少接|缺线|接好/.test(q);
     return {inventory,code,wiring,env,current,inspect,check};
+  }
+  function stepperTarget(question){
+    const normalized=question.toLowerCase().replace(/\s+/g,"");
+    const speeds=[...normalized.matchAll(/(\d+(?:\.\d+)?)(rad[\/／]s|弧度[\/／每]秒|rpm|转[\/／每]分(?:钟)?)/g)];
+    if(speeds.length!==1)return;
+    const [speed,amount,unit]=speeds[0];
+    const hz=Number(amount)*200/(/rpm|转/.test(unit)?60:2*Math.PI);
+    return {normalized,speed,hz};
+  }
+
+  // Use actual nets for single-speed requests. Leave compound motion and
+  // other boards to the provider, with a full-step reference for comparison.
+  function constantStepperReply(question,context){
+    if(context?.model!=="esp"||!["arduino","platformio"].includes(context.environment))return;
+    const requested=stepperTarget(question);
+    if(!requested)return;
+    const {normalized,speed,hz}=requested;
+    const reverse=/逆时针|反转/.test(normalized);
+    if(reverse===/顺时针|正转/.test(normalized))return;
+    const rest=normalized.replace(speed,"")
+      .replace(/esp32|nema17|a4988|drv8825|arduino(?:ide)?|platformio|c\+\+|步进电机|电机|马达/g,"")
+      .replace(/(?:顺|逆)时针|正转|反转|角速度|转速|速度|恒速|匀速|整步|转动|旋转|运转|连续|持续|一直|控制/g,"")
+      .replace(/生成|代码|程序|固件|烧录|填入|写入|直接|一键|画布|当前|仿真|运行|使用|需要|这个|一个|一份|[写请帮我想要让给以为是在用按的此并把，。、,！!：:]/g,"");
+    if(rest)return;
+    const all=[...parts.values()],drivers=all.filter(p=>p.model.stepper);
+    if(drivers.length!==1||all.filter(p=>p.model.key==="nema17").length!==1)return;
+    const link=circuitGraph(),driver=drivers[0],board=target.value;
+    const select=driver.model.key==="a4988"?["MS1","MS2","MS3"]:["M0","M1","M2"];
+    if(select.some(pin=>wires.some(pair=>pair.some(p=>p.key===portKey(driver.id,pin)))&&!link(driver.id,pin,board,"GND-R")))return;
+    const gpio=pad=>{
+      const matches=Array.from({length:34},(_,n)=>n).filter(n=>getGpio(n)&&link(board,getGpio(n),driver.id,pad));
+      return matches.length===1?matches[0]:null;
+    };
+    const step=gpio("STEP"),dir=gpio("DIR");
+    if(step===null||dir===null||step===dir)return {text:"请将 STEP 和 DIR 分别接到两个独立的 ESP32 输出引脚，再生成恒速程序。"};
+    const period=Math.round(1e6/hz);
+    if(hz>10000||hz<0.5)return {text:"这组转速超出当前恒速模板的范围（0.5–10,000 Hz）。请核对转速单位和驱动器参数。"};
+    const hi=Math.floor(period/2),lo=period-hi;
+    const label="步进电机"+(reverse?"逆时针":"顺时针")+" "+speed;
+    const pulse=us=>[
+      ...(us>=1000?["  delay("+Math.floor(us/1000)+");"]:[]),
+      ...(us%1000?["  delayMicroseconds("+us%1000+");"]:[])
+    ];
+    const content=[
+      "#include <Arduino.h>","// "+label+"，整步 200 步/圈，目标 "+hz.toFixed(2)+" Hz",
+      "const int STEP_PIN = "+step+";","const int DIR_PIN = "+dir+";","",
+      "void setup() {","  pinMode(STEP_PIN, OUTPUT);","  pinMode(DIR_PIN, OUTPUT);",
+      "  digitalWrite(STEP_PIN, LOW);","  digitalWrite(DIR_PIN, "+(reverse?"LOW":"HIGH")+");","  delayMicroseconds(5);","}","",
+      "void loop() {","  digitalWrite(STEP_PIN, HIGH);",...pulse(hi),
+      "  digitalWrite(STEP_PIN, LOW);",...pulse(lo),"}"
+    ].join("\n");
+    return {text:label+"。按 1.8° 整步计算，目标 STEP 频率 "+hz.toFixed(2)+" Hz。GPIO"+step+" 高电平 "+hi+" µs、低电平 "+lo+" µs，GPIO"+dir+" 控制方向。实机方向取决于线圈接法，带载启动请从低速加速。",
+      environment:describeEnvironment(context),code:{label,content}};
   }
   function requestPlan(q,flags){
     const onCanvas=planFromCanvas();

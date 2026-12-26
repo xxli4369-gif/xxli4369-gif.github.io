@@ -263,6 +263,52 @@
     }
   }
 
+  // Resolve wiring once per batch. DIR and enable levels are sampled at the
+  // STEP edge, even if several complete pulses occur before the next paint.
+  function stepperCircuits(sketches,link,sources) {
+    const all=[...parts.values()];
+    return all.filter(p=>p.model.stepper).map(driver=>{
+      const {id}=driver,a=driver.model.key==="a4988";
+      const coils=a?["1A","1B","2A","2B"]:["A1","A2","B1","B2"];
+      const motor=all.find(m=>m.model.key==="nema17"&&coils.every((pin,i)=>link(id,pin,m.id,m.model.contacts[i][0])));
+      const vm=railVoltage(link,sources,id,"VMOT","GND-M");
+      const supply=vm>=(a?8:8.2)&&vm<=(a?35:45);
+      const inputs=new Map();
+      for(const pin of ["STEP","DIR","SLP","RST","EN","VDD"]){
+        if(link(id,pin,id,"GND"))continue;
+        const v=railVoltage(link,sources,id,pin,"GND");
+        if(v>=2.8&&v<=5.5){inputs.set(pin,{fixed:true});continue;}
+        for(const [board,c] of sketches){
+          if(!link(id,"GND",board,"GND-R"))continue;
+          const contact=parts.get(board).model.contacts.find(([label])=>link(id,pin,board,label));
+          if(contact){inputs.set(pin,{board,levels:c.levels,pad:contact[0]});break;}
+        }
+      }
+      const high=pin=>{
+        const input=inputs.get(pin);
+        return !!input&&(input.fixed||input.levels[input.pad]>=0.5);
+      };
+      const powered=()=>supply&&(!a||high("VDD"));
+      const enabled=()=>powered()&&high("SLP")&&high("RST")&&!high("EN");
+      return {driver,motor,high,powered,enabled,step:inputs.get("STEP")};
+    });
+  }
+
+  function stepperOutputs(board,link) {
+    if(![...parts.values()].some(p=>p.model.stepper))return null;
+    const sketches=[...firmware].filter(([,c])=>c.running&&c.kind==="sketch");
+    const circuits=stepperCircuits(sketches,link,powerSources()).filter(c=>c.motor&&c.step?.board===board);
+    return pin=>{
+      let moved=false;
+      for(const {motor,step,enabled,high} of circuits){
+        if(pin!==step.pad||!enabled())continue;
+        motor.steps=(motor.steps||0)+(high("DIR")?1:-1);
+        moved=true;
+      }
+      return moved;
+    };
+  }
+
   function updateInteractiveParts(active,link) {
     const all = [...parts.values()];
     const sources = powerSources();
@@ -287,19 +333,13 @@
     };
     for (const part of all) {part.stageOutputs=null;showPart(part,"");}
     const driven=new Set();
-    for(const driver of all.filter(p=>p.model.stepper)){
-      const {id}=driver,a=driver.model.key==="a4988";
-      const high=pin=>hasPower(id,pin,"GND",2.8,5.5)||signalAt(id,pin,"GND","levels")>=0.5;
-      const powered=hasPower(id,"VMOT","GND-M",a?8:8.2,a?35:45)&&(!a||high("VDD"));
-      const enabled=powered&&high("SLP")&&high("RST")&&!high("EN");
-      const step=enabled && high("STEP"),rising=step&&!driver.lastStep;
-      driver.lastStep=step;
-      const coils=a?["1A","1B","2A","2B"]:["A1","A2","B1","B2"];
-      const motor=all.find(m=>m.model.key==="nema17"&&coils.every((pin,i)=>link(id,pin,m.id,m.model.contacts[i][0])));
+    for(const circuit of stepperCircuits(sketches,link,sources)){
+      const {driver,motor,high}=circuit;
+      const powered=circuit.powered(),enabled=circuit.enabled(),step=enabled&&high("STEP");
       showPart(driver,!powered?"检查电机和逻辑供电":!enabled?"检查 EN / RST / SLP":!motor?"检查两相接线":"整步 · STEP "+Number(step),enabled&&!!motor);
       if(!motor)continue;
       driven.add(motor);
-      motor.steps=(motor.steps||0)+(rising?(high("DIR")?1:-1):0);
+      motor.steps??=0;
       motor.stageOutputs=enabled?[motor.steps*1.8]:null;
       const angle=((motor.steps%200+200)%200*1.8).toFixed(1);
       showPart(motor,enabled?motor.steps+" 步 · "+angle+"°":"等待驱动使能",enabled);
