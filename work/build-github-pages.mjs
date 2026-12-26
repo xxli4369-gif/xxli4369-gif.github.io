@@ -37,7 +37,7 @@ async function write(relative, contents) {
 // Files served directly by work/project-results/server.mjs, excluding the
 // private admin console.
 const runtimeFiles = [
-  "brand.svg", "portal-board.webp", "portal.css", "vault.js", "controllers.js",
+  "brand.svg", "portal-board.webp", "portal.css", "academy.css", "academy.js", "study-pages.js", "bench-guide.js", "portal.js", "vault.js", "controllers.js",
   "library-index.js", "catalog.json", "site.css", "stage.css", "world.css",
   "stage.js", "stage-view.js", "stage-model.js", "stage-map.js", "world.js",
   "world-view.js", "world-model.js", "world-physics.js", "rapier.mjs",
@@ -47,34 +47,15 @@ const runtimeFiles = [
 ];
 await Promise.all(runtimeFiles.map((name) => copy(name)));
 
-// Portal HTML is also used by the GitHub Pages "pages" routes. GitHub redirects
-// directory URLs to a trailing slash, so patch the exported JS (not the app
-// source) to accept both /explore and /explore/.
-const originalPortal = await readFile(path.join(results, "portal.html"), "utf8");
-let portal = originalPortal.replace(
-  "</head>",
-  '  <link rel="stylesheet" href="/static-demo.css">\n</head>',
-).replace(
-  "<body>",
-  '<body>\n<div class="static-demo-banner" role="note"><strong>GitHub Pages 静态预览</strong><span>可体验接线与仿真；登录、云端保存和在线 AI 问答需运行完整 Node 服务。</span></div>',
-);
-let portalScript = await readFile(path.join(results, "portal.js"), "utf8");
-const pageExpression = 'const page=location.pathname.slice(1)||"home";';
-if (!portalScript.includes(pageExpression)) throw new Error("portal.js page rule changed; update the Pages adapter.");
-portalScript = portalScript.replace(
-  pageExpression,
-  'const route=location.pathname.replace(/\\/+$/,"").split("/").pop();const page=!route||route==="index.html"?"home":route.replace(/\\.html$/,"");',
-);
-const activeRule = "if(n.pathname===location.pathname)n.setAttribute";
-if (!portalScript.includes(activeRule)) throw new Error("portal.js active-route rule changed; update the Pages adapter.");
-portalScript = portalScript.replace(
-  activeRule,
-  'if(n.pathname.replace(/\\/$/,"")===(location.pathname.replace(/\\/index\\.html$/,"").replace(/\\/$/,"")||"/"))n.setAttribute',
-);
-await write("portal.js", portalScript);
-await write("static-demo.css", ".static-demo-banner{background:#eff6ff;color:#294363;font-size:13px;line-height:1.6;padding:8px 4%;text-align:center;border-bottom:1px solid #d8e9ff}.static-demo-banner strong{color:#065fee;margin-right:9px}@media(max-width:640px){.static-demo-banner{font-size:12px;text-align:left;padding:8px 5%}}\n");
-await write("index.html", portal);
-for (const route of ["explore", "library", "projects", "login"]) await write(path.join(route, "index.html"), portal);
+// Only the static edition uses file-based projects and offline guidance.
+async function page(name){
+  const html=await readFile(path.join(results,name),"utf8");
+  return html.replace('<html lang="zh-CN">','<html lang="zh-CN" data-pages>');
+}
+const portal=await page("portal.html");
+await write("index.html",portal);
+for(const route of ["explore","library","projects","login","learn","lab","team","profile"])
+  await write(path.join(route,"index.html"),portal);
 
 // Extensionless routes used by the Node server become static directory pages.
 // The simulation code itself is unchanged and resolves its assets from the
@@ -86,7 +67,7 @@ for (const [source, route] of [
   ["car-workbench.html", "car"],
   ["signal-workbench.html", "signals"],
   ["viewer.html", "ble"],
-]) await copy(source, path.join(route, "index.html"));
+]) await write(path.join(route,"index.html"),await page(source));
 
 // Device photos are loaded on demand from /parts/<key>.webp.
 const renders = path.join(results, "..", "front-renders");

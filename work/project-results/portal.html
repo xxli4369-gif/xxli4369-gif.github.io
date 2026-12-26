@@ -5,24 +5,30 @@
   <title>芯创工坊 · 在线电子仿真平台</title>
   <meta name="description" content="在浏览器里搭建电路、连接引脚、编写程序并运行仿真。用芯创工坊从空白画布或完整项目开始创作。">
   <link rel="icon" type="image/svg+xml" href="/brand.svg"><link rel="stylesheet" href="/portal.css">
-  <script defer src="/vault.js"></script><script defer src="/portal.js"></script>
+  <link rel="stylesheet" href="/academy.css">
+  <script defer src="/vault.js"></script><script defer src="/academy.js"></script>
+  <script defer src="/portal.js"></script><script defer src="/study-pages.js"></script>
 </head>
 <body>
 <header class="top"><div class="shell header-row">
   <a class="brand" href="/" aria-label="芯创工坊首页"><img class="brand-mark" src="/brand.svg" width="40" height="40" alt="">芯创工坊</a>
-  <nav aria-label="网站导航"><a href="/">首页</a><a href="/explore">项目广场</a><a href="/library">器件库</a><a href="/projects">我的项目</a></nav>
-  <div class="tools"><button class="help" data-guide data-icon="help" aria-label="使用指南">使用指南</button><button class="identity" data-login data-icon="user">登录 / 注册</button></div>
+  <nav id="main-menu" aria-label="网站导航"><a href="/">首页</a><a href="/create">创作工作台</a><a href="/projects">我的项目</a><a href="/library">器件库</a><a href="/lab">虚拟实验室</a><a href="/learn">AI 学习中心</a><a href="/team">团队协作</a><a href="/explore">项目广场</a><a href="/profile">个人中心</a></nav>
+  <div class="tools"><button class="identity" data-login data-icon="user">登录 / 注册</button><button class="menu-btn" aria-expanded="false" aria-controls="main-menu" aria-label="展开导航">☰</button></div>
 </div></header>
+<main id="learn" class="shell academy" hidden><h1>AI 学习中心</h1></main>
+<main id="lab" class="shell academy" hidden><h1>虚拟实验室</h1></main>
+<main id="team" class="shell academy" hidden><h1>团队协作</h1></main>
+<main id="profile" class="shell academy" hidden><h1>个人中心</h1></main>
 <main id="login" hidden></main>
 <main class="shell stage" id="home" hidden>
   <section class="start">
-    <h1>开始创作</h1>
+    <h1>动手做个实验吧</h1>
     <div class="entries">
-      <a href="/create" class="entry main-entry"><span class="glyph" data-icon="plus"></span><div><strong>生成项目</strong><small>打开空白画布，自由搭建电路</small></div><i data-icon="arrow"></i></a>
-      <a href="/projects" class="entry"><span class="glyph" data-icon="folder"></span><div><strong>我的项目</strong><small>查看已保存的项目，继续编辑</small></div><i data-icon="arrow"></i></a>
-      <a href="/explore" class="entry"><span class="glyph" data-icon="grid"></span><div><strong>项目广场</strong><small>运行完整示例，试着改一改</small></div><i data-icon="arrow"></i></a>
+      <a href="/create" class="entry main-entry"><span class="glyph" data-icon="plus"></span><div><strong>创作工作台</strong><small>打开空白画布，自由搭建电路</small></div><i data-icon="arrow"></i></a>
+      <a href="/lab" class="entry"><span class="glyph" data-icon="lab"></span><div><strong>虚拟实验室</strong><small>跟着步骤做实验，挑战接线排错</small></div><i data-icon="arrow"></i></a>
+      <a href="/learn" class="entry"><span class="glyph" data-icon="book"></span><div><strong>AI 学习中心</strong><small>推算电路参数，练习并验证你的想法</small></div><i data-icon="arrow"></i></a>
     </div>
-    <div class="quick"><button data-import data-icon="import">导入项目</button><span></span><a href="/library" data-icon="cpu">浏览器件库</a></div>
+    <div class="quick"><button data-import data-icon="import">导入项目</button><span></span><a href="/projects" data-icon="folder">我的项目</a><span></span><a href="/explore" data-icon="grid">项目广场</a></div>
   </section>
   <section class="intro">
     <img src="/portal-board.webp" width="1536" height="1024" alt="悬浮的蓝色微控制器开发板插画">
@@ -31,22 +37,22 @@
   </section>
 </main>
 <main class="shell collection" id="explore" hidden>
-  <header><div><h1>项目广场</h1><p>打开示例即可查看接线和程序，修改后保存为自己的项目。</p></div><a class="primary" href="/create" data-icon="plus">生成项目</a></header>
+  <header><div><h1>项目广场</h1><p>打开示例即可查看接线和程序，修改后保存为自己的项目。</p></div><a class="primary" href="/create" data-icon="plus">创作工作台</a></header>
   <div class="filterbar"><div class="tabs" data-categories></div><label class="search" data-icon="search"><input type="search" aria-label="搜索项目" placeholder="搜索项目或器件"></label></div>
   <div class="examples"></div>
 </main>
 <main class="shell collection" id="library" hidden>
-  <header><div><h1>器件库</h1><p>查看可用器件及引脚数量，点击器件即可在新画布中添加。</p></div><a class="primary" href="/create" data-icon="plus">生成项目</a></header>
+  <header><div><h1>器件库</h1><p>查看可用器件及引脚数量，点击器件即可在新画布中添加。</p></div><a class="primary" href="/create" data-icon="plus">创作工作台</a></header>
   <div class="filterbar"><select aria-label="器件分类"><option value="">全部分类</option></select><label class="search" data-icon="search"><input type="search" aria-label="搜索器件" placeholder="搜索器件名称、型号或用途"></label></div>
   <p class="count" role="status"></p><div class="components"></div><button class="secondary more">加载更多</button>
 </main>
 <main class="shell collection" id="projects" hidden>
-  <header><div><h1>我的项目</h1><p id="access"></p></div><div class="actions" hidden><button data-import data-icon="import" class="secondary">导入项目</button><a class="primary" href="/create" data-icon="plus">生成项目</a></div></header>
+  <header><div><h1>我的项目</h1><p id="access"></p></div><div class="actions" hidden><button data-import data-icon="import" class="secondary">导入项目</button><a class="primary" href="/create" data-icon="plus">创作工作台</a></div></header>
   <div class="filterbar" hidden><div class="tabs" data-places><button data-space="account">账号项目</button><button data-space="local" hidden>迁移旧项目</button></div>
     <label class="search" data-icon="search"><input type="search" placeholder="搜索项目名称" aria-label="搜索项目名称"></label></div>
   <div class="project-list"></div>
 </main>
-<footer class="shell"><span>© 2026 芯创工坊</span><div><button data-guide>使用指南</button><button data-privacy>隐私与数据</button></div></footer>
+<footer class="shell"><a class="edition" href="/profile" hidden>公开预览 · 本机学习记录</a><span>© 2026 芯创工坊</span><div><button data-guide>使用指南</button><button data-privacy>隐私与数据</button></div></footer>
 <input id="import" type="file" accept=".json,application/json" hidden>
 <dialog id="auth" aria-labelledby="auth-title">
   <button data-close data-icon="close" aria-label="关闭"></button>
@@ -67,13 +73,13 @@
 <dialog id="info" aria-labelledby="info-title">
   <button data-close data-icon="close" aria-label="关闭"></button><h2 id="info-title"></h2>
   <section id="guide">
-    <h3>01　搭建电路</h3><p>点击「生成项目」打开空白画布。用左上角的「添加器件」查找开发板和模块，依次点击两个引脚进行接线。用滚轮缩放，拖动空白处平移。</p>
+    <h3>01　搭建电路</h3><p>点击「创作工作台」打开空白画布。用左上角的「添加器件」查找开发板和模块，依次点击两个引脚进行接线。用滚轮缩放，拖动空白处平移。</p>
     <h3>02　运行程序</h3><p>在右侧选择开发环境，写入代码后点击「烧录并运行」。点击画布角落的小芯，可以让它帮你检查接线和生成代码。</p>
     <h3>03　保存与继续</h3><p>先登录，新项目会自动保存到账号。访客可以在画布上试用和导出，登录后才能保存和查看历史项目。仿真支持范围因器件而异。</p>
     <a href="/weather" class="primary" data-icon="arrow">试运行桌面气象站</a>
   </section>
   <section id="privacy" hidden>
-    <h3>账号信息</h3><p>手机号用于注册与登录。密码经过加盐哈希后保存。开启短信验证时，手机号与验证码将发送至短信服务商。登录状态使用有效期 14 天的 Cookie。</p>
+    <h3>学习与协作</h3><p>测验、笔记和实验记录保存在当前浏览器，个人中心可清除。共享电脑请避免填写隐私信息。团队交接文件包含电路、程序和评审记录，发送前请检查内容。</p><h3>账号信息</h3><p>手机号用于注册与登录。密码经过加盐哈希后保存。开启短信验证时，手机号与验证码将发送至短信服务商。登录状态使用有效期 14 天的 Cookie。</p>
     <h3>项目存储</h3><p>访客试用的项目不会自动保存。登录后的项目保存在本站服务器，只有本人可以进入自己的项目。管理员可查看注册信息、登录记录、项目名称与用量，操作日志保留 90 天。你可以在「我的项目」删除项目，也可以在工作台导出备份。</p>
     <h3>智能助手与分享</h3><p>在线提问时，问题及相关电路、代码和对话上下文可能发送至 DeepSeek。请勿在代码中填写真实密钥。开启分享后，持有链接的人可查看项目读数。</p>
   </section>

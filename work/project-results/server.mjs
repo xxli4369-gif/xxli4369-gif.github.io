@@ -22,7 +22,7 @@ const assistant = createDeepSeekAssistant();
 const assistantLocalOnly = process.env.WORKBENCH_ASSISTANT_LOCAL_ONLY === "1";
 const lifespan = 8 * 60 * 60 * 1000;
 const assets = new Map([
-  ...["/","/projects","/explore","/library","/login"].map(path=>[path,["portal.html","text/html; charset=utf-8"]]),
+  ...["/","/projects","/explore","/library","/login","/lab","/learn","/team","/profile"].map(path=>[path,["portal.html","text/html; charset=utf-8"]]),
   ["/admin",["admin.html","text/html; charset=utf-8"]],
   ["/admin.js",["admin.js","text/javascript; charset=utf-8"]],
   ["/admin.css",["admin.css","text/css; charset=utf-8"]],
@@ -36,6 +36,7 @@ const assets = new Map([
   ["/THREE-LICENSE.txt",["THREE-LICENSE.txt","text/plain; charset=utf-8"]],
   ["/library-index.js",["library-index.js","text/javascript; charset=utf-8"]],
   ["/controllers.js",["controllers.js","text/javascript; charset=utf-8"]],
+  ...["academy.js","study-pages.js","bench-guide.js","academy.css"].map(name=>["/"+name,[name,name.endsWith(".css")?"text/css; charset=utf-8":"text/javascript; charset=utf-8"]]),
   ["/portal.js",["portal.js","text/javascript; charset=utf-8"]],
   ["/portal.css",["portal.css","text/css; charset=utf-8"]],
   ["/vault.js",["vault.js","text/javascript; charset=utf-8"]],

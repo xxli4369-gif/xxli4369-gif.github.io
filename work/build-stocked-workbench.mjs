@@ -172,7 +172,7 @@ await Promise.all(projects.map(async ([kind,preview,siteFile]) => {
   const fragment = output.replace('data-default-project="oled"', 'data-default-project="' + kind + '"');
   const hosted = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1"><title>芯创工坊 · 电子仿真工作台</title>' +
-    '<link rel="icon" type="image/svg+xml" href="/brand.svg"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/stage.css"><link rel="stylesheet" href="/world.css"></head><body class="workbench-page"><!--vault-init--><script src="/vault.js"></script><script src="/controllers.js"></script><script src="/library-index.js" defer></script>' +
+    '<link rel="icon" type="image/svg+xml" href="/brand.svg"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/stage.css"><link rel="stylesheet" href="/world.css"><link rel="stylesheet" href="/academy.css"></head><body class="workbench-page"><!--vault-init--><script src="/vault.js"></script><script src="/academy.js"></script><script src="/bench-guide.js"></script><script src="/controllers.js"></script><script src="/library-index.js" defer></script>' +
     full.replace('data-default-project="oled"', 'data-default-project="' + kind + '" data-live-web') +
     '<script type="module" src="/publish.js"></script><script type="module" src="/assistant-provider.js"></script></body></html>';
   if (previewEnabled) await writeFile(join(viz,preview),fragment,"utf8");

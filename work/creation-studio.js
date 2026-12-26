@@ -3,6 +3,8 @@
   const vault=hosted?window.studioVault:null;
   let owner=vault?.init.user||null,authPending=false;
   let serverRevision=vault?.init.revision||0,saving=null,changeNo=0;
+  const fileMode=hosted&&window.Academy?.pages;
+  let teamNotes=[];
   const box=find(".files-panel:not(.composer,.inspector-report)");
   const projectKey=vault?.key||(()=>Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10));
   let currentKey=projectKey(),pendingFile=null,editing=false,saveTimer,dirty=false,revision=-1,changes=[];
@@ -115,7 +117,7 @@
       generator:p.generator?{shape:p.generator.shape,frequency:p.generator.frequency}:undefined,
       points:p.model.custom?p.model.contacts.map(([n])=>{const pin=pins.get(portKey(p.id,n));return [pin.x,pin.y];}):undefined
     }));
-    return {version:1,name:$("title").value.trim()||"未命名项目",type:projectType,example:presets[projectType].example,input:presets[projectType].input,output:presets[projectType].output,rules:presets[projectType].rules,
+    return {version:1,review:teamNotes.length?teamNotes:undefined,name:$("title").value.trim()||"未命名项目",type:projectType,example:presets[projectType].example,input:presets[projectType].input,output:presets[projectType].output,rules:presets[projectType].rules,
       stage:stageSettings,
       parts:list,wires:wires.map(pair=>pair.map(p=>p.key)),
       assistantFile:lastAssistantCode?.project===currentKey?lastAssistantCode:undefined,
@@ -178,6 +180,7 @@
   }
   function restore(data){
     const extras=checked(data);
+    teamNotes=window.Academy?.review(data.review)||[];
     stageSettings=data.stage&&typeof data.stage==="object"?data.stage:undefined;
     editing=false;
     for(const config of firmware.values()) stopFirmware(config);
@@ -247,7 +250,7 @@
   function scheduleSave(){
     if (!hosted) return;
     changeNo++;dirty=true;
-    if(!owner){$("save-status").textContent="未登录 · 未保存";return;}
+    if(!owner){$("save-status").textContent=fileMode?"未导出":"未登录 · 未保存";return;}
     $("save-status").textContent="保存中";
     clearTimeout(saveTimer);saveTimer=setTimeout(saveProject,400);
   }
@@ -255,7 +258,7 @@
     dirty=false;
     $("save-status").textContent="已同步";
     $("file-status").textContent=message;
-    history.replaceState(null,"","/create?cloud="+encodeURIComponent(currentKey));
+    history.replaceState(null,"","/create?cloud="+encodeURIComponent(currentKey)+(window.Academy?.lookup(query.get("lab"))?"&lab="+query.get("lab"):""));
     if(box.open)showRecent();
     return true;
   }
@@ -269,6 +272,7 @@
   function saveProject(){
     clearTimeout(saveTimer);
     if(!editing||!hosted)return false;
+    if(fileMode){$("export").click();return true}
     if(!owner){loginToSave();return false}
     if(saving)return saving;
     if(owner){
@@ -290,6 +294,12 @@
     }
   }
   function accountUI(){
+    if(fileMode){
+      $("save").hidden=true;$("storage-label").textContent="本机项目文件";
+      $("file-status").textContent="按 Ctrl / ⌘ + S 导出 JSON 文件，稍后可导入继续。";
+      $("manage-space").href="/projects";$("manage-space").textContent="我的项目";
+      $("save-status").textContent="文件模式";return;
+    }
     $("save").textContent=owner?"保存到账号":"登录并保存";
     $("storage-label").textContent=owner?"账号项目 · "+owner.phone:"登录后查看历史项目";
     $("file-status").textContent=owner?"自动保存至 "+owner.phone:"访客项目未保存，关闭前请登录保存或导出文件。";
@@ -304,6 +314,7 @@
     popup.showModal();
   }
   async function showRecent(){
+    if(fileMode)return;
     const area=$("recents");area.replaceChildren();
     if(!owner)return;
     try{
@@ -351,6 +362,11 @@
       if (projectType==="create" && Object.hasOwn(inputs,query.get("in")) && Object.hasOwn(outputs,query.get("out"))) {
         presets.create=createCircuit(query.get("in"),query.get("out"));
       }
+      if(query.has("handoff")&&!query.has("cloud")){
+        try{const data=Academy.receive();checked(data);pendingFile=data}
+        catch{alert("未能打开项目，请在「项目」菜单重新导入有效的 JSON 文件。")}
+        history.replaceState(null,"","/create");
+      }
       if(query.has("project")){location.replace("/projects");return;}
       if(query.has("cloud")){
         if(!owner||!vault.init.doc){location.replace("/projects?missing=1");return;}
@@ -362,7 +378,7 @@
       const loginDialog=find(".save-login");
       $("dismiss-login").onclick=()=>loginDialog.close();
       loginDialog.onclose=()=>{authPending=false;loginDialog.querySelector("iframe").removeAttribute("src")};
-      $("manage-space").onclick=e=>{if(!owner){e.preventDefault();loginToSave()}};
+      $("manage-space").onclick=e=>{if(!owner&&!fileMode){e.preventDefault();loginToSave()}};
       addEventListener("message",async event=>{
         if(!authPending||event.origin!==location.origin||event.source!==loginDialog.querySelector("iframe").contentWindow)return;
         if(event.data?.type==="studio-cancel"){loginDialog.close();return}
@@ -381,7 +397,7 @@
       $("save").onclick=saveProject;
       $("import").onclick=()=>$("load").click();
       $("load").onchange=async()=>{
-        const file=$("load").files[0];if(!file)return;
+        const file=$("load").files[0];$("load").value="";if(!file)return;
         try {
           if (file.size>32*1024*1024) throw new Error("过大");
           const data=JSON.parse(await file.text());checked(data);
@@ -392,7 +408,10 @@
         } catch {alert("导入失败，请检查项目 JSON、文件大小和浏览器存储空间。");}
         $("load").value="";
       };
-      $("export").onclick=()=>download(JSON.stringify(serialize(),null,2),serialize().name+".json","application/json");
+      $("export").onclick=()=>{
+        const data=serialize();download(JSON.stringify(data,null,2),data.name+".json","application/json");
+        if(fileMode){dirty=false;$("save-status").textContent="已导出"}
+      };
       $("code-download").onclick=()=>download(editor.value,environments[ide.value].file.split("/").at(-1));
       $("bom").onclick=()=>{
         const counts=new Map();
@@ -453,7 +472,7 @@
     });
   }
   function finishStudio(){
-    if(pendingFile){restore(pendingFile);$("save-status").textContent="已同步";}
+    if(pendingFile){restore(pendingFile);$("save-status").textContent=query.has("cloud")?"已同步":"已导入";}
     changes=[JSON.stringify(serialize())];revision=0;editing=true;updateCanvas();
     if(!pendingFile&&projectType==="create"&&models.has(query.get("part"))){
       addModel(withSpec(models.get(query.get("part"))));fitView();markChange();

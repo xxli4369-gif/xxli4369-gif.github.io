@@ -4,6 +4,13 @@
 > **在线静态预览：** <https://xxli4369-gif.github.io/>  
 > `main` 保存完整 Node.js 站点源码；推送到 `main` 后由 GitHub Actions 自动构建并发布只读静态预览。登录、云端项目、在线 AI 和共享遥控只在本地或自有服务器运行完整服务时可用。协作方式、环境变量和发布说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
+## 课程与虚拟实验
+
+- [AI 学习中心](https://xxli4369-gif.github.io/learn/)提供 14 节课程，涵盖电路基础、传感与显示、运动控制和无线通信。拖动参数观察理想关系曲线，完成自测后可以打开配套电路。
+- [虚拟实验室](https://xxli4369-gif.github.io/lab/)提供跟做实验和缺线挑战。进入[第一课的挑战](https://xxli4369-gif.github.io/create/?in=clock&out=redled&lab=led&challenge=1)，补回缺线，运行程序，打开「实验手册」采样并写下观察。实验记录表明参考接线和当前程序通过运行检查，实验结论由学习者判断。
+- [个人中心](https://xxli4369-gif.github.io/profile/)按当前浏览器和登录身份显示学习足迹，清理浏览器前可导出笔记。公开站提供本机指引，完整服务配置在线模型后还可自主选择将课程问题发送给模型。
+- [团队协作](https://xxli4369-gif.github.io/team/)支持 JSON 文件交接、版本差异统计和分工评审。在工作台的「项目」菜单中导出文件，选择文件并添加任务，导出交接副本。队友导入后可以勾选任务，修改电路并再次导出。交接由成员自行传递文件，未提供多人实时编辑。
+
 [器件缺口与无线体验](outputs/器件缺口与无线仿真.md) · [项目和运行说明](work/project-results/README.md) · [器件清单](outputs/器件覆盖与缺口.csv)
 
 本机已装好依赖并构建时，在 PowerShell 7 的项目根目录运行下方命令，然后打开 [工作台](http://localhost:8765/)。

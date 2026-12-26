@@ -1088,9 +1088,9 @@
     ) : "请选择主控查看其连接方式。";
     const hosted = root.hasAttribute("data-live-web");
     find("[data-monitor-route-note]").textContent = route === "wifi" ?
-      (hosted ? "手机与电脑连接同一可信局域网。先生成只读链接，运行后可单独授权遥控仿真。" : "网站版提供二维码和只读链接，手机和电脑可查看同一份实时数据。") :
+      (fileMode ? "公开预览可查看本机数据。生成共享链接和远程控制需要运行完整服务。" : hosted ? "手机与电脑连接同一可信局域网。先生成只读链接，运行后可单独授权遥控仿真。" : "网站版提供二维码和只读链接，手机和电脑可查看同一份实时数据。") :
       "在实物附近通过 BLE GATT 读取数据。iPhone 和 iPad 可使用 Wi‑Fi 查看页。";
-    find("[data-monitor-transport=wifi]").hidden = !hosted || route !== "wifi";
+    find("[data-monitor-transport=wifi]").hidden = !hosted || fileMode || route !== "wifi";
     find("[data-monitor-transport=ble]").hidden = !hosted || route !== "ble";
   }
 
@@ -1239,4 +1239,12 @@
   finishStudio();
   restoreProgram();
   setupStage();
+  if(hosted)window.attachBenchGuide?.({
+    root,query,serialize,owner:()=>owner,monitorSnapshot,toggleAssistant,
+    fresh:!pendingFile,preset:presets[projectType],
+    check:()=>checkPresetWiring(presets[projectType]),
+    current:()=>{const c=firmware.get(target.value);return c?.running&&c.source===editor.value&&c.ide===ide.value},
+    isolate:i=>{wires.splice(i,1);refresh();},
+    setReview:notes=>{teamNotes=notes;markChange()}
+  });
 })();

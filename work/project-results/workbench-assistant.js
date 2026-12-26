@@ -110,7 +110,7 @@
     return missingWires.length ? {
       text:"按「" + preset.name + "」示例核对，下面这些连接还没接通。",
       connections:missingWires.map(w=>assistantWire(w,preset)),
-    } : {text:"「" + preset.name + "」示例需要的连接已接通，包括通过面包板相连的孔组。共检查 "
+    } : {matched:true,text:"「" + preset.name + "」示例需要的连接已接通，包括通过面包板相连的孔组。共检查 "
       + preset.wires.length + " 项。"};
   }
 

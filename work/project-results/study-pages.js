@@ -1,0 +1,274 @@
+// Uses the shared portal session and icon helpers. All notes and file content are untrusted.
+(() => {
+  "use strict";
+  const {units,lookup,course,launch,esc,read,write,download,pages,review,validDoc,handoff}=Academy;
+  const menu=$(".menu-btn"),nav=$("#main-menu");
+  function toggle(open){
+    menu.setAttribute("aria-expanded",open);
+    menu.setAttribute("aria-label",open?"收起导航":"展开导航");
+    nav.classList.toggle("opened",open);
+    menu.textContent=open?"×":"☰";
+  }
+  menu.onclick=()=>toggle(!nav.classList.contains("opened"));
+  document.addEventListener("click",e=>{if(!menu.contains(e.target))toggle(false)});
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&nav.classList.contains("opened")){toggle(false);menu.focus()}});
+  const area=$("#"+page);
+  if(!area?.classList.contains("academy"))return;
+  const state=u=>read(account,u);
+  const save=(u,changes)=>{
+    if(write(account,u,changes))return true;
+    notify("浏览器存储不可用，请先复制笔记。");return false;
+  };
+  const params=new URLSearchParams(location.search);
+  const done=(u,lab)=>!!state(u)[lab?"passed":"mastered"];
+  const date=t=>new Date(t).toLocaleDateString("zh-CN",{month:"numeric",day:"numeric"});
+  const artwork=u=>'<img class="study-part" alt="" src="/parts/'+u.photo+'.webp">';
+  const num=u=>String(u.index+1).padStart(2,"0");
+  function suggested(lab){
+    const unfinished=units.filter(u=>!done(u,lab));
+    return unfinished.sort((a,b)=>(state(b).updated||0)-(state(a).updated||0))[0]||units[0];
+  }
+  function intro(title,description,extra=""){
+    return '<header class="study-heading"><div><h1>'+title+'</h1><p>'+description+'</p></div>'+extra+'</header>';
+  }
+  function catalog(lab){
+    const next=suggested(lab),count=units.filter(u=>done(u,lab)).length;
+    const title=lab?"虚拟实验室":"AI 学习中心";
+    const noun=lab?"实验":"课程";
+    area.innerHTML=intro(title,lab?"先观察完整电路，再挑战独立补线。每项实验都能在工作台修改和运行。":"用参数演算和自测理解原理，再到工作台验证。小芯可以帮你检查接线。",'<a class="study-progress" href="/profile"><strong>'+count+' / '+units.length+'</strong> '+(lab?"实验已记录":"自测已通过")+'<progress max="'+units.length+'" value="'+count+'"></progress></a>')+
+    `<section class="study-feature ${lab?"lab-feature":""}">
+      <div><span class="kicker">${count===units.length?"温故知新":state(next).updated?"继续"+noun:"推荐起点"}　/　${num(next)}</span>
+      <h2>${lab?next.lab:next.title}</h2><p>${lab?next.task:next.concept}</p>
+      <div class="study-actions">${lab?'<a class="primary" href="'+launch(next)+'">跟做实验　→</a><a class="secondary" href="'+launch(next,true)+'">缺线挑战</a>':'<a class="primary" href="'+course(next)+'">进入课程　→</a><a href="/profile">我的笔记</a>'}</div></div>
+      <div class="study-art" aria-hidden="true">
+        <svg viewBox="0 0 480 200" fill="none" stroke="currentColor" stroke-width="1.6">
+          <path d="M3 98h40V62h48v36h43V62h48v36h92M30 139h81l23-23h128l37 37h92l20-20h73M86 32h89l22 22h87l28-28h95M322 87h52l22-22h82"/>
+          <g fill="#fff"><circle cx="30" cy="139" r="5"/><circle cx="86" cy="32" r="5"/><circle cx="407" cy="26" r="5"/><circle cx="391" cy="153" r="5"/><circle cx="396" cy="65" r="5"/></g>
+        </svg>
+        <img class="study-board" src="/parts/esp.webp" alt="">${artwork(next)}
+      </div>
+    </section>
+    <div class="study-filter">
+     <div class="tabs" aria-label="知识方向"></div>
+     <div class="study-inputs"><select aria-label="筛选进度或难度"><option>全部难度</option><option>入门</option><option>基础</option><option>进阶</option><option>综合</option><option>未完成</option><option>已完成</option>${lab?"":"<option>已收藏</option><option>待复习</option>"}</select>
+     <label class="search"><input type="search" aria-label="搜索${noun}" placeholder="搜索${noun}、器件或知识点"></label></div>
+    </div>
+    <div class="study-grid"></div>`;
+    if(lab){
+      const more=el("section","","scene-shelf");
+      more.innerHTML='<h2>空间实验</h2><p>把电路放进动态场景，观察运动与反馈。</p><div class="study-actions">'+
+        [["自由搭建","/create?stage=world"],["小车巡航","/car?stage=rover"],["双轴平衡台","/create?example=balance&stage=world"],["机械臂","/create?example=pca9685&stage=arm"],["水箱反馈","/create?example=relay&stage=tank"]].map(([title,url])=>'<a class="secondary" href="'+url+'">'+title+' ↗</a>').join("")+'</div>';
+      area.append(more);
+    }
+    area.querySelector(".search").prepend(icon("search"));
+    const listing=area.querySelector(".study-grid"),search=area.querySelector("input"),filter=area.querySelector("select");
+    let group="全部";
+    function render(){
+      const term=search.value.trim().toLowerCase(),f=filter.value;
+      const shown=units.filter(u=>(group==="全部"||group===u.group)
+        &&(f==="全部难度"||u.level===f||f==="未完成"&&!done(u,lab)||f==="已完成"&&done(u,lab)||f==="已收藏"&&state(u).star||f==="待复习"&&state(u).wrong&&!done(u,false))
+        &&[u.group,u.title,u.lab,u.concept,u.photo,u.principle,u.hint,u.route,"ESP32"].join(" ").toLowerCase().includes(term));
+      listing.innerHTML=shown.map(u=>`<article class="study-tile">
+        <div class="tile-line"><span class="number">${num(u)}</span><span>${u.group}　·　${u.level}</span>
+        <span class="tile-state">${done(u,lab)?lab?"已记录 ✓":"已通过 ✓":!lab&&state(u).star?"已收藏":u.minutes+" 分钟"}</span></div>
+        <div class="tile-body"><div><h3><a href="${lab?launch(u):course(u)}">${lab?u.lab:u.title}</a></h3>
+        <p>${lab?u.task:u.concept}</p></div>${artwork(u)}</div>
+        <div class="tile-actions">${lab?'<a href="'+launch(u)+'">跟做实验 →</a><a href="'+launch(u,true)+'">缺线挑战</a><a href="'+course(u)+'">原理</a>':'<a href="'+course(u)+'">学习本课 →</a><a href="'+launch(u)+'">进入实验</a>'}</div>
+        </article>`).join("");
+      if(!shown.length)empty(listing,"没有匹配的"+noun+"，可以更换关键词或筛选条件。","重置筛选",()=>{search.value="";filter.selectedIndex=0;area.querySelector(".tabs button").click()});
+    }
+    for(const g of ["全部",...new Set(units.map(u=>u.group))]){
+      const b=el("button",g);b.setAttribute("aria-pressed",g===group);b.classList.toggle("active",g===group);
+      b.onclick=()=>{group=g;for(const t of area.querySelectorAll(".tabs button")){t.classList.toggle("active",t===b);t.setAttribute("aria-pressed",t===b)}render()};
+      area.querySelector(".tabs").append(b);
+    }
+    search.oninput=filter.onchange=render;render();
+  }
+  function lesson(u){
+    const record=state(u),next=units[u.index+1],previous=units[u.index-1];
+    const [label,min,max,step,start,suffix,compute]=u.dial;
+    document.title=u.title+" · 芯创工坊";
+    save(u,{visited:true});
+    area.innerHTML=`<div class="study-crumb"><a href="/learn">← AI 学习中心</a>　/　${u.group}　/　第 ${num(u)} 课</div>
+    <div class="study-columns"><article class="lesson">
+     <div class="tile-line"><span class="kicker">${u.level}　·　约 ${u.minutes} 分钟</span><a class="mobile-launch" href="${launch(u)}">动手实验 →</a></div>
+     <h1>${u.title}</h1><p class="lead">${u.concept}</p>
+     <h2>工作原理</h2><p>${u.principle}</p>
+     <section class="dial-box"><div class="dial-read"><div><span class="kicker">理想模型 · 拖动试算</span><h3>${label}</h3></div><output id="prediction"></output></div>
+      <label><input type="range" aria-label="${label}" min="${min}" max="${max}" step="${step}" value="${start}"><strong id="setting"></strong></label>
+      <code>${u.formula}</code>
+      <figure class="relation"><svg role="img" aria-label="拖动滑块查看输入与预测值的关系" viewBox="0 0 360 92">
+        <defs><pattern id="guide-grid" width="43" height="19" patternUnits="userSpaceOnUse" x="8" y="8"><path d="M0 19V0H43" fill="none" stroke="#ccdcf2" stroke-width=".9"/></pattern></defs>
+        <rect width="344" height="76" x="8" y="8" fill="url(#guide-grid)" stroke="#d7e5f6"/>
+        <path id="curve" stroke="#0b70ec" fill="none" stroke-width="2"/>
+        <path id="guide-to-value" fill="none" stroke="#337fd4" stroke-width="1.5" stroke-dasharray="3 3"/>
+        <circle id="curve-dot" fill="#0964df" stroke="white" stroke-width="2.5" r="5.7"/>
+      </svg><figcaption><span>${min} ${suffix}</span><span>${label} →</span><span>${max} ${suffix}</span></figcaption></figure></section>
+     <h2>随堂自测</h2><p>${u.question}</p>
+     <div class="answers">${u.options.map((o,i)=>'<button data-answer="'+i+'"><b>'+"ABC"[i]+'</b>'+o+'</button>').join("")}</div>
+     <p class="feedback" role="status">${record.mastered?"上次已通过。"+u.why:""}</p>
+     <div class="tutor"><h2>小芯答疑</h2>
+      <p data-tutor-mode>本机指引 · 按问题检索课程和接线提示</p>
+      <form><input aria-label="输入课程问题" placeholder="例如，为什么要串联电阻？" maxlength="500" required><button class="secondary">查找解答</button></form>
+      <label class="online-opt" hidden><input type="checkbox"> 使用在线 AI，发送问题和本课原理</label>
+      <div class="tutor-reply" role="status"></div></div>
+     <div class="tile-actions">${previous?'<a href="'+course(previous)+'">← 上一课</a>':""}<a href="${next?course(next):"/profile"}">${next?"下一课 · "+next.title:"查看学习记录"} →</a></div>
+    </article><aside class="study-side">
+      <div class="lab-card">${artwork(u)}<span class="kicker">配套实验　${num(u)}</span><h2>${u.lab}</h2><p>${u.task}</p>
+      <a class="primary" href="${launch(u)}">进入工作台　→</a>
+      <a class="secondary" href="${launch(u,true)}">尝试缺线挑战</a></div>
+      <div class="side-note"><div class="tile-line"><h3>学习笔记</h3><button id="star"></button></div>
+      <textarea maxlength="3000" placeholder="记下预测、疑问或新的想法…" aria-label="学习笔记"></textarea><small role="status">保存在当前浏览器</small></div>
+    </aside></div>`;
+    const dial=area.querySelector('input[type="range"]');
+    const value=x=>u.id==="button"?x:parseFloat(compute(x));
+    const low=Math.min(value(min),value(max)),range=Math.abs(value(max)-value(min))||1;
+    const point=x=>[8+344*(x-min)/(max-min),84-76*(value(x)-low)/range];
+    const count=Math.min(172,Math.round((max-min)/step));
+    const samples=Array.from({length:count+1},(_,i)=>point(min+(max-min)*i/count));
+    $("#curve").setAttribute("d",u.id==="button"?"M8 84H352V8":"M"+samples.join("L"));
+    dial.oninput=()=>{
+      const v=+dial.value,[x,y]=point(v);
+      $("#prediction").textContent=compute(v);$("#setting").textContent=dial.value+" "+suffix;
+      $("#curve-dot").setAttribute("cx",x);$("#curve-dot").setAttribute("cy",y);
+      $("#guide-to-value").setAttribute("d","M8 "+y+"H"+x+"V84");
+    };
+    dial.oninput();
+    for(const b of all("[data-answer]"))b.onclick=()=>{
+      const ok=+b.dataset.answer===u.correct;
+      for(const other of all("[data-answer]"))other.className=other===b?(ok?"yes":"no"):"";
+      $(".feedback").textContent=(ok?"正确。":"再想一想。")+u.why;
+      save(u,ok?{mastered:true,wrong:false}:{wrong:true,mastered:false});
+    };
+    const note=area.querySelector("textarea"),star=$("#star");
+    note.value=record.note||"";note.oninput=()=>{$(".side-note small").textContent=save(u,{note:note.value})?"笔记已保存到本机":"保存失败"};
+    const renderStar=()=>{star.textContent=state(u).star?"★ 已收藏":"☆ 收藏";star.setAttribute("aria-pressed",!!state(u).star)};
+    star.onclick=()=>{save(u,{star:!state(u).star});renderStar()};renderStar();
+    tutor(u);
+  }
+  function tutor(u){
+    const form=$(".tutor form"),reply=$(".tutor-reply"),online=$(".online-opt input");
+    if(!pages)vault.request("/api/assistant/status").then(r=>{
+      if(r.enabled)$(".online-opt").hidden=false;
+    }).catch(()=>{});
+    online.onchange=()=>{
+      form.querySelector("button").textContent=online.checked?"提问":"查找解答";
+      $("[data-tutor-mode]").textContent=online.checked?"在线回答请结合数据手册核对，勿输入个人信息。":"本机指引 · 按问题检索课程和接线提示";
+    };
+    form.onsubmit=async e=>{
+      e.preventDefault();const q=form.querySelector("input").value.trim();if(!q)return;
+      const submit=form.querySelector("button");
+      let fallback="";
+      if(online.checked){
+        submit.disabled=true;reply.textContent="正在查询…";
+        try{
+          const result=await vault.request("/api/assistant/chat","POST",{question:"请用本课原理解释并提示验证步骤。"+u.principle+" 学生提问 "+q,context:{project:u.title,environment:"Arduino IDE",model:"esp",board:"ESP32"}});
+          if(result.text){reply.textContent=result.text;return}
+        }catch{fallback="在线服务暂不可用。"}finally{submit.disabled=false}
+      }
+      const terms=q.toLowerCase().match(/[a-z0-9]+/g);
+      const words=[...(terms||[]).filter(Boolean),...Array.from(q.matchAll(/(?=([\u4e00-\u9fff]{2}))/g),m=>m[1])];
+      const best=units.map(v=>{
+        const t=[v.title,v.lab,v.concept,v.principle,v.hint,v.photo].join(" ").toLowerCase();
+        return [v,words.reduce((sum,word)=>sum+Number(t.includes(word)),v===u ? 0.1 : 0)];
+      }).sort((a,b)=>b[1]-a[1])[0][0];
+      reply.textContent=fallback+"本机参考 · "+best.title+"\n"+(/接线|引脚|不亮|故障|怎么接|没反应|接法/.test(q)?best.hint:/公式|计算|多少/.test(q)?best.formula+"\n"+best.why:best.principle);
+      const link=el("a","查看"+best.title+" →");link.href=course(best);reply.append(link);
+    };
+  }
+
+  function profile(){
+    const records=units.filter(u=>state(u).updated).sort((a,b)=>state(b).updated-state(a).updated);
+    const stats=[["自测通过","mastered"],["实验记录","passed"],["待复习","wrong"],["收藏","star"]];
+    area.innerHTML=intro("个人中心",pages?"公开预览 · 学习记录仅保存在当前浏览器，项目可通过 JSON 文件带走。":account?esc(account.phone)+" · 项目保存在账号中，学习记录保存在本机。":"访客 · 学习记录保存在本机，登录后可以保存项目。",
+      pages?'<a class="secondary" href="/projects">打开项目文件</a>':'<button class="secondary" id="auth-link">'+(account?"管理账号":"登录 / 注册")+"</button>")+
+      '<div class="study-stats">'+stats.map(([label,key])=>'<div><strong>'+records.filter(u=>state(u)[key]).length+'</strong>'+label+'</div>').join("")+'</div>'+
+      '<div class="study-heading"><h2>学习足迹</h2><a class="primary" href="'+course(suggested(false))+'">继续学习 →</a></div>'+
+      '<div class="study-records"></div><div class="study-actions"><button data-backup class="secondary">导出学习笔记</button><button data-reset>清除本机学习记录</button></div>';
+    if($("#auth-link"))$("#auth-link").onclick=openAuth;
+    const recordsBox=$(".study-records");
+    if(!records.length)empty(recordsBox,"还没有学习记录，从第一个实验开始吧。","进入虚拟实验室","/lab");
+    for(const u of records){
+      const d=state(u),tags=[d.star&&"已收藏",d.wrong&&"待复习",d.mastered&&"自测通过",d.passed&&"实验已记录"].filter(Boolean);
+      const item=el("section");item.innerHTML=`<div class="tile-line"><span class="number">${num(u)}</span><h3><a href="${course(u)}">${u.title}</a></h3><span>${date(d.updated)}</span></div>
+      <p>${tags.join("　·　")||"已浏览"}</p>${d.note?"<p>笔记　"+esc(d.note)+"</p>":""}${d.observation?"<p>观察　"+esc(d.observation)+"</p>":""}
+      ${d.sample?"<p>采样　"+esc(d.sample)+"</p>":""}<a href="${launch(u)}">${u.lab} →</a>`;
+      recordsBox.append(item);
+    }
+    $("[data-backup]").disabled=$("[data-reset]").disabled=!records.length;
+    $("[data-backup]").onclick=()=>download("芯创工坊-学习笔记.txt",records.map(u=>{
+      const d=state(u);return [u.title,u.formula,d.note,u.lab,d.sample,d.observation].filter(Boolean).join("\n");
+    }).join("\n\n"));
+    $("[data-reset]").onclick=()=>{
+      if(!confirm("清除当前身份在此浏览器的学习笔记、测验和实验记录？此操作无法撤销。"))return;
+      for(const u of units)localStorage.removeItem("xinchuang.learn.v1."+(account?.id||"visitor")+"."+u.id);
+      profile();
+    };
+  }
+  function team(){
+    area.innerHTML=intro("团队协作","通过项目文件交接接线与代码。队友可以查看改动、分配任务，再带着评审记录继续创作。",'<a class="secondary" href="/create">打开创作工作台 →</a>')+
+    `<div class="team-stage">
+      <section><span class="kicker">01　选择项目</span><h2>打开队友的工作台文件</h2>
+      <p>从工作台的「项目」菜单导出 JSON。文件只在本机处理，请自行把副本发给队友。此模式不提供实时同步。</p>
+      <label class="upload-box">打开项目或交接文件<input type="file" id="team-file" accept=".json,application/json"></label>
+      <p id="team-name" role="status"></p>
+      <label hidden class="upload-box" id="compare">选择另一版对比<input type="file" accept=".json,application/json"></label>
+      <p id="changes" role="status"></p></section>
+      <section><span class="kicker">02　分工与评审</span><h2>记录下一步</h2>
+      <p>添加负责人和任务，完成后勾选。导出的交接文件包含当前项目和任务，可直接在工作台打开。</p>
+      <form id="review"><input maxlength="30" placeholder="负责人" aria-label="负责人" required>
+      <input maxlength="600" placeholder="例如，复核 OLED 接线" aria-label="评审任务" required><button class="secondary">添加</button></form>
+      <div id="task-list"></div>
+      <div class="study-actions"><button class="primary" id="take">进入工作台 →</button><button class="secondary" id="share">导出交接文件</button></div>
+      <p>交接前请移除代码中的密码、密钥和隐私信息。</p></section>
+    </div>`;
+    let doc=null,notes=[];
+    const render=()=>{
+      $("#take").disabled=$("#share").disabled=!doc;
+      $("#compare").hidden=!doc;$("#task-list").replaceChildren();
+      for(const [i,t] of notes.entries()){
+        const row=el("div"),label=el("label"),toggle=el("input");toggle.type="checkbox";toggle.checked=t.done;
+        toggle.onchange=()=>{t.done=toggle.checked;render()};
+        label.append(toggle,el("span",t.author+" · "+t.text));
+        row.append(label,action("移除",()=>{notes.splice(i,1);render()}));$("#task-list").append(row);
+      }
+    };
+    render();
+    const load=async(input,compare)=>{
+      const f=input.files[0];if(!f)return;input.value="";
+      try{
+        if(f.size>32*1024*1024)throw Error();
+        const other=JSON.parse(await f.text());if(!validDoc(other))throw Error();
+        if(compare){
+          const delta=(a,b)=>{const diff=new Map();for(const k of a)diff.set(k,(diff.get(k)||0)+1);for(const k of b)diff.set(k,(diff.get(k)||0)-1);
+            const counts=[...diff.values()];return "新增 "+counts.reduce((s,n)=>s+Math.max(n,0),0)+"，移除 "+counts.reduce((s,n)=>s+Math.max(-n,0),0)};
+          const parts=d=>d.parts.map(p=>p.key),wires=d=>d.wires.map(w=>w.slice().sort().join(" ↔ "));
+          $("#changes").textContent="相对「"+other.name+"」，当前项目器件"+delta(parts(doc),parts(other))+"。按端点编号对比，导线"+delta(wires(doc),wires(other))+"。程序草稿"+(JSON.stringify(doc.drafts)===JSON.stringify(other.drafts)?"相同。":"有改动。");return;
+        }
+        if(doc&&!confirm("要用新项目替换当前交接内容吗？请先导出需要保留的任务。"))return;
+        notes=[...review(other.review),...(!doc?notes:[])].slice(-50);doc=other;
+        $("#team-name").textContent=doc.name+" · "+doc.parts.length+" 个器件 · "+doc.wires.length+" 条导线";
+        $("#changes").textContent="";render();
+      }catch{notify("无法识别，请选择 32 MB 以内的工作台项目 JSON。")}
+    };
+    $("#team-file").onchange=e=>load(e.target,false);$("#compare input").onchange=e=>load(e.target,true);
+    $("#review").onsubmit=e=>{
+      e.preventDefault();const [a,b]=e.target.elements;if(!a.value.trim()||!b.value.trim())return;
+      if(notes.length>=50)return notify("一个文件最多记录 50 条任务。");
+      notes.push({author:a.value.trim(),text:b.value.trim(),done:false});b.value="";render();
+    };
+    $("#take").onclick=()=>{try{handoff({...doc,review:notes})}catch(e){notify(e.message)}};
+    $("#share").onclick=()=>download(doc.name+"-交接.json",JSON.stringify({...doc,review:notes},null,2),"application/json");
+  }
+  function open(){
+    const u=lookup(params.get("lesson"));
+    if(page==="learn"&&u)return lesson(u);
+    if(page==="team")return team();
+    if(page==="profile")return profile();
+    catalog(page==="lab");
+  }
+  ready.then(()=>{
+    open();
+    window.addEventListener("account-update",()=>{if(page!=="team")open()});
+  });
+})();

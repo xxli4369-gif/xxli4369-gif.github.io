@@ -53,9 +53,16 @@ node work/build-github-pages.mjs
 - 门户、项目广场、器件库和静态路由页面；
 - 浏览器端工作台、Three.js、Rapier、器件照片及全部预生成的控制器件引脚 SVG；
 - 仅返回访客状态的静态 `/api/account` 与已关闭的 `/api/assistant/status`；
-- 首页的静态预览提示条。
+- 学习中心、虚拟实验室、文件协作与本机学习记录，页脚标明公开预览状态。
 
 改动 `work/project-results` 中的运行时文件后，如果新增了浏览器直接加载的脚本、样式或资源，也要同步更新 `work/build-github-pages.mjs` 的 `runtimeFiles` 清单。`work/project-results/server.mjs` 的完整服务端逻辑不变；静态版只做导出适配，不应成为唯一源码。GitHub Actions 会运行同一个生成命令；本地也可先查看生成的页面，或手动把生成目录发布到 Pages 进行排错。
+
+## 维护课程与实验
+
+- `work/project-results/academy.js` 定义课程、参数演算和实验路由。新增课程时使用唯一且稳定的 ID，并指向一个可烧录的工作台示例。ID 也是本机学习记录的一部分。
+- `study-pages.js` 管理学习、实验、个人和团队页面。`bench-guide.js` 通过 `work/studio-workbench.js` 提供的接口读取实际接线与运行快照。`academy.css` 包含响应式样式。
+- 编辑工作台模板、引擎或生成脚本后，先运行 `node work/build-stocked-workbench.mjs`，一并提交四个生成的工作台 HTML。Pages 构建直接复制这些文件。
+- 构建静态站后，在项目根目录用 `py -m http.server 8789 --bind 127.0.0.1 --directory work/.github-pages-build` 预览。在另一终端运行 `node work/.asset-tools/check-academy.mjs`。可以用 `TEST_BASE` 和 `EDGE_PATH` 指定测试地址和浏览器可执行文件。
 
 ## 静态版与完整版的边界
 
@@ -63,7 +70,7 @@ node work/build-github-pages.mjs
 | --- | --- | --- |
 | 首页、项目广场、器件库、示例工作台 | 可用 | 可用 |
 | 接线、器件外观与浏览器端仿真 | 可用 | 可用（访客试用、导出 JSON） |
-| 账号注册登录、云端项目同步、管理后台 | 需要 Node 服务 | 不提供；点击登录/保存不会成功 |
+| 账号注册登录、云端项目同步、管理后台 | 需要 Node 服务 | 文件模式，通过 JSON 导入或导出项目 |
 | 在线 DeepSeek / 短信 / 共享遥控 | 配置环境变量并运行服务后可用 | 不提供；小芯使用本地指引 |
 
 公开静态站只应包含适合公开的演示内容，不要把真实用户数据接入 Pages 构建产物。需要永久在线且具备账号与共享能力的部署，请按 `work/deploy/上线说明.md` 在支持长驻 Node.js、HTTPS 与持久卷的服务器上运行，并使用独立的生产环境变量和数据目录。

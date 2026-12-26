@@ -3,6 +3,8 @@ const $=selector=>document.querySelector(selector);
 const all=selector=>document.querySelectorAll(selector);
 const vault=window.studioVault;
 const icons={
+ lab:"M9 3h6m-5 0v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8M10 17h1",
+ book:"M12 6C9 4 6 4 2 5v14q5-1 10 1 5-2 10-1V5q-6-1-10 1v14",
  user:"M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0",
  help:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 3c-1 .4-1 1-1 2m0 3h.01",
  plus:"M12 4v16M4 12h16",arrow:"M4 12h16m-6-6 6 6-6 6",close:"m6 6 12 12M18 6 6 18",
@@ -33,12 +35,13 @@ function notify(message){
  $("#toast").textContent=message;$("#toast").hidden=false;
  clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("#toast").hidden=true,4200);
 }
-const page=location.pathname.slice(1)||"home";
+const route=location.pathname.replace(/\/+$/,"").split("/").pop();
+const page=!route||route==="index.html"?"home":route.replace(/\.html$/,"");
 if(location.hash==="#examples"&&page==="home")location.replace("/explore");
 $("#"+page).hidden=false;
 if(page==="login")document.body.classList.add("embedded-login");
 else if(page!=="home")document.title=$("#"+page+" h1").textContent+" · 芯创工坊";
-for(const n of all("nav a"))if(n.pathname===location.pathname)n.setAttribute("aria-current","page");
+for(const n of all("nav a"))if(n.pathname===(page==="home"?"/":"/"+page))n.setAttribute("aria-current","page");
 for(const n of all("[data-icon]"))n.prepend(icon(n.dataset.icon));
 for(const btn of all("[data-close]"))btn.onclick=()=>btn.closest("dialog").close();
 for(const d of all("dialog"))d.onclick=e=>{
@@ -54,7 +57,11 @@ let account=null,mode="disabled",op="login",space="account",cooldown=0;
 function updateUser(result){
  account=result.user;mode=result.mode;space="account";
  login.textContent=account?account.phone:"登录 / 注册";login.prepend(icon("user"));
+ if(Academy.pages){
+   login.textContent="个人中心";login.prepend(icon("user"));$(".edition").hidden=false;
+ }
  if(page==="projects")showProjects();
+ window.dispatchEvent(new Event("account-update"));
  if(page==="login"&&account)parent.postMessage({type:"studio-auth",user:account},location.origin);
 }
 const ready=vault.request("/api/account").then(updateUser).catch(()=>{
@@ -76,7 +83,9 @@ function authMode(next){
  $("#mode-note").textContent=mode==="local"?"本机预览使用独立账号库，手机号仅作为登录名，不发送短信。":mode==="sms"?"手机号仅用于账号验证，请勿向他人提供验证码。":"公开注册尚未开启。登录需通过本机或正式 HTTPS 地址访问。";
 }
 async function openAuth(){
- await ready;form.reset();authMode("login");if(!dialog.open)dialog.showModal();if(!account)form.elements.phone.focus();
+ await ready;
+ if(Academy.pages){if(page==="login")parent.postMessage({type:"studio-cancel"},location.origin);else location.href="/profile";return}
+ form.reset();authMode("login");if(!dialog.open)dialog.showModal();if(!account)form.elements.phone.focus();
 }
 login.onclick=openAuth;
 if(page==="projects"){
@@ -116,7 +125,7 @@ $("#logout").onclick=async()=>{
  try{await vault.request("/api/account/logout","POST",{});dialog.close();updateUser({mode,user:null});vault.announce(null);notify("已退出登录。")}
  catch(e){$("#mode-note").textContent=e.message}
 };
-for(const trigger of all("[data-import]"))trigger.onclick=async()=>{await ready;if(!account)return openAuth();$("#import").click()};
+for(const trigger of all("[data-import]"))trigger.onclick=async()=>{await ready;if(!account&&!Academy.pages)return openAuth();$("#import").click()};
 $("#import").onchange=async event=>{
  const input=event.target,file=input.files[0];input.value="";
  if(!file)return;
@@ -125,6 +134,7 @@ $("#import").onchange=async event=>{
   if(file.size>32*1024*1024)throw Error("文件过大，请选择 32 MB 以内的项目文件。");
   const doc=JSON.parse(await file.text());
   if(doc?.version!==1||!doc.name||!Array.isArray(doc.wires)||!Array.isArray(doc.parts)||!Array.isArray(doc.drafts)||!Array.isArray(doc.custom))throw Error();
+  if(Academy.pages)return Academy.handoff(doc);
   const id=vault.key();
   if(!account)return openAuth();
   await vault.write(account.id,id,0,doc);
@@ -143,6 +153,11 @@ async function showProjects(){
  list.replaceChildren();
  $("#projects input").oninput=null;
  $("#projects .filterbar").hidden=$("#projects .actions").hidden=!account;
+ if(Academy.pages){
+   $("#projects .actions").hidden=false;
+   $("#access").textContent="文件模式 · 此预览站没有账号服务。在工作台选择「项目 → 导出项目」，下次导入 JSON 即可继续。";
+   return empty(list,"项目由你保管，本站不会把代码上传到公共仓库。","从此设备打开项目",()=>$("#import").click());
+ }
  if(!account){
    $("#projects input").value="";
    $("#access").textContent="登录后可查看和管理你的作品。";
