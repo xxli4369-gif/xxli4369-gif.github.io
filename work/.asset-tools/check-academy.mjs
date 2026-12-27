@@ -16,8 +16,10 @@ try{
   };
   await go("/learn");await q(".study-tile").first().waitFor();
   assert.equal(await q("#main-menu a").count(),9);
-  const all=await q(".study-tile").count();assert.ok(all>=14);
+  const all=await q(".study-tile").count();assert.ok(all>=34);
   await q("#learn [type=search]").fill("I²C");assert.ok(await q(".study-tile").count()>=1);
+  await q("#learn [type=search]").fill("奈奎斯特");assert.ok(await q(".study-tile").count()>=1);
+  assert.match(await q(".study-tile").first().innerText(),/采样定理/);
   await go("/learn?lesson=led");await q(".dial-box input").fill("470");
   assert.match(await q("#prediction").textContent(),/2.77/);
   await q("[data-answer='0']").click();await q(".answers .no").waitFor();
@@ -25,9 +27,21 @@ try{
   await q("#star").click();await q(".side-note textarea").fill("470 Ω <test>");
   await q(".tutor form input").fill("怎么接线");await q(".tutor form button").click();
   assert.match(await q(".tutor-reply").textContent(),/D18/);
+  await go("/learn?lesson=rc-time-constant");
+  assert.equal(await q(".study-goals li").count(),3);
+  assert.ok(await q(".study-terms dl>div").count()>=3);
+  assert.ok(await q(".study-deep").count()>=2);
+  assert.ok(await q(".study-example li").count()>=3);
+  assert.ok(await q(".study-pitfalls li").count()>=2);
+  await q(".dial-box input").fill("10000");
+  assert.match(await q("#prediction").textContent(),/1\.000 ms/);
+  await q("[data-extra-answer='0']").click();await q(".study-quiz .no").waitFor();
+  await q("[data-extra-answer='2']").click();await q(".study-quiz .yes").waitFor();
+  assert.match(await q(".study-quiz .feedback").textContent(),/99\.3%/);
   await go("/lab");await q(".study-tile").first().waitFor();
+  const labTiles=await q(".study-tile").count();assert.ok(labTiles>=14&&labTiles<all);
   const pairs=await q(".study-tile").evaluateAll(els=>els.map(el=>[...el.querySelectorAll(".tile-actions a")].slice(0,2).map(a=>a.href)));
-  assert.equal(pairs.length,all);
+  assert.equal(pairs.length,labTiles);
   for(const [a,c] of pairs){
     await go(a);
     await q(".experiment-strip").waitFor();
@@ -67,7 +81,7 @@ try{
   console.log("Guidance, wiring repair, lab evidence and file review roundtrip passed.");
   for(const width of [390,820,1150]){
     await p.setViewportSize({width,height:822});
-    for(const path of ["/","/learn","/learn?lesson=divider","/lab","/profile","/team","/create",pairs[0][0]]){
+    for(const path of ["/","/learn","/learn?lesson=divider","/learn?lesson=sampling-aliasing","/lab","/profile","/team","/create",pairs[0][0]]){
       await go(path);await p.waitForTimeout(140);
       assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width,path+width);
       if(path==="/create")assert.equal(await p.evaluate(()=>document.documentElement.scrollHeight),822);

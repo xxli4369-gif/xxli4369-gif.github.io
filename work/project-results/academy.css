@@ -59,6 +59,29 @@ html[data-pages] .header-row{justify-content:space-between}
 .lesson h2{margin:30px 0 10px}
 .lesson p:not(.feedback){font-size:16px;color:#3f526a;line-height:1.95}
 .lesson p.lead{color:var(--muted)}
+.study-goals,.study-terms,.study-example,.study-pitfalls,.study-deep{margin-top:22px}
+.study-goals{background:#f3f9ff;border:1px solid #d6e8fc;border-radius:16px;padding:16px 22px 18px}
+.study-goals h2,.study-terms h2,.study-example h2,.study-pitfalls h2,.study-deep h2{margin:0 0 6px}
+.study-goals ul,.study-pitfalls ul{margin:4px 0 0;padding-left:22px}
+.study-goals li,.study-pitfalls li{font-size:15px;line-height:1.8;color:#3f526a;margin:4px 0}
+.study-terms dl{display:grid;gap:0;margin:8px 0 0}
+.study-terms dl>div{display:grid;grid-template-columns:minmax(96px,26%) 1fr;gap:14px;padding:9px 0;border-bottom:1px dashed #dce8f7}
+.study-terms dt{color:#123d6f;font-weight:650;font-size:15px;line-height:1.6}
+.study-terms dd{margin:0;color:#4b6079;font-size:15px;line-height:1.7}
+.study-example{background:#f4fbf7;border:1px solid #cdebd9;border-radius:16px;padding:16px 22px 18px}
+.study-example h3{font-size:16px;margin:2px 0 4px}
+.study-example ol{margin:6px 0 0;padding-left:22px}
+.study-example li{font-size:15px;line-height:1.85;color:#3f526a;margin:4px 0}
+.study-example .example-result{font-size:15px;color:#1a5a48;background:#e7f6ee;border-radius:10px;padding:9px 12px;margin:10px 0 0}
+.study-pitfalls{background:#fffaf0;border:1px solid #f1ddb9;border-radius:16px;padding:16px 22px 18px}
+.study-pitfalls h2{color:#8a5315}
+.study-pitfalls li{color:#6f4a20}
+.study-deep{background:#f7f9fd;border-left:3px solid #b8d6fb;border-radius:0 14px 14px 0;padding:14px 20px 16px;margin-left:2px}
+.study-deep p{margin-top:2px}
+.study-quiz{margin-top:24px;padding-top:16px;border-top:1px dashed #d7e5f4}
+.study-quiz .kicker{margin-bottom:4px}
+.study-quiz .feedback{margin-top:4px}
+.study-quiz .answers{margin-top:12px}
 .dial-box{margin-top:22px;background:linear-gradient(120deg,#f1f6ff,#f5fbff);border-radius:19px;padding:22px 25px}
 .dial-box h3{margin-top:4px}
 .dial-read output{color:#055acb;text-align:right;font-size:clamp(20px,2.1vw,28px);font-weight:650;font-variant-numeric:tabular-nums}

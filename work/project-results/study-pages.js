@@ -24,18 +24,20 @@
   const date=t=>new Date(t).toLocaleDateString("zh-CN",{month:"numeric",day:"numeric"});
   const artwork=u=>'<img class="study-part" alt="" src="/parts/'+u.photo+'.webp">';
   const num=u=>String(u.index+1).padStart(2,"0");
+  const poolFor=lab=>lab?units.filter(u=>u.experiment!==false):units;
   function suggested(lab){
-    const unfinished=units.filter(u=>!done(u,lab));
-    return unfinished.sort((a,b)=>(state(b).updated||0)-(state(a).updated||0))[0]||units[0];
+    const pool=poolFor(lab);
+    const unfinished=pool.filter(u=>!done(u,lab));
+    return unfinished.sort((a,b)=>(state(b).updated||0)-(state(a).updated||0))[0]||pool[0]||units[0];
   }
   function intro(title,description,extra=""){
     return '<header class="study-heading"><div><h1>'+title+'</h1><p>'+description+'</p></div>'+extra+'</header>';
   }
   function catalog(lab){
-    const next=suggested(lab),count=units.filter(u=>done(u,lab)).length;
+    const pool=poolFor(lab),next=suggested(lab),count=pool.filter(u=>done(u,lab)).length;
     const title=lab?"虚拟实验室":"AI 学习中心";
     const noun=lab?"实验":"课程";
-    area.innerHTML=intro(title,lab?"先观察完整电路，再挑战独立补线。每项实验都能在工作台修改和运行。":"用参数演算和自测理解原理，再到工作台验证。小芯可以帮你检查接线。",'<a class="study-progress" href="/profile"><strong>'+count+' / '+units.length+'</strong> '+(lab?"实验已记录":"自测已通过")+'<progress max="'+units.length+'" value="'+count+'"></progress></a>')+
+    area.innerHTML=intro(title,lab?"先观察完整电路，再挑战独立补线。每项实验都能在工作台修改和运行。":"用参数演算和自测理解原理，再到工作台验证。小芯可以帮你检查接线。",'<a class="study-progress" href="/profile"><strong>'+count+' / '+pool.length+'</strong> '+(lab?"实验已记录":"自测已通过")+'<progress max="'+pool.length+'" value="'+count+'"></progress></a>')+
     `<section class="study-feature ${lab?"lab-feature":""}">
       <div><span class="kicker">${count===units.length?"温故知新":state(next).updated?"继续"+noun:"推荐起点"}　/　${num(next)}</span>
       <h2>${lab?next.lab:next.title}</h2><p>${lab?next.task:next.concept}</p>
@@ -65,19 +67,20 @@
     let group="全部";
     function render(){
       const term=search.value.trim().toLowerCase(),f=filter.value;
-      const shown=units.filter(u=>(group==="全部"||group===u.group)
+      const haystack=u=>[u.group,u.title,u.lab,u.concept,u.photo,u.principle,u.hint,u.route,u.formula,"ESP32",...(u.objectives||[]),...(u.terms||[]).flat(),...(u.deep||[]).flat()].join(" ").toLowerCase();
+      const shown=pool.filter(u=>(group==="全部"||group===u.group)
         &&(f==="全部难度"||u.level===f||f==="未完成"&&!done(u,lab)||f==="已完成"&&done(u,lab)||f==="已收藏"&&state(u).star||f==="待复习"&&state(u).wrong&&!done(u,false))
-        &&[u.group,u.title,u.lab,u.concept,u.photo,u.principle,u.hint,u.route,"ESP32"].join(" ").toLowerCase().includes(term));
+        &&haystack(u).includes(term));
       listing.innerHTML=shown.map(u=>`<article class="study-tile">
         <div class="tile-line"><span class="number">${num(u)}</span><span>${u.group}　·　${u.level}</span>
         <span class="tile-state">${done(u,lab)?lab?"已记录 ✓":"已通过 ✓":!lab&&state(u).star?"已收藏":u.minutes+" 分钟"}</span></div>
         <div class="tile-body"><div><h3><a href="${lab?launch(u):course(u)}">${lab?u.lab:u.title}</a></h3>
         <p>${lab?u.task:u.concept}</p></div>${artwork(u)}</div>
-        <div class="tile-actions">${lab?'<a href="'+launch(u)+'">跟做实验 →</a><a href="'+launch(u,true)+'">缺线挑战</a><a href="'+course(u)+'">原理</a>':'<a href="'+course(u)+'">学习本课 →</a><a href="'+launch(u)+'">进入实验</a>'}</div>
+        <div class="tile-actions">${lab?'<a href="'+launch(u)+'">跟做实验 →</a><a href="'+launch(u,true)+'">缺线挑战</a><a href="'+course(u)+'">原理</a>':'<a href="'+course(u)+'">学习本课 →</a>'+(u.experiment===false?(lookup(u.related)?'<a href="'+launch(lookup(u.related))+'">相关实验</a>':'<a href="/lab">虚拟实验室</a>'):'<a href="'+launch(u)+'">进入实验</a>')}</div>
         </article>`).join("");
       if(!shown.length)empty(listing,"没有匹配的"+noun+"，可以更换关键词或筛选条件。","重置筛选",()=>{search.value="";filter.selectedIndex=0;area.querySelector(".tabs button").click()});
     }
-    for(const g of ["全部",...new Set(units.map(u=>u.group))]){
+    for(const g of ["全部",...new Set(pool.map(u=>u.group))]){
       const b=el("button",g);b.setAttribute("aria-pressed",g===group);b.classList.toggle("active",g===group);
       b.onclick=()=>{group=g;for(const t of area.querySelectorAll(".tabs button")){t.classList.toggle("active",t===b);t.setAttribute("aria-pressed",t===b)}render()};
       area.querySelector(".tabs").append(b);
@@ -89,11 +92,20 @@
     const [label,min,max,step,start,suffix,compute]=u.dial;
     document.title=u.title+" · 芯创工坊";
     save(u,{visited:true});
+    const related=u.experiment===false&&u.related?lookup(u.related):null;
+    const labPanel=u.experiment===false
+      ? `<div class="lab-card">${artwork(u)}<span class="kicker">专业专题　${num(u)}</span><h2>${u.lab}</h2><p>${u.task}</p>${related?`<a class="primary" href="${launch(related)}">相关实验 · ${related.lab} →</a>`:""}<a class="secondary" href="/lab">打开虚拟实验室 →</a></div>`
+      : `<div class="lab-card">${artwork(u)}<span class="kicker">配套实验　${num(u)}</span><h2>${u.lab}</h2><p>${u.task}</p>
+      <a class="primary" href="${launch(u)}">进入工作台　→</a>
+      <a class="secondary" href="${launch(u,true)}">尝试缺线挑战</a></div>`;
     area.innerHTML=`<div class="study-crumb"><a href="/learn">← AI 学习中心</a>　/　${u.group}　/　第 ${num(u)} 课</div>
     <div class="study-columns"><article class="lesson">
-     <div class="tile-line"><span class="kicker">${u.level}　·　约 ${u.minutes} 分钟</span><a class="mobile-launch" href="${launch(u)}">动手实验 →</a></div>
+     <div class="tile-line"><span class="kicker">${u.level}　·　约 ${u.minutes} 分钟</span>${u.experiment===false?'<a class="mobile-launch" href="/lab">虚拟实验室 →</a>':'<a class="mobile-launch" href="'+launch(u)+'">动手实验 →</a>'}</div>
      <h1>${u.title}</h1><p class="lead">${u.concept}</p>
+     ${u.objectives?.length?`<section class="study-goals"><h2>你将学会</h2><ul>${u.objectives.map(x=>'<li>'+x+'</li>').join("")}</ul></section>`:""}
      <h2>工作原理</h2><p>${u.principle}</p>
+     ${u.terms?.length?`<section class="study-terms"><h2>关键术语</h2><dl>${u.terms.map(([term,description])=>'<div><dt>'+term+'</dt><dd>'+description+'</dd></div>').join("")}</dl></section>`:""}
+     ${(u.deep||[]).map(([heading,body])=>`<section class="study-deep"><h2>${heading}</h2><p>${body}</p></section>`).join("")}
      <section class="dial-box"><div class="dial-read"><div><span class="kicker">理想模型 · 拖动试算</span><h3>${label}</h3></div><output id="prediction"></output></div>
       <label><input type="range" aria-label="${label}" min="${min}" max="${max}" step="${step}" value="${start}"><strong id="setting"></strong></label>
       <code>${u.formula}</code>
@@ -104,9 +116,12 @@
         <path id="guide-to-value" fill="none" stroke="#337fd4" stroke-width="1.5" stroke-dasharray="3 3"/>
         <circle id="curve-dot" fill="#0964df" stroke="white" stroke-width="2.5" r="5.7"/>
       </svg><figcaption><span>${min} ${suffix}</span><span>${label} →</span><span>${max} ${suffix}</span></figcaption></figure></section>
+     ${u.example?`<section class="study-example"><h2>例题拆解</h2><h3>${u.example.title}</h3><ol>${u.example.steps.map(s=>'<li>'+s+'</li>').join("")}</ol><p class="example-result"><strong>结论</strong>　${u.example.result}</p></section>`:""}
+     ${u.pitfalls?.length?`<section class="study-pitfalls"><h2>常见误区</h2><ul>${u.pitfalls.map(x=>'<li>'+x+'</li>').join("")}</ul></section>`:""}
      <h2>随堂自测</h2><p>${u.question}</p>
      <div class="answers">${u.options.map((o,i)=>'<button data-answer="'+i+'"><b>'+"ABC"[i]+'</b>'+o+'</button>').join("")}</div>
      <p class="feedback" role="status">${record.mastered?"上次已通过。"+u.why:""}</p>
+     ${(u.quiz||[]).map((x,qi)=>`<section class="study-quiz"><p class="kicker">进阶自测　${qi+1}</p><p>${x.question}</p><div class="answers" data-quiz="${qi}">${x.options.map((o,i)=>'<button type="button" data-extra-answer="'+i+'" data-quiz="'+qi+'"><b>'+"ABC"[i]+'</b>'+o+'</button>').join("")}</div><p class="feedback" data-extra-feedback="${qi}" role="status"></p></section>`).join("")}
      <div class="tutor"><h2>小芯答疑</h2>
       <p data-tutor-mode>本机指引 · 按问题检索课程和接线提示</p>
       <form><input aria-label="输入课程问题" placeholder="例如，为什么要串联电阻？" maxlength="500" required><button class="secondary">查找解答</button></form>
@@ -114,9 +129,7 @@
       <div class="tutor-reply" role="status"></div></div>
      <div class="tile-actions">${previous?'<a href="'+course(previous)+'">← 上一课</a>':""}<a href="${next?course(next):"/profile"}">${next?"下一课 · "+next.title:"查看学习记录"} →</a></div>
     </article><aside class="study-side">
-      <div class="lab-card">${artwork(u)}<span class="kicker">配套实验　${num(u)}</span><h2>${u.lab}</h2><p>${u.task}</p>
-      <a class="primary" href="${launch(u)}">进入工作台　→</a>
-      <a class="secondary" href="${launch(u,true)}">尝试缺线挑战</a></div>
+      ${labPanel}
       <div class="side-note"><div class="tile-line"><h3>学习笔记</h3><button id="star"></button></div>
       <textarea maxlength="3000" placeholder="记下预测、疑问或新的想法…" aria-label="学习笔记"></textarea><small role="status">保存在当前浏览器</small></div>
     </aside></div>`;
@@ -139,6 +152,12 @@
       for(const other of all("[data-answer]"))other.className=other===b?(ok?"yes":"no"):"";
       $(".feedback").textContent=(ok?"正确。":"再想一想。")+u.why;
       save(u,ok?{mastered:true,wrong:false}:{wrong:true,mastered:false});
+    };
+    for(const b of all("[data-extra-answer]"))b.onclick=()=>{
+      const qi=+b.dataset.quiz,item=u.quiz[qi],ok=+b.dataset.extraAnswer===item.correct;
+      for(const other of all('[data-extra-answer][data-quiz="'+qi+'"]'))other.className=other===b?(ok?"yes":"no"):"";
+      area.querySelector('[data-extra-feedback="'+qi+'"]').textContent=(ok?"正确。":"再想一想。")+item.why;
+      if(ok)save(u,{quizCorrect:[...new Set([...(state(u).quizCorrect||[]),qi])]});
     };
     const note=area.querySelector("textarea"),star=$("#star");
     note.value=record.note||"";note.oninput=()=>{$(".side-note small").textContent=save(u,{note:note.value})?"笔记已保存到本机":"保存失败"};
@@ -173,7 +192,7 @@
       const terms=q.toLowerCase().match(/[a-z0-9]+/g);
       const words=[...(terms||[]).filter(Boolean),...Array.from(q.matchAll(/(?=([\u4e00-\u9fff]{2}))/g),m=>m[1])];
       const best=units.map(v=>{
-        const t=[v.title,v.lab,v.concept,v.principle,v.hint,v.photo].join(" ").toLowerCase();
+        const t=[v.title,v.lab,v.concept,v.principle,v.hint,v.photo,v.formula,...(v.objectives||[]),...(v.terms||[]).flat(),...(v.deep||[]).flat()].join(" ").toLowerCase();
         return [v,words.reduce((sum,word)=>sum+Number(t.includes(word)),v===u ? 0.1 : 0)];
       }).sort((a,b)=>b[1]-a[1])[0][0];
       reply.textContent=fallback+"本机参考 · "+best.title+"\n"+(/接线|引脚|不亮|故障|怎么接|没反应|接法/.test(q)?best.hint:/公式|计算|多少/.test(q)?best.formula+"\n"+best.why:best.principle);

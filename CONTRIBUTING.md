@@ -68,10 +68,10 @@ node work/build-github-pages.mjs
 
 ## 维护课程与实验
 
-- `work/project-results/academy.js` 定义课程、参数演算和实验路由。新增课程时使用唯一且稳定的 ID，并指向一个可烧录的工作台示例。ID 也是本机学习记录的一部分。
+- `work/project-results/academy.js` 定义课程、参数演算和实验路由。新增课程时使用唯一且稳定的 ID；动手课要指向一个可烧录的工作台示例，专业专题用 `experiment:false` 标记并可用 `related` 指向已有实验。ID 也是本机学习记录的一部分。
 - `study-pages.js` 管理学习、实验、个人和团队页面。`bench-guide.js` 通过 `work/studio-workbench.js` 提供的接口读取实际接线与运行快照。`academy.css` 包含响应式样式。
 - 编辑工作台模板、引擎或生成脚本后，先运行 `node work/build-stocked-workbench.mjs`，一并提交四个生成的工作台 HTML。Pages 构建直接复制这些文件。
-- 构建静态站后，在项目根目录用 `py -m http.server 8789 --bind 127.0.0.1 --directory work/.github-pages-build` 预览。在另一终端运行 `node work/.asset-tools/check-academy.mjs`。可以用 `TEST_BASE` 和 `EDGE_PATH` 指定测试地址和浏览器可执行文件。
+- 构建静态站后，在项目根目录用 `py -m http.server 8789 --bind 127.0.0.1 --directory work/.github-pages-build` 预览。先运行纯 Node 的 `node work/.asset-tools/check-academy-content.mjs` 检查 34 门课程的结构、公式滑块与专题必填内容，再在另一终端运行 `node work/.asset-tools/check-academy.mjs` 做 Edge 交互与响应式回归。可以用 `TEST_BASE` 和 `EDGE_PATH` 指定测试地址与浏览器可执行文件。
 
 ## 验证多端协同和小芯
 
