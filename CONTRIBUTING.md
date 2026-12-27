@@ -69,6 +69,9 @@ node work/build-github-pages.mjs
 
 ## 维护课程与实验
 
+- 课程原始标识和实验顺序保持稳定。学习顺序由 `Academy.path` 和 `Academy.ordered` 管理，新增主线课时同步维护阶段列表。编程练习的参数由 `Academy.practice` 校验，使用本地模板生成代码。网址仅传课号与数值，禁止直接执行来自网址的源码。
+- 运行 `node work/.asset-tools/check-academy-content.mjs` 检查课程数据，再对隔离服务设置 `TEST_BASE` 并运行 `check-mcu-path.mjs`、`check-academy.mjs`、`check-flight-lab-ui.mjs` 验证课程导航、实操、进度及移动布局。
+
 - `work/project-results/academy.js` 定义课程、参数演算和实验路由。新增课程时使用唯一且稳定的 ID；动手课要指向一个可烧录的工作台示例，专业专题用 `experiment:false` 标记并可用 `related` 指向已有实验。ID 也是本机学习记录的一部分。
 - `study-pages.js` 管理学习、实验、个人和团队页面。`bench-guide.js` 通过 `work/studio-workbench.js` 提供的接口读取实际接线与运行快照。`academy.css` 包含响应式样式。
 - 编辑工作台模板、引擎或生成脚本后，先运行 `node work/build-stocked-workbench.mjs`，一并提交四个生成的工作台 HTML。Pages 构建直接复制这些文件。

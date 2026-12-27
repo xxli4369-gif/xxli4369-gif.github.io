@@ -35,11 +35,14 @@
       <path d="M0 -12 7 2 0 -1 -7 2Z" fill="#fff"/><path d="M-6 9H6" stroke="#84f3d1" stroke-width="3"/></svg>`;
     return '<img class="study-part" alt="" src="data:image/svg+xml,'+encodeURIComponent(drawing)+'">';
   }
-  const num=u=>String(u.index+1).padStart(2,"0");
-  const poolFor=lab=>lab?units.filter(u=>u.experiment!==false):units;
+  const {path,core,ordered,practice}=Academy;
+  const num=u=>String(ordered.indexOf(u)+1).padStart(2,"0");
+  const stageOf=u=>path.find(s=>s.lessons.includes(u));
+  const poolFor=lab=>lab?units.filter(u=>u.experiment!==false):ordered;
   function suggested(lab){
     const pool=poolFor(lab);
-    const unfinished=pool.filter(u=>!done(u,lab));
+    const mainPending=!lab&&core.some(c=>!done(c,false));
+    const unfinished=pool.filter(u=>!done(u,lab)&&(!mainPending||core.includes(u)));
     return unfinished.sort((a,b)=>(state(b).updated||0)-(state(a).updated||0))[0]||pool[0]||units[0];
   }
   function intro(title,description,extra=""){
@@ -49,9 +52,10 @@
     const pool=poolFor(lab),next=suggested(lab),count=pool.filter(u=>done(u,lab)).length;
     const title=lab?"虚拟实验室":"AI 学习中心";
     const noun=lab?"实验":"课程";
-    area.innerHTML=intro(title,lab?"先观察完整电路，再挑战独立补线。每项实验都能在工作台修改和运行。":"用参数演算和自测理解原理，再到工作台验证。小芯可以帮你检查接线。",'<a class="study-progress" href="/profile"><strong>'+count+' / '+pool.length+'</strong> '+(lab?"实验已记录":"自测已通过")+'<progress max="'+pool.length+'" value="'+count+'"></progress></a>')+
+    const stage=stageOf(next);
+    area.innerHTML=intro(title,lab?"先观察完整电路，再挑战独立补线。每项实验都能在工作台修改和运行。":"从零开始学单片机。跟着 ESP32 做实验，从点亮一盏灯到独立设计控制系统。",'<a class="study-progress" href="/profile"><strong>'+count+' / '+pool.length+'</strong> '+(lab?"实验已记录":"自测已通过")+'<progress max="'+pool.length+'" value="'+count+'"></progress></a>')+
     `<section class="study-feature ${lab?"lab-feature":""}">
-      <div><span class="kicker">${count===units.length?"温故知新":state(next).updated?"继续"+noun:"推荐起点"}　/　${num(next)}</span>
+      <div><span class="kicker">${count===pool.length?"温故知新":state(next).updated?"继续"+noun:count?"下一步":"推荐起点"}　/　${lab?"":stage?"阶段 "+(stage.index+1)+" · ":"拓展 · "}第 ${num(next)} 课</span>
       <h2>${lab?next.lab:next.title}</h2><p>${lab?next.task:next.concept}</p>
       <div class="study-actions">${lab?'<a class="primary" href="'+launch(next)+'">跟做实验　→</a><a class="secondary" href="'+launch(next,true)+'">缺线挑战</a>':'<a class="primary" href="'+course(next)+'">进入课程　→</a><a href="/profile">我的笔记</a>'}</div></div>
       <div class="study-art" aria-hidden="true">
@@ -59,9 +63,16 @@
           <path d="M3 98h40V62h48v36h43V62h48v36h92M30 139h81l23-23h128l37 37h92l20-20h73M86 32h89l22 22h87l28-28h95M322 87h52l22-22h82"/>
           <g fill="#fff"><circle cx="30" cy="139" r="5"/><circle cx="86" cy="32" r="5"/><circle cx="407" cy="26" r="5"/><circle cx="391" cy="153" r="5"/><circle cx="396" cy="65" r="5"/></g>
         </svg>
-        <img class="study-board" src="/parts/esp.webp" alt="">${artwork(next)}
+        <img class="study-board" src="/parts/esp.webp" alt="">${next.photo==="esp"?"":artwork(next)}
       </div>
     </section>
+    ${lab?"":`<section class="mcu-path" aria-label="单片机学习路线">
+      <header><h2>单片机学习路线</h2><span>主线已通过 ${core.filter(u=>done(u,false)).length} / ${core.length} 课</span></header>
+      <div class="mcu-steps">${path.map(s=>{
+        const n=s.lessons.filter(u=>done(u,false)).length;
+        return '<button type="button" data-stage="'+s.index+'" aria-pressed="false"><span>0'+(s.index+1)+'</span><strong>'+s.title+'</strong><small>'+n+' / '+s.lessons.length+' 课</small><progress max="'+s.lessons.length+'" value="'+n+'"></progress></button>';
+      }).join("")}</div>
+    </section>`}
     <div class="study-filter">
      <div class="tabs" aria-label="知识方向"></div>
      <div class="study-inputs"><select aria-label="筛选进度或难度"><option>全部难度</option><option>入门</option><option>基础</option><option>进阶</option><option>综合</option><option>未完成</option><option>已完成</option>${lab?"":"<option>已收藏</option><option>待复习</option>"}</select>
@@ -76,36 +87,72 @@
     }
     area.querySelector(".search").prepend(icon("search"));
     const listing=area.querySelector(".study-grid"),search=area.querySelector("input"),filter=area.querySelector("select");
-    let group="全部";
+    let group="全部",selected=!lab&&path.find(s=>String(s.index+1)===params.get("stage"));
+    const steps=Array.from(area.querySelectorAll("[data-stage]"));
+    const groups=lab?["全部",...new Set(pool.map(u=>u.group))]:["全部","单片机主线","芯片专题","拓展专题"];
+    const tabs=area.querySelector(".tabs");
+    const subject=el("select");
+    if(!lab){
+      subject.setAttribute("aria-label","按知识方向筛选");
+      subject.add(new Option("全部方向",""));
+      for(const name of new Set(pool.map(u=>u.group)))subject.add(new Option(name,name));
+      filter.after(subject);
+      subject.onchange=render;
+    }
+    function choose(g,s){
+      group=g;selected=s;
+      search.value="";filter.selectedIndex=0;subject.value="";
+      if(!lab){
+        const url=new URL(location.href);
+        if(s)url.searchParams.set("stage",s.index+1);else url.searchParams.delete("stage");
+        history.replaceState(null,"",url);
+      }
+      render();
+    }
+    for(const b of steps)b.onclick=()=>choose("全部",selected===path[b.dataset.stage]?null:path[b.dataset.stage]);
     function render(){
       const term=search.value.trim().toLowerCase(),f=filter.value;
-      const haystack=u=>[u.group,u.title,u.lab,u.concept,u.photo,u.principle,u.hint,u.route,u.formula,"ESP32",...(u.objectives||[]),...(u.terms||[]).flat(),...(u.deep||[]).flat()].join(" ").toLowerCase();
-      const shown=pool.filter(u=>(group==="全部"||group===u.group)
+      for(const b of steps)b.setAttribute("aria-pressed",path[b.dataset.stage]===selected);
+      for(const t of tabs.children){
+        const active=!selected&&t.textContent===group;
+        t.classList.toggle("active",active);t.setAttribute("aria-pressed",active);
+      }
+      const haystack=u=>[u.group,u.title,u.lab,u.concept,u.photo,u.principle,u.hint,u.route,u.formula,stageOf(u)?.title,core.includes(u)?"单片机 MCU":"",u.experiment!==false||u.program?"ESP32 Arduino":"",...(u.objectives||[]),...(u.terms||[]).flat(),...(u.deep||[]).flat()].join(" ").toLowerCase().replaceAll("²","2");
+      const shown=pool.filter(u=>(selected?selected.lessons.includes(u):group==="全部"||group===u.group||group==="单片机主线"&&core.includes(u)||group==="拓展专题"&&!core.includes(u)&&u.group!=="芯片专题")
+        &&(!subject.value||subject.value===u.group)
         &&(f==="全部难度"||u.level===f||f==="未完成"&&!done(u,lab)||f==="已完成"&&done(u,lab)||f==="已收藏"&&state(u).star||f==="待复习"&&state(u).wrong&&!done(u,false))
-        &&haystack(u).includes(term));
-      listing.innerHTML=shown.map(u=>`<article class="study-tile">
-        <div class="tile-line"><span class="number">${num(u)}</span><span>${u.group}　·　${u.level}</span>
+        &&haystack(u).includes(term.replaceAll("²","2")));
+      let previous;
+      listing.innerHTML=shown.map(u=>{
+        const section=stageOf(u),chip=u.group==="芯片专题";
+        const title=section?"0"+(section.index+1)+"　"+section.title:chip?"芯片专题":"拓展专题";
+        const goal=section?.goal||(chip?"选一块目标板，比较时钟、端口、采样与定时。":"按需要深入电路设计、信号处理、自动控制和飞行动力学。");
+        const heading=!lab&&previous!==title?`<header class="mcu-heading"><h2>${title}</h2><p>${goal}</p></header>`:"";
+        previous=title;
+        return heading+`<article class="study-tile">
+        <div class="tile-line"><span class="number">${num(u)}</span><span>${u.program?"编程实验":u.group}　·　${u.level}</span>
         <span class="tile-state">${done(u,lab)?lab?"已记录 ✓":"已通过 ✓":!lab&&state(u).star?"已收藏":u.minutes+" 分钟"}</span></div>
         <div class="tile-body"><div><h3><a href="${lab?launch(u):course(u)}">${lab?u.lab:u.title}</a></h3>
         <p>${lab?u.task:u.concept}</p></div>${artwork(u)}</div>
-        <div class="tile-actions">${lab?'<a href="'+launch(u)+'">跟做实验 →</a><a href="'+launch(u,true)+'">缺线挑战</a><a href="'+course(u)+'">原理</a>':'<a href="'+course(u)+'">学习本课 →</a>'+(u.scene?'<a href="'+u.scene+'">三维试飞 →</a>':u.experiment===false?(lookup(u.related)?'<a href="'+launch(lookup(u.related))+'">相关实验</a>':'<a href="/lab">虚拟实验室</a>'):'<a href="'+launch(u)+'">进入实验</a>')}</div>
-        </article>`).join("");
+        <div class="tile-actions">${lab?'<a href="'+launch(u)+'">跟做实验 →</a><a href="'+launch(u,true)+'">缺线挑战</a><a href="'+course(u)+'">原理</a>':'<a href="'+course(u)+'">学习本课 →</a>'+(u.program?'<a href="'+practice(u).url+'">运行示例</a>':u.scene?'<a href="'+u.scene+'">三维试飞 →</a>':u.experiment===false?(lookup(u.related)?'<a href="'+launch(lookup(u.related))+'">相关实验</a>':'<a href="/lab">虚拟实验室</a>'):'<a href="'+launch(u)+'">进入实验</a>')}</div>
+        </article>`}).join("");
       if(!shown.length)empty(listing,"没有匹配的"+noun+"，可以更换关键词或筛选条件。","重置筛选",()=>{search.value="";filter.selectedIndex=0;area.querySelector(".tabs button").click()});
     }
-    for(const g of ["全部",...new Set(pool.map(u=>u.group))]){
+    for(const g of groups){
       const b=el("button",g);b.setAttribute("aria-pressed",g===group);b.classList.toggle("active",g===group);
-      b.onclick=()=>{group=g;for(const t of area.querySelectorAll(".tabs button")){t.classList.toggle("active",t===b);t.setAttribute("aria-pressed",t===b)}render()};
+      b.onclick=()=>choose(g,null);
       area.querySelector(".tabs").append(b);
     }
     search.oninput=filter.onchange=render;render();
   }
   function lesson(u){
-    const record=state(u),next=units[u.index+1],previous=units[u.index-1];
+    const index=ordered.indexOf(u),stage=stageOf(u);
+    const record=state(u),next=ordered[index+1],previous=ordered[index-1];
     const [label,min,max,step,start,suffix,compute]=u.dial;
     document.title=u.title+" · 芯创工坊";
     save(u,{visited:true});
     const related=u.experiment===false&&u.related?lookup(u.related):null;
-    const labPanel=u.scene
+    const labPanel=u.program?`<div class="lab-card">${artwork(u)}<span class="kicker">ESP32 · Arduino</span><h2>${u.lab}</h2><p>${u.task}</p><a class="primary" data-practice>带入工作台 →</a></div>`:u.scene
       ? `<div class="lab-card">${artwork(u)}<span class="kicker">三维实验　${num(u)}</span><h2>${u.lab}</h2><p>${u.task}</p>
          <a class="primary" data-trial href="${u.scene}">进入六桨试飞 →</a>${u.source?`<a class="secondary" href="${u.source[1]}" target="_blank" rel="noopener noreferrer">${u.source[0]} ↗</a>`:""}</div>`
       : u.experiment===false
@@ -113,10 +160,11 @@
       : `<div class="lab-card">${artwork(u)}<span class="kicker">配套实验　${num(u)}</span><h2>${u.lab}</h2><p>${u.task}</p>
       <a class="primary" href="${launch(u)}">进入工作台　→</a>
       <a class="secondary" href="${launch(u,true)}">尝试缺线挑战</a></div>`;
-    area.innerHTML=`<div class="study-crumb"><a href="/learn">← AI 学习中心</a>　/　${u.group}　/　第 ${num(u)} 课</div>
+    area.innerHTML=`<div class="study-crumb"><a href="/learn">← AI 学习中心</a>　/　${stage?'<a href="/learn?stage='+(stage.index+1)+'">阶段 '+(stage.index+1)+' · '+stage.title+'</a>':u.group}　/　第 ${num(u)} 课</div>
     <div class="study-columns"><article class="lesson">
      <div class="tile-line"><span class="kicker">${u.level}　·　约 ${u.minutes} 分钟</span>${u.scene?'<a class="mobile-launch" data-trial href="'+u.scene+'">三维试飞 →</a>':u.experiment===false?'<a class="mobile-launch" href="/lab">虚拟实验室 →</a>':'<a class="mobile-launch" href="'+launch(u)+'">动手实验 →</a>'}</div>
      <h1>${u.title}</h1><p class="lead">${u.concept}</p>
+     ${u.id==="mcu-boards"?'<div class="study-actions">'+ordered.filter(v=>v.group==="芯片专题").map(v=>'<a href="'+course(v)+'">'+v.title.split("：")[0]+' →</a>').join("")+'</div>':""}
      ${u.objectives?.length?`<section class="study-goals"><h2>你将学会</h2><ul>${u.objectives.map(x=>'<li>'+x+'</li>').join("")}</ul></section>`:""}
      <h2>工作原理</h2><p>${u.principle}</p>
      ${u.terms?.length?`<section class="study-terms"><h2>关键术语</h2><dl>${u.terms.map(([term,description])=>'<div><dt>'+term+'</dt><dd>'+description+'</dd></div>').join("")}</dl></section>`:""}
@@ -132,6 +180,7 @@
         <circle id="curve-dot" fill="#0964df" stroke="white" stroke-width="2.5" r="5.7"/>
       </svg><figcaption><span>${min} ${suffix}</span><span>${label} →</span><span>${max} ${suffix}</span></figcaption></figure>
       ${u.sceneAngle?'<div class="study-actions"><a class="primary" data-trial></a></div>':""}</section>
+     ${u.program?`<section class="mcu-code"><h2>动手写程序</h2><p>${u.task}</p><pre><code></code></pre><a class="primary" data-practice>带入工作台 →</a></section>`:""}
      ${u.example?`<section class="study-example"><h2>例题拆解</h2><h3>${u.example.title}</h3><ol>${u.example.steps.map(s=>'<li>'+s+'</li>').join("")}</ol><p class="example-result"><strong>结论</strong>　${u.example.result}</p></section>`:""}
      ${u.pitfalls?.length?`<section class="study-pitfalls"><h2>常见误区</h2><ul>${u.pitfalls.map(x=>'<li>'+x+'</li>').join("")}</ul></section>`:""}
      <h2>随堂自测</h2><p>${u.question}</p>
@@ -158,6 +207,11 @@
     $("#curve").setAttribute("d",u.id==="button"?"M8 84H352V8":"M"+samples.join("L"));
     dial.oninput=()=>{
       const v=+dial.value,[x,y]=point(v);
+      if(u.program){
+        const exercise=practice(u,v);
+        $(".mcu-code code").textContent=exercise.code;
+        for(const a of area.querySelectorAll("[data-practice]"))a.href=exercise.url;
+      }
       $("#prediction").textContent=compute(v);$("#setting").textContent=dial.value+" "+suffix;
       if(u.sceneAngle)for(const link of all("[data-trial]")){
         link.href=u.scene+"&tilt="+v;
@@ -204,10 +258,21 @@
       if(online.checked){
         submit.disabled=true;reply.textContent="正在查询…";
         try{
-          const data={question:"请用本课原理解释并提示验证步骤。"+u.principle+" 学生提问 "+q,context:{project:u.title,environment:"Arduino IDE",model:"esp",board:"ESP32"}};
+          const board=u.group==="芯片专题"?u.title.split("：")[0]:"ESP32";
+          const data={question:"学生正在学习《"+u.title+"》。请按"+u.level+"程度讲解，给出一个可验证的小练习，区分网页演示和实物操作。"+u.principle+" 学生提问 "+q,context:{project:u.title,environment:board==="ESP32"?"Arduino IDE":"",model:board==="ESP32"?"esp":"",board}};
           const result=pages?await (await import("/assistant-provider.js?v=public2")).askOnline(data):await vault.request("/api/assistant/chat","POST",data);
           if(result.text){reply.textContent=result.text;return}
         }catch(e){fallback=pages?e.message:"在线服务暂不可用。"}finally{submit.disabled=false}
+      }
+      if(/^(?:请问|这里|这个实验|本课|请教我)?(?:怎么接线|如何接线|怎么接|接线|接法)[？?。]*$/.test(q)){
+        const wiring=lookup(u.related)||u;
+        reply.textContent=fallback+"本机参考 · "+wiring.lab+"\n"+(wiring.hint||wiring.task);
+        return;
+      }
+      const term=u.terms?.find(([word])=>q.toLowerCase().includes(word.toLowerCase()));
+      if(term&&/是什么|什么意思|解释|含义/.test(q)){
+        reply.textContent=fallback+term[0]+" · "+term[1]+"。\n"+u.deep[0][1];
+        return;
       }
       const terms=q.toLowerCase().match(/[a-z0-9]+/g);
       const words=[...(terms||[]).filter(Boolean),...Array.from(q.matchAll(/(?=([\u4e00-\u9fff]{2}))/g),m=>m[1])];

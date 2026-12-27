@@ -56,7 +56,7 @@ try{
     assert.ok(await q("[data-record]").isDisabled());
     assert.match(await q("[data-circuit]").textContent(),/接通/);
   }
-  console.log(all,"guided runs and wiring challenges passed.");
+  console.log(labTiles,"guided runs and wiring challenges passed.");
   await go(pairs[0][1]);await q("[data-back]").click();
   await q('.device.esp [data-pin$=":D18"]').click();await q(".device.resistor220 .pin").first().click();
   await q("[data-start]").click();await p.waitForTimeout(230);await q(".experiment-strip button").click();

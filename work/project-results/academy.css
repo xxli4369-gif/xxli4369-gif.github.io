@@ -38,7 +38,44 @@ html[data-pages] .header-row{justify-content:space-between}
 .lab-feature .study-art svg{color:#6ec5c9}
 .lab-feature .kicker{color:#087778}
 .study-filter{margin:32px 0 22px;flex-wrap:wrap}
+.mcu-path{margin:28px 0}
+.mcu-path header,.mcu-heading{display:flex;align-items:baseline;gap:10px 18px;flex-wrap:wrap}
+.mcu-path header{justify-content:space-between;margin-bottom:14px}
+.mcu-path h2,.mcu-heading h2{font-size:20px}
+.mcu-path header span,.mcu-heading p{font-size:14px;color:var(--muted)}
+.mcu-steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.mcu-steps button{display:grid;gap:4px;text-align:left;border:1px solid #dce6f2;border-radius:15px;padding:14px 16px;background:white;color:var(--ink)}
+.mcu-steps button:hover,.mcu-steps [aria-pressed=true]{background:#f3f8ff;border-color:#498ce9}
+.mcu-steps span{color:#1164cb;font:600 13px ui-monospace,monospace}
+.mcu-steps strong{font-size:16px;line-height:1.65}
+.mcu-steps small{font-size:12px;color:#57708d}
+.mcu-steps progress{display:block;appearance:none;height:4px;border:0;width:100%;min-width:0;background:#e6effb;border-radius:5px;overflow:hidden;margin-top:6px}
+.mcu-steps progress::-webkit-progress-bar{background:#e6effb}
+.mcu-steps progress::-webkit-progress-value{background:#1472e7}
+.mcu-heading{grid-column:1/-1;margin-top:12px}
+.mcu-heading:first-child{margin-top:0}
+.mcu-code pre{border:1px solid #dce8f8;background:#f5f9ff;color:#133b6b;font:14px/1.75 ui-monospace,Consolas,monospace;border-radius:14px;overflow:auto;padding:16px;margin:14px 0}
+.mcu-code code{font:inherit}
+@media(max-width:990px){.mcu-steps{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:610px){
+ .mcu-steps{gap:7px}
+ .mcu-steps button{padding:10px 7px;gap:2px;border-radius:11px}
+ .mcu-steps strong{font-size:clamp(12px,3.4vw,15px)}
+ .mcu-path header span,.mcu-heading p{font-size:13px}
+ .mcu-path header,.mcu-heading{gap:5px 10px}
+ .mcu-code pre{font-size:12px;padding:12px}
+}
 .study-inputs{gap:10px}
+#learn .study-feature h2{text-wrap:balance}
+#learn .study-inputs{flex-wrap:wrap;max-width:100%}
+#learn .study-inputs select{max-width:150px}
+#learn .study-inputs .search{flex:1;min-width:210px}
+@media(max-width:610px){
+ #learn .study-inputs select{width:calc(50% - 5px);max-width:none}
+ #learn .study-inputs .search{flex-basis:100%}
+ #learn .study-filter .tabs{display:flex;flex-wrap:wrap}
+ #learn .mcu-heading h2{font-size:18px}
+}
 .study-inputs select{font-size:14px;background:white}
 .study-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
 .study-tile,.lab-card,.side-note,.team-stage section,.study-stats>div{border:1px solid var(--line);border-radius:20px;background:white;padding:23px;box-shadow:0 3px 10px #00286204}

@@ -15,7 +15,7 @@ try{
   const waitRate=sign=>p.waitForFunction(s=>s*Number(document.querySelectorAll(".we-running .we-flight-metrics strong")[2]?.textContent)>25,sign);
   await page("/learn");
   await q(".study-tile").waitFor();
-  await p.getByRole("button",{name:"飞行动力学",exact:true}).click();
+  await p.getByLabel("按知识方向筛选").selectOption("飞行动力学");
   assert.equal(await p.locator(".study-tile").count(),4);
   await click('a[href*="lesson=rotor-moment"]');
   await q(".dial-box input").waitFor();

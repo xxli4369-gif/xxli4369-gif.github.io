@@ -43,20 +43,29 @@ window.attachBenchGuide=function({root,query,serialize,owner,monitorSnapshot,tog
   for(const el of [q("[data-files]"),q("[data-project-name]")])el.addEventListener("click",showTasks);
   if(serialize().review?.length)q("[data-files]").textContent="项目 · 任务";
 
-  const u=lookup(query.get("lab"));
-  if(!u||!preset.wires.length)return;
+  const base=lookup(query.get("lab"));
+  if(!base?.route||!preset.wires.length)return;
   const initial=serialize(),challenge=query.has("challenge")&&fresh;
-  const expected=new URL(u.route,location.origin);
+  const expected=new URL(base.route,location.origin);
   const correctProject=doc=>expected.pathname==="/create"?doc.type==="create"&&
     ["example","input","output"].every((k,i)=>(doc[k]||null)===expected.searchParams.get(["example","in","out"][i])):doc.type===expected.pathname.slice(1);
   if(!correctProject(initial))return;
+  const task=lookup(query.get("practice"));
+  const useTask=fresh&&!challenge&&task?.program&&task.related===base.id&&
+    !["cloud","handoff","project","rules"].some(k=>query.has(k))&&initial.ide==="arduino";
+  const u=useTask?{...task,watch:task.task,task:task.concept,hint:base.hint}:base;
+  if(useTask){
+    const editor=q("[data-sketch]");
+    editor.value=Academy.practice(task,query.get("value")).code;
+    editor.dispatchEvent(new Event("input",{bubbles:true}));
+  }
   if(challenge){
     const index=preset.wires.findIndex(([key,pin])=>key==="esp"&&/^(D\d+|TX2|RX2)$/.test(pin));
     isolate(Math.max(0,index));
   }
   const strip=mount("div","experiment-strip",`<a href="/lab">‹ 实验室</a><b>${u.lab}</b><span></span><button>实验手册　→</button>`);
   header.after(strip);const status=strip.querySelector("span");
-  const dialog=mount("dialog","experiment-manual",`<header><a href="${course(u)}" target="_blank" rel="noopener">第 ${u.index+1} 课 · 查看原理 ↗</a><button aria-label="关闭实验手册" data-back>×</button></header>
+  const dialog=mount("dialog","experiment-manual",`<header><a href="${course(u)}" target="_blank" rel="noopener">第 ${Academy.ordered.findIndex(v=>v.id===u.id)+1} 课 · 查看原理 ↗</a><button aria-label="关闭实验手册" data-back>×</button></header>
     <h2>${u.lab}</h2><p>${u.task}</p>
     <section><h3>01　${challenge?"补上缺失的导线":"核对接线"}</h3>
     <p data-circuit></p><details><summary>查看排查提示</summary><p>${u.hint}</p><ul></ul></details></section>
