@@ -2,6 +2,7 @@ import {geometry} from "./mesh-tools.js";
 import {rotationOf,wheelLayout} from "./assembly.js";
 import * as T from "./three.module.min.js";
 import {clamp} from "./stage-model.js";
+import {rotorFrame,rotorDiameter} from "./world-model.js";
 export function sceneView(canvas){
  const G=new T.WebGLRenderer({canvas,antialias:true,alpha:false});G.setPixelRatio(Math.min(devicePixelRatio,1.65));
  G.setClearColor(0xeff4fa);
@@ -19,6 +20,7 @@ export function sceneView(canvas){
  }
  const blue=0x0a73ed,ink=0x1c3756,steel=0x6a849d,white=0xf8fdff,base=0xdde9f6,orange=0xff912c;
  const geo={box:new T.BoxGeometry(),cyl:new T.CylinderGeometry(.5,.5,1,32),ball:new T.SphereGeometry(.5,20,14),ring:new T.TorusGeometry(.47,.026,8,44)};
+ geo.cone=new T.ConeGeometry(.5,1,16);
  const edge=new T.EdgesGeometry(geo.box);
  const sun=new T.DirectionalLight(0xfffaff,2.15);sun.position.set(-3,9,5);scene.add(sun,new T.HemisphereLight(0xffffff,0xa7bfd6,1.94));
  const mats=new Map();
@@ -177,10 +179,16 @@ export function sceneView(canvas){
      for(let i=0;i<4;i++)box(b,steel,-.083+i*.032,.814,0,.014,.012,.126);
      cyl(b,ink,.17,.42,0,.076,.06,.076).rotation.z=Math.PI/2;
      // Draw in metres, outside the stretched body group, for circular rotors.
-     const rot=[],D=o.propD;
+     const rot=[],D=rotorDiameter(o);
      for(const mount of o.rotorLayout){
-       const x=mount.x*o.w,z=mount.z*o.d,hub=group(g,x,.32*o.h,z);
-       box(g,ink,x/2,-.1*o.h,z/2,Math.hypot(x,z),.16*o.h,.22*D).rotation.y=-Math.atan2(z,x);
+       const {offset,axis}=rotorFrame(o,mount);
+       const hub=group(g);hub.position.copy(offset);
+       hub.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis);
+       const root=new T.Vector3(0,-.1*o.h,0);
+       const arm=offset.clone().addScaledVector(axis,-.42*o.h).sub(root);
+       const beam=box(g,ink,0,0,0,arm.length(),.16*o.h,.22*D);
+       beam.position.copy(root).addScaledVector(arm,.5);
+       if(arm.lengthSq())beam.quaternion.setFromUnitVectors(new T.Vector3(1,0,0),arm.normalize());
        const accent=mount.spin>0?blue:orange;
        cyl(hub,ink,0,-.255*o.h,0,.26*D,.39*o.h,.26*D);
        cyl(hub,accent,0,-.12*o.h,0,.37*D,.118*o.h,.37*D);
@@ -195,10 +203,16 @@ export function sceneView(canvas){
        cyl(hub,white,0,.028*D,0,.125*D,.046*D,.125*D);
        const fault=shape("ring",hub,0xee362d,0,.01,0,D*1.12,D*1.12,D*1.2);
        fault.rotation.x=Math.PI/2;
-       rot.push({blade,ring,fault});
+       const arrow=group(hub,0,.07*D,0);
+       cyl(arrow,0x008974,0,.42,0,.043*D,.84,.043*D);
+       shape("cone",arrow,0x008974,0,.9,0,.16*D,.2,.16*D);
+       rot.push({blade,ring,fault,arrow});
      }
-     change=()=>rot.forEach(({blade,ring,fault},i)=>{
+     change=()=>rot.forEach(({blade,ring,fault,arrow},i)=>{
        blade.rotation.y=t.phases?.[i]||0;
+       const fraction=t.rigid?(t.rotorLift?.[i]||0)*rot.length/Math.max(.01,o.mass*model.doc.gravity):1;
+       arrow.visible=fraction>.02;
+       arrow.scale.y=clamp(fraction,.15,2)*D*1.25;
        fault.visible=!!t.cutRotors?.has(i)||!!t.lostPins?.[o.rotorLayout[i].channel];ring.visible=!fault.visible;
      });
    }else if(k==="belt"){

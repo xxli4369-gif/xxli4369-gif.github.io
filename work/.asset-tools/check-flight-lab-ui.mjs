@@ -1,0 +1,72 @@
+import {chromium} from "playwright-core";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+const base=process.env.TEST_BASE||"http://127.0.0.1:8771";
+const browser=await chromium.launch({channel:"msedge",args:["--enable-unsafe-swiftshader"]});
+try{
+  const p=await browser.newPage({viewport:{width:1390,height:865}}),errors=[];
+  p.setDefaultTimeout(25000);p.on("pageerror",e=>errors.push(e.message));
+  const page=path=>p.goto(base+path,{waitUntil:"domcontentloaded"});
+  const q=s=>p.locator(s).first(),click=s=>q(s).click(),run=()=>click(".we [data-play]");
+  const shot=async label=>{if(process.env.FLIGHT_QA)await p.screenshot({path:process.env.FLIGHT_QA+"/"+label+".png"})};
+  const hud=".we-flight-hud",metrics=()=>p.locator(".we-flight-metrics strong").allTextContents();
+  const fits=async s=>assert.ok(await q(s).evaluate(e=>e.clientWidth>0&&e.scrollWidth<=e.clientWidth+1),s);
+  const mode=m=>click('[data-axis-mode="'+m+'"]');
+  const waitRate=sign=>p.waitForFunction(s=>s*Number(document.querySelectorAll(".we-running .we-flight-metrics strong")[2]?.textContent)>25,sign);
+  await page("/learn");
+  await q(".study-tile").waitFor();
+  await p.getByRole("button",{name:"飞行动力学",exact:true}).click();
+  assert.equal(await p.locator(".study-tile").count(),4);
+  await click('a[href*="lesson=rotor-moment"]');
+  await q(".dial-box input").waitFor();
+  assert.equal(await q("#prediction").innerText(),"0.674 N·m");
+  await shot("flight-course");
+  await q(".dial-box input").fill("-10");
+  assert.equal(await q("#prediction").innerText(),"-0.674 N·m");
+  await click("[data-answer='0']");await q(".answers .yes").waitFor();
+  await click(".dial-box [data-trial]");
+  await q(hud).waitFor();await q('.we-canvas canvas[aria-label="三维场景画布"]').waitFor();
+  assert.deepEqual(await metrics(),["3753","-0.674","90.4"]);
+  assert.equal(await q('[aria-label="螺旋桨模型"]').inputValue(),"apc97");
+  await mode("radial");assert.deepEqual((await metrics()).slice(0,2),["3833","0.000"]);
+  await mode("upright");assert.deepEqual((await metrics()).slice(0,2),["3727","0.000"]);
+  await mode("swirl");assert.equal((await metrics())[1],"0.674");
+  await click(".we [data-undo]");assert.equal((await metrics())[1],"0.000");
+  await mode("reverse");
+  await run();await waitRate(-1);
+  console.log("Reverse (N, Nm, deg/s)",await metrics());
+  await run();await mode("swirl");await run();await waitRate(1);
+  await p.waitForFunction(()=>Number(document.querySelector(".we [data-state]").textContent.match(/([\d.]+) s/)?.[1])>1);
+  await click("[data-physics-pause]");await shot("flight-instruments");
+  const download=p.waitForEvent("download");await p.getByRole("button",{name:"导出运行数据 CSV"}).click();
+  const csv=await readFile(await (await download).path(),"utf8"),rows=csv.trim().split(/\r?\n/);
+  const keys=rows[0].replaceAll('"',"").split(","),last=rows.at(-1).split(",").map(Number);
+  const value=key=>{assert.ok(keys.includes(key),key);return last[keys.indexOf(key)]};
+  assert.ok(value("竖直推力 N")>8&&value("机身偏航力矩 N·m")>.6&&value("偏航角速度 °/s")>30);
+  assert.equal(value("超出静推数据范围 0/1"),0);
+  assert.ok(value("旋翼电功率 W")>90);console.log("Forward (N, Nm, deg/s)",await metrics());
+  await run();
+  for(const [field,v] of [["rotor-y","0.04"],["tilt","17"],["azimuth","-59"]]){
+    const input=q('[data-key="'+field+'"]');await input.fill(v);await input.blur();
+    assert.equal(await input.inputValue(),v);
+  }
+  await click(".we [data-back]");await click("[data-stage-open]");await click(".we-tree [data-obj=w1]");
+  assert.equal(await q('[data-key="rotor-y"]').inputValue(),"0.04");
+  assert.equal(await q('[data-key="tilt"]').inputValue(),"17");
+  assert.equal(await q('[data-key="azimuth"]').inputValue(),"-59");
+  await q('[aria-label="螺旋桨模型"]').selectOption("manual");
+  assert.equal(await q('[data-key="propD"]').inputValue(),"0.23");
+  await p.setViewportSize({width:390,height:844});
+  for(const id of ["thrust","response","moment","vector"]){
+    await page("/learn?lesson=rotor-"+id);await q(".lab-card [data-trial]").waitFor();
+    await fits("html");await fits(".dial-box");await fits(".lab-card");
+    await p.waitForFunction(()=>document.querySelector(".lab-card img")?.naturalWidth>0);
+  }
+  await q(".dial-box input").fill("27");await click(".dial-box [data-trial]");
+  await q(hud).waitFor();await fits(hud);await click(".we [data-props]");await fits(".we-side");
+  assert.equal(await q('[data-key="tilt"]').inputValue(),"27");
+  await click(".we [data-props]");await mode("swirl");await run();await waitRate(1);await fits(hud);
+  assert.ok(Number((await metrics())[1])>.3);
+  await shot("flight-phone");
+  assert.deepEqual(errors,[]);console.log("OK: lesson to scene, CSV, axes, mounting height, manual mode, mobile");
+}finally{await browser.close()}

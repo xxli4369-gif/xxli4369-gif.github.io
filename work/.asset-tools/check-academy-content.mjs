@@ -11,14 +11,23 @@ await import(new URL("../project-results/academy.js", import.meta.url));
 
 const { units, lookup, course, launch } = globalThis.window.Academy;
 assert.ok(Array.isArray(units));
-assert.equal(units.length, 34, "14 hands-on labs + 20 professional seminars");
+assert.ok(units.length >= 38, "14 hands-on labs + at least 24 professional seminars");
 assert.equal(new Set(units.map((u) => u.id)).size, units.length, "lesson ids must be unique");
 assert.ok(new Set(units.map((u) => u.group)).size >= 9, "new knowledge directions are present");
 
 const labs = units.filter((u) => u.experiment !== false);
 const seminars = units.filter((u) => u.experiment === false);
 assert.equal(labs.length, 14, "the original 14 wiring labs remain valid");
-assert.equal(seminars.length, 20, "20 professional topics were added");
+assert.ok(seminars.length >= 24);
+for(const id of ["rotor-thrust","rotor-vector","rotor-moment","rotor-response"]){
+  const u=lookup(id);
+  assert.match(u.scene,/^\/create\?example=quad&stage=world&rotors=6/);
+  assert.equal(u.group,"飞行动力学");
+}
+assert.equal(lookup("rotor-moment").dial[6](-10),"-0.674 N·m");
+assert.equal(lookup("rotor-vector").dial[6](20),"8.560 N");
+assert.equal(lookup("rotor-thrust").dial[6](5044),"2.586 N");
+assert.equal(lookup("rotor-response").dial[6](140),"36.79 %");
 const serialized = units.reduce((n, u) => n + JSON.stringify(u).length, 0);
 assert.ok(serialized > 30000, "substantial new content exists: " + serialized);
 

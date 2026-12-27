@@ -220,3 +220,19 @@
 #studio-workbench .we .we-rotor-faults button{padding:6px 2px;min-width:0;font-size:12px;font-variant-numeric:tabular-nums;background:white;color:#134985;border:1px solid #b4d0f2}
 #studio-workbench .we .we-rotor-faults button[aria-pressed=true]{color:#ab3017;border-color:#f3b29d;background:#fff1eb}
 #studio-workbench .we .we-rotor-faults small{display:block;margin-top:3px;font-size:11px;color:inherit;line-height:1.25}
+#studio-workbench .we .we-flight-hud{box-sizing:border-box;width:min(390px,100%);padding:7px;border-radius:16px;background:#112e49f5;color:#fff;box-shadow:0 6px 20px #0b254824;font-variant-numeric:tabular-nums}
+#studio-workbench .we .we-axis-presets{display:grid;grid-template-columns:.7fr 1fr 1.1fr 1.1fr;gap:3px;pointer-events:auto;background:#294761;border-radius:11px;padding:3px}
+#studio-workbench .we .we-axis-presets button{min-width:0;background:none;border:0;border-radius:8px;color:#e1f2ff;font-size:12px;min-height:32px;padding:4px 0;white-space:nowrap}
+#studio-workbench .we .we-axis-presets button:hover{background:#385c7a}
+#studio-workbench .we .we-axis-presets button[aria-pressed=true]{background:#8af1d3;color:#0e3b43;font-weight:bold}
+#studio-workbench .we .we-flight-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:6px 0 2px;text-align:center;line-height:1.45}
+#studio-workbench .we .we-flight-metrics div+div{border-left:1px solid #ffffff2b}
+#studio-workbench .we .we-flight-metrics span{display:block;font-size:11px;color:#c1d6e9}
+#studio-workbench .we .we-flight-metrics strong{font-size:16px;color:white;overflow-wrap:anywhere}
+#studio-workbench .we .we-flight-metrics small{color:#90e8d8;margin-left:4px;font-size:11px}
+#studio-workbench .we .we-foot:has(.we-flight-hud) [data-message]:empty{display:none}
+@media(max-height:560px){
+ #studio-workbench .we .we-flight-hud{width:min(320px,100%);padding:4px}
+ #studio-workbench .we:not(.we-running) .we-flight-metrics{display:none}
+ #studio-workbench .we .we-foot:has(.we-flight-hud){bottom:5px;gap:4px}
+}

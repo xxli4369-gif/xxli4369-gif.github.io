@@ -31,14 +31,14 @@ export function rotorPreset(count=4){
  // Preserve the original FL, FR, RL, RR order, moment arms and spin signs.
  if(count===4)return rotorPins.map((_,channel)=>{
    const x=channel<2?1:-1,z=channel%2?1:-1;
-   return {x:x*.293,z:z*.293,spin:x*z,channel};
+   return {x:x*.293,z:z*.293,y:.32,tilt:0,azimuth:0,spin:x*z,channel};
  });
  return Array.from({length:count},(_,i)=>{
    const angle=(i-.5)*2*Math.PI/count;
    const x=.36*Math.cos(angle),z=.36*Math.sin(angle);
    // Opposite side mounts on the Z axis use opposite diagonal channels.
    const rear=Math.abs(x)<1e-8?z<0:x<0;
-   return {x:+x.toFixed(8),z:+z.toFixed(8),spin:i%2?1:-1,channel:(rear?2:0)+(z>1e-8?1:0)};
+   return {x:+x.toFixed(8)||0,z:+z.toFixed(8)||0,y:.32,tilt:0,azimuth:0,spin:i%2?1:-1,channel:(rear?2:0)+(z>1e-8?1:0)};
  });
 }
 function normalizeRotors(raw){
@@ -46,9 +46,66 @@ function normalizeRotors(raw){
  return rotorPreset(raw.length).map((base,i)=>{
    const r=raw[i];
    return {x:num(r?.x,-.5,.5,base.x),z:num(r?.z,-.5,.5,base.z),
+     y:num(r?.y,-.5,.5,base.y),tilt:num(r?.tilt,0,45,0),azimuth:num(r?.azimuth,-180,180,0),
      spin:[-1,1].includes(r?.spin)?r.spin:base.spin,
      channel:Number.isInteger(r?.channel)&&r.channel>=0&&r.channel<4?r.channel:base.channel};
  });
+}
+// Body coordinates: +X forward, +Y up, +Z right. Clockwise azimuth from +X.
+export function rotorFrame(o,m){
+ const tilt=m.tilt*deg,a=m.azimuth*deg;
+ return {offset:new Vector3(m.x*o.w,m.y*o.h,m.z*o.d),
+   axis:new Vector3(Math.sin(tilt)*Math.cos(a),Math.cos(tilt),Math.sin(tilt)*Math.sin(a))};
+}
+export function setRotorAxes(o,mode,angle){
+ if(!["upright","radial","swirl","reverse"].includes(mode))return;
+ for(const m of o.rotorLayout){
+   const az=Math.atan2(m.z*o.d,m.x*o.w)/deg+(mode==="swirl"?-90:mode==="reverse"?90:0);
+   m.tilt=mode==="upright"?0:num(angle,0,45,mode==="radial"?20:10);
+   m.azimuth=mode==="upright"?0:+(((az+540)%360)-180).toFixed(6);
+ }
+}
+// Brandt et al., UIUC Propeller Database Vol. 1, APC Sport 9x7 static sweep.
+// Eight knots; check-flight-lab checks against unused RPMs. Nominal diameter.
+export const propSource="https://m-selig.ae.illinois.edu/props/volume-1/data/apcsp_9x7_static_kt1009.txt";
+const static97=[[2489,.0985,.0652],[3083,.1016,.0640],[3631,.1033,.0621],[4182,.1065,.0617],
+ [5044,.1094,.0606],[5582,.1114,.0592],[6147,.1128,.0586],[6704,.1137,.0580]];
+export const rotorDiameter=o=>o.propCurve==="apc97"?.2286:o.propD;
+export function propellerPoint(o,rpm,density){
+ const n=rpm/60,D=rotorDiameter(o);
+ let {ct,cp}=o,outside=false;
+ if(o.propCurve==="apc97"){
+   const rows=static97,x=clamp(rpm,rows[0][0],rows.at(-1)[0]);
+   outside=x!==rpm&&rpm>0;
+   let i=1;
+   while(rows[i][0]<x)i++;
+   const a=rows[i-1],b=rows[i],k=(x-a[0])/(b[0]-a[0]);
+   ct=a[1]+k*(b[1]-a[1]);cp=a[2]+k*(b[2]-a[2]);
+ }
+ return {ct,cp,outside,thrust:ct*density*n*n*D**4,watts:cp*density*n**3*D**5};
+}
+// Level, equal speed, free air. Vertical force balance alone does not imply hover.
+export function flightBalance(o,doc){
+ const frames=o.rotorLayout.map(m=>rotorFrame(o,m));
+ const slope=(doc.slope||0)*deg,weight=o.mass*doc.gravity*Math.cos(slope);
+ const projection=frames.reduce((s,r)=>s+r.axis.y,0);
+ if(!doc.density&&weight)return null;
+ const target=weight/projection;
+ let lo=0,hi=weight?60*Math.sqrt(target/(doc.density*.01*rotorDiameter(o)**4)):0;
+ for(let i=0;i<44;i++){
+   const rpm=(lo+hi)/2;
+   if(propellerPoint(o,rpm,doc.density).thrust<target)lo=rpm;else hi=rpm;
+ }
+ const point=propellerPoint(o,hi,doc.density),force=new Vector3(),moment=new Vector3();
+ frames.forEach(({offset,axis},i)=>{
+   const f=axis.clone().multiplyScalar(point.thrust);
+   force.add(f);moment.add(offset.cross(f));
+   if(hi>0)moment.addScaledVector(axis,-o.rotorLayout[i].spin*point.watts/(2*Math.PI*hi/60));
+ });
+ // Rapier's slope tilts gravity toward world −X. Compare in world coordinates.
+ const horizontal=force.clone().applyAxisAngle(new Vector3(0,1,0),-o.yaw*deg);
+ horizontal.x-=o.mass*doc.gravity*Math.sin(slope);
+ return {rpm:hi,force,moment,residual:Math.hypot(horizontal.x,horizontal.z),outside:point.outside,power:point.watts*frames.length/o.efficiency};
 }
 export function senses(p){
  const k=p.model.key;
@@ -100,7 +157,10 @@ export function object(kind,id,props={}){
   sensor:str(props.sensor),motion:Object.hasOwn(actions,props.motion)?props.motion:"fixed",
   reverse:props.reverse===true,solid:typeof props.solid==="boolean"?props.solid:["box","wall","cyl","ball","tank","lift","plate","belt","door"].includes(kind)};
   o.hardware=str(props.hardware);
-  if(kind==="flight")o.rotorLayout=normalizeRotors(props.rotorLayout);
+  if(kind==="flight"){
+    o.rotorLayout=normalizeRotors(props.rotorLayout);
+    o.propCurve=props.propCurve==="apc97"?"apc97":"manual";
+  }
   o.form=["part","battery","servo","motor","pump"].includes(props.form)?props.form:"";
   if(Array.isArray(props.mesh)&&props.mesh.length>=9&&props.mesh.length<=180000&&props.mesh.length%9===0&&props.mesh.every(n=>Number.isFinite(n)&&Math.abs(n)<=.501))o.mesh=props.mesh;
   o.material=Object.hasOwn({abs:1,pla:1,acrylic:1,carbon:1,wood:1,rubber:1,foam:1,glass:1,aluminum:1,steel:1},props.material)?props.material:"";

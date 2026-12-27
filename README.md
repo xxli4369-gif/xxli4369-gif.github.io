@@ -19,7 +19,8 @@
 
 ## 课程与虚拟实验
 
-- [AI 学习中心](https://xxli4369-gif.github.io/learn/)现有 34 门课程：14 节带配套接线实验的动手课，加上 20 节专业专题（欧姆定律与功率、串并联与基尔霍夫、RC 时间常数、二极管、三极管开关、MOSFET、运放、LDO/Buck、补码、定时器、UART/SPI、采样定理、传感器校准、误差预算、数字滤波、PID、电池内阻、齿轮比）。专题页含学习目标、关键术语、两段深度讲解、例题拆解、常见误区和进阶自测；拖动参数可观察理想关系曲线，完成自测后可以进入相关电路。
+- [AI 学习中心](https://xxli4369-gif.github.io/learn/)现有 38 门课程，含 14 节带配套接线实验的动手课和 24 节专业专题（欧姆定律与功率、串并联与基尔霍夫、RC 时间常数、二极管、三极管开关、MOSFET、运放、LDO/Buck、补码、定时器、UART/SPI、采样定理、传感器校准、误差预算、数字滤波、PID、电池内阻、齿轮比、飞行动力学等）。专题页含学习目标、关键术语、两段深度讲解、例题拆解、常见误区和进阶自测；拖动参数可观察理想关系曲线，完成自测后可以进入相关电路。
+- [六桨为什么会偏航](https://xxli4369-gif.github.io/learn/?lesson=rotor-moment)可把课程滑块的正负倾角带入[三维试飞](https://xxli4369-gif.github.io/create/?example=quad&stage=world&rotors=6&axis=swirl&prop=apc97)。在竖直、径向外倾和两种切向倾斜间对照，记录转速、竖直推力、偏航力矩和角速度。APC Sport 9×7 可选曲线取自 [UIUC 螺旋桨数据库](https://m-selig.ae.illinois.edu/props/propDB.html)，只用于静推近似。
 - [虚拟实验室](https://xxli4369-gif.github.io/lab/)提供跟做实验和缺线挑战。进入[第一课的挑战](https://xxli4369-gif.github.io/create/?in=clock&out=redled&lab=led&challenge=1)，补回缺线，运行程序，打开「实验手册」采样并写下观察。实验记录表明参考接线和当前程序通过运行检查，实验结论由学习者判断。
 - [个人中心](https://xxli4369-gif.github.io/profile/)按当前浏览器和登录身份显示学习足迹，清理浏览器前可导出笔记。学习中心默认提供本机指引。可勾选「使用在线 AI」将问题和本课原理发送给模型。
 - [团队协作](https://xxli4369-gif.github.io/team/)支持 JSON 文件交接、版本差异统计和分工评审。在工作台的「项目」菜单中导出文件，选择文件并添加任务，导出交接副本。队友导入后可以勾选任务，修改电路并再次导出。交接由成员自行传递文件，未提供多人实时编辑。

@@ -4,7 +4,7 @@ import R from "./rapier.mjs";
 import {Quaternion,Euler,Vector3,SphereGeometry,CylinderGeometry} from "./three.module.min.js";
 import {clamp} from "./stage-model.js";
 import {Vector3 as V} from "./three.module.min.js";
-import {sample} from "./world-model.js";
+import {sample,rotorFrame,rotorDiameter,propellerPoint} from "./world-model.js";
 await R.init();
 const center=t=>({x:t.x,y:t.y+t.o.h/2,z:t.z});
 import {rotationOf as rotation} from "./assembly.js";
@@ -90,6 +90,7 @@ export function createPhysics(scene){
      const p=body.translation(),v=body.linvel(),q=body.rotation();
      t.x=p.x;t.y=p.y-t.o.h/2;t.z=p.z;t.quat.set(q.x,q.y,q.z,q.w);
      t.speed=Math.hypot(v.x,v.y,v.z);t.verticalSpeed=v.y;
+     if(t.o.kind==="flight")t.yawRate=axis("y").applyQuaternion(t.quat).dot(body.angvel())*180/Math.PI;
      t.yaw=-new Euler().setFromQuaternion(t.quat,"YZX").y;
      t.hit="";t.onFloor=false;
      const contacts=[];
@@ -244,34 +245,38 @@ export function applyForces(scene,t,body,dir,dt){
  t.airForce=speed*drag;
  if(t.airForce>1e-5)body.addForce(v.multiplyScalar(-drag),true);
  if(o.kind!=="flight")return;
- const up=axis("y").applyQuaternion(t.quat);
  const voltage=t.bus??0,enabled=voltage>=8.8&&voltage<=13.1;
- t.lift=0;t.electricPower=0;t.yawTorque=0;
- const mounts=o.rotorLayout;
+ t.lift=0;t.electricPower=0;t.yawTorque=0;t.propOutside=false;
+ const mounts=o.rotorLayout,D=rotorDiameter(o);
+ const frames=t.rotorFrames??=mounts.map(m=>rotorFrame(o,m));
+ const moment=t.rotorMoment??=new V(),force=t.rotorForce??=new V();
+ moment.set(0,0,0);force.set(0,0,0);
  const rotor=t.rotors??=Array(mounts.length).fill(0),angles=t.phases??=Array(mounts.length).fill(0);
  const thrust=t.rotorLift??=Array(mounts.length).fill(0);
  for(let i=0;i<mounts.length;i++){
-   const {x,z,spin,channel}=mounts[i];
+   const {spin,channel}=mounts[i],{offset,axis:shaft}=frames[i];
    const powered=enabled&&!t.cutRotors?.has(i);
    const target=powered?(t.pwm?.[channel]||0)*o.maxRpm*voltage/11.1:0;
    rotor[i]+=(target-rotor[i])*(-Math.expm1(-dt/o.response));
-   const n=rotor[i]/60,D=o.propD;
-   const lift=o.ct*doc.density*n*n*D**4;
-   const watts=o.cp*doc.density*n**3*D**5;
-   const offset=new V(x*o.w,.32*o.h,z*o.d).applyQuaternion(t.quat);
-   const pos=offset.add(point(body));
+   const n=rotor[i]/60,{thrust:lift,watts,outside}=propellerPoint(o,rotor[i],doc.density);
+   t.propOutside||=outside;
+   const pos=offset.clone().applyQuaternion(t.quat).add(point(body));
    const ground=1+.09*Math.exp(-Math.max(0,pos.y)/D);
    thrust[i]=lift*ground;t.lift+=thrust[i];
    if(powered&&target>0)t.electricPower+=watts/o.efficiency;
    angles[i]=(angles[i]+spin*n*Math.PI*2*dt)%(2*Math.PI);
    if(n>1e-4){
-     body.addForceAtPoint(up.clone().multiplyScalar(thrust[i]),pos,true);
+     const local=shaft.clone().multiplyScalar(thrust[i]);
+     moment.add(offset.clone().cross(local));
+     const worldForce=local.applyQuaternion(t.quat);
+     body.addForceAtPoint(worldForce,pos,true);force.add(worldForce);
      const torque=-spin*watts/(2*Math.PI*n);
-     t.yawTorque+=torque;
-     body.addTorque(up.clone().multiplyScalar(torque),true);
+     t.yawTorque+=torque*shaft.y;
+     moment.addScaledVector(shaft,torque);
+     body.addTorque(shaft.clone().applyQuaternion(t.quat).multiplyScalar(torque),true);
    }
  }
- t.vertical=t.lift*up.y;
+ t.vertical=force.y;t.horizontal=Math.hypot(force.x,force.z);
 }
 
 // ---- Optional Rapier rover: independent chassis, suspension hubs, wheels ----

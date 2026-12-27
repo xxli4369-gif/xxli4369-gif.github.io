@@ -22,7 +22,19 @@
   const params=new URLSearchParams(location.search);
   const done=(u,lab)=>!!state(u)[lab?"passed":"mastered"];
   const date=t=>new Date(t).toLocaleDateString("zh-CN",{month:"numeric",day:"numeric"});
-  const artwork=u=>'<img class="study-part" alt="" src="/parts/'+u.photo+'.webp">';
+  function artwork(u){
+    if(!u.scene)return '<img class="study-part" alt="" src="/parts/'+u.photo+'.webp">';
+    const arms=Array.from({length:6},(_,i)=>`<g transform="rotate(${i*60})">
+      <path d="M0 0V-39" stroke="#244e77" stroke-width="5"/>
+      <circle cy="-39" r="14" stroke="${i%2?"#0779da":"#e47d1a"}" stroke-width="2.6" fill="#f2f9ff"/>
+      <path d="m-8 -43 16 8" stroke="#29496b" stroke-width="4" stroke-linecap="round"/>
+      <circle cy="-39" r="3" fill="#168dcc"/></g>`).join("");
+    const drawing=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120">
+      <circle r="55" fill="#edf6ff"/><g transform="rotate(30)">${arms}</g>
+      <rect x="-14" y="-18" width="28" height="36" rx="7" fill="#0667ce"/>
+      <path d="M0 -12 7 2 0 -1 -7 2Z" fill="#fff"/><path d="M-6 9H6" stroke="#84f3d1" stroke-width="3"/></svg>`;
+    return '<img class="study-part" alt="" src="data:image/svg+xml,'+encodeURIComponent(drawing)+'">';
+  }
   const num=u=>String(u.index+1).padStart(2,"0");
   const poolFor=lab=>lab?units.filter(u=>u.experiment!==false):units;
   function suggested(lab){
@@ -59,7 +71,7 @@
     if(lab){
       const more=el("section","","scene-shelf");
       more.innerHTML='<h2>空间实验</h2><p>把电路放进动态场景，观察运动与反馈。</p><div class="study-actions">'+
-        [["自由搭建","/create?stage=world"],["小车巡航","/car?stage=rover"],["双轴平衡台","/create?example=balance&stage=world"],["机械臂","/create?example=pca9685&stage=arm"],["水箱反馈","/create?example=relay&stage=tank"]].map(([title,url])=>'<a class="secondary" href="'+url+'">'+title+' ↗</a>').join("")+'</div>';
+        [["自由搭建","/create?stage=world"],["小车巡航","/car?stage=rover"],["六桨偏航",lookup("rotor-moment").scene],["双轴平衡台","/create?example=balance&stage=world"],["机械臂","/create?example=pca9685&stage=arm"],["水箱反馈","/create?example=relay&stage=tank"]].map(([title,url])=>'<a class="secondary" href="'+url+'">'+title+' ↗</a>').join("")+'</div>';
       area.append(more);
     }
     area.querySelector(".search").prepend(icon("search"));
@@ -76,7 +88,7 @@
         <span class="tile-state">${done(u,lab)?lab?"已记录 ✓":"已通过 ✓":!lab&&state(u).star?"已收藏":u.minutes+" 分钟"}</span></div>
         <div class="tile-body"><div><h3><a href="${lab?launch(u):course(u)}">${lab?u.lab:u.title}</a></h3>
         <p>${lab?u.task:u.concept}</p></div>${artwork(u)}</div>
-        <div class="tile-actions">${lab?'<a href="'+launch(u)+'">跟做实验 →</a><a href="'+launch(u,true)+'">缺线挑战</a><a href="'+course(u)+'">原理</a>':'<a href="'+course(u)+'">学习本课 →</a>'+(u.experiment===false?(lookup(u.related)?'<a href="'+launch(lookup(u.related))+'">相关实验</a>':'<a href="/lab">虚拟实验室</a>'):'<a href="'+launch(u)+'">进入实验</a>')}</div>
+        <div class="tile-actions">${lab?'<a href="'+launch(u)+'">跟做实验 →</a><a href="'+launch(u,true)+'">缺线挑战</a><a href="'+course(u)+'">原理</a>':'<a href="'+course(u)+'">学习本课 →</a>'+(u.scene?'<a href="'+u.scene+'">三维试飞 →</a>':u.experiment===false?(lookup(u.related)?'<a href="'+launch(lookup(u.related))+'">相关实验</a>':'<a href="/lab">虚拟实验室</a>'):'<a href="'+launch(u)+'">进入实验</a>')}</div>
         </article>`).join("");
       if(!shown.length)empty(listing,"没有匹配的"+noun+"，可以更换关键词或筛选条件。","重置筛选",()=>{search.value="";filter.selectedIndex=0;area.querySelector(".tabs button").click()});
     }
@@ -93,14 +105,17 @@
     document.title=u.title+" · 芯创工坊";
     save(u,{visited:true});
     const related=u.experiment===false&&u.related?lookup(u.related):null;
-    const labPanel=u.experiment===false
+    const labPanel=u.scene
+      ? `<div class="lab-card">${artwork(u)}<span class="kicker">三维实验　${num(u)}</span><h2>${u.lab}</h2><p>${u.task}</p>
+         <a class="primary" data-trial href="${u.scene}">进入六桨试飞 →</a>${u.source?`<a class="secondary" href="${u.source[1]}" target="_blank" rel="noopener noreferrer">${u.source[0]} ↗</a>`:""}</div>`
+      : u.experiment===false
       ? `<div class="lab-card">${artwork(u)}<span class="kicker">专业专题　${num(u)}</span><h2>${u.lab}</h2><p>${u.task}</p>${related?`<a class="primary" href="${launch(related)}">相关实验 · ${related.lab} →</a>`:""}<a class="secondary" href="/lab">打开虚拟实验室 →</a></div>`
       : `<div class="lab-card">${artwork(u)}<span class="kicker">配套实验　${num(u)}</span><h2>${u.lab}</h2><p>${u.task}</p>
       <a class="primary" href="${launch(u)}">进入工作台　→</a>
       <a class="secondary" href="${launch(u,true)}">尝试缺线挑战</a></div>`;
     area.innerHTML=`<div class="study-crumb"><a href="/learn">← AI 学习中心</a>　/　${u.group}　/　第 ${num(u)} 课</div>
     <div class="study-columns"><article class="lesson">
-     <div class="tile-line"><span class="kicker">${u.level}　·　约 ${u.minutes} 分钟</span>${u.experiment===false?'<a class="mobile-launch" href="/lab">虚拟实验室 →</a>':'<a class="mobile-launch" href="'+launch(u)+'">动手实验 →</a>'}</div>
+     <div class="tile-line"><span class="kicker">${u.level}　·　约 ${u.minutes} 分钟</span>${u.scene?'<a class="mobile-launch" data-trial href="'+u.scene+'">三维试飞 →</a>':u.experiment===false?'<a class="mobile-launch" href="/lab">虚拟实验室 →</a>':'<a class="mobile-launch" href="'+launch(u)+'">动手实验 →</a>'}</div>
      <h1>${u.title}</h1><p class="lead">${u.concept}</p>
      ${u.objectives?.length?`<section class="study-goals"><h2>你将学会</h2><ul>${u.objectives.map(x=>'<li>'+x+'</li>').join("")}</ul></section>`:""}
      <h2>工作原理</h2><p>${u.principle}</p>
@@ -115,7 +130,8 @@
         <path id="curve" stroke="#0b70ec" fill="none" stroke-width="2"/>
         <path id="guide-to-value" fill="none" stroke="#337fd4" stroke-width="1.5" stroke-dasharray="3 3"/>
         <circle id="curve-dot" fill="#0964df" stroke="white" stroke-width="2.5" r="5.7"/>
-      </svg><figcaption><span>${min} ${suffix}</span><span>${label} →</span><span>${max} ${suffix}</span></figcaption></figure></section>
+      </svg><figcaption><span>${min} ${suffix}</span><span>${label} →</span><span>${max} ${suffix}</span></figcaption></figure>
+      ${u.sceneAngle?'<div class="study-actions"><a class="primary" data-trial></a></div>':""}</section>
      ${u.example?`<section class="study-example"><h2>例题拆解</h2><h3>${u.example.title}</h3><ol>${u.example.steps.map(s=>'<li>'+s+'</li>').join("")}</ol><p class="example-result"><strong>结论</strong>　${u.example.result}</p></section>`:""}
      ${u.pitfalls?.length?`<section class="study-pitfalls"><h2>常见误区</h2><ul>${u.pitfalls.map(x=>'<li>'+x+'</li>').join("")}</ul></section>`:""}
      <h2>随堂自测</h2><p>${u.question}</p>
@@ -143,6 +159,10 @@
     dial.oninput=()=>{
       const v=+dial.value,[x,y]=point(v);
       $("#prediction").textContent=compute(v);$("#setting").textContent=dial.value+" "+suffix;
+      if(u.sceneAngle)for(const link of all("[data-trial]")){
+        link.href=u.scene+"&tilt="+v;
+        link.textContent="带入 "+v+"° 试飞 →";
+      }
       $("#curve-dot").setAttribute("cx",x);$("#curve-dot").setAttribute("cy",y);
       $("#guide-to-value").setAttribute("d","M8 "+y+"H"+x+"V84");
     };
@@ -195,7 +215,7 @@
         const t=[v.title,v.lab,v.concept,v.principle,v.hint,v.photo,v.formula,...(v.objectives||[]),...(v.terms||[]).flat(),...(v.deep||[]).flat()].join(" ").toLowerCase();
         return [v,words.reduce((sum,word)=>sum+Number(t.includes(word)),v===u ? 0.1 : 0)];
       }).sort((a,b)=>b[1]-a[1])[0][0];
-      reply.textContent=fallback+"本机参考 · "+best.title+"\n"+(/接线|引脚|不亮|故障|怎么接|没反应|接法/.test(q)?best.hint:/公式|计算|多少/.test(q)?best.formula+"\n"+best.why:best.principle);
+      reply.textContent=fallback+"本机参考 · "+best.title+"\n"+(/接线|引脚|不亮|故障|怎么接|没反应|接法/.test(q)?best.hint||best.task:/公式|计算|多少/.test(q)?best.formula+"\n"+best.why:best.principle);
       const link=el("a","查看"+best.title+" →");link.href=course(best);reply.append(link);
     };
   }
@@ -215,7 +235,7 @@
       const d=state(u),tags=[d.star&&"已收藏",d.wrong&&"待复习",d.mastered&&"自测通过",d.passed&&"实验已记录"].filter(Boolean);
       const item=el("section");item.innerHTML=`<div class="tile-line"><span class="number">${num(u)}</span><h3><a href="${course(u)}">${u.title}</a></h3><span>${date(d.updated)}</span></div>
       <p>${tags.join("　·　")||"已浏览"}</p>${d.note?"<p>笔记　"+esc(d.note)+"</p>":""}${d.observation?"<p>观察　"+esc(d.observation)+"</p>":""}
-      ${d.sample?"<p>采样　"+esc(d.sample)+"</p>":""}<a href="${launch(u)}">${u.lab} →</a>`;
+      ${d.sample?"<p>采样　"+esc(d.sample)+"</p>":""}<a href="${u.scene||launch(u)}">${u.lab} →</a>`;
       recordsBox.append(item);
     }
     const reviewKey="xinchuang.review.v1."+(account?.id||"visitor");
