@@ -1,4 +1,5 @@
 import { Quaternion, Euler, Vector3 } from "./three.module.min.js";
+import { releaseMates } from "./mates.js";
 const rad = Math.PI / 180;
 export function rotationOf(t) {
   if (t.quat || t.mountQ) return (t.quat || t.mountQ).clone();
@@ -138,7 +139,7 @@ export function reconcile(doc, A) {
       const q = pq.multiply(orientation(o.bank * rad, o.yaw * rad, o.incline * rad));
       reparent(o, { x: p.x + offset.x, y: p.y + offset.y + (p.h - o.h) / 2, z: p.z + offset.z, quat: q });
       o.parent = p.parent;
-      o.mate = null;
+      releaseMates(o);
     }
     if (retired.has(o.anchor)) {
       o.anchor = "";

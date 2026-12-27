@@ -4,6 +4,7 @@ import {types,actions,slots,colors,isShape,accepts,senses,worldData,object,isBel
 import {clamp,round,modes,compareRun} from "./stage-model.js";
 import {drawMap} from "./stage-map.js";
 import {MATERIALS,materialSpec,materialPatch,estimatedMass,volumeOf} from "./cad-review.js";
+import {releaseMates} from "./mates.js";
 function el(tag,cls,text){
  const node=document.createElement(tag);if(cls)node.className=cls;if(text!=null)node.textContent=text;return node;
 }
@@ -321,7 +322,7 @@ export function mountStage(A){
       else if(v!==initial)change(()=>{
         if(obj.manual&&!obj.manual.includes(k)&&["servoNm","lag","noise","quantum","period","resistance","ke","viscous","gear","efficiency"].includes(k))obj.manual.push(k);
         obj[k]=v;
-        if(obj.mate&&["x","y","z","yaw","bank","incline"].includes(k))obj.mate=null;
+        if((obj.mate||obj.mates?.length)&&["x","y","z","yaw","bank","incline"].includes(k))releaseMates(obj);
         if(k==="w"&&obj.dynamic){
          if(obj.kind==="ball")obj.h=v;
          if(["cyl","ball"].includes(obj.kind))obj.d=v;
@@ -498,7 +499,7 @@ export function mountStage(A){
          const tanks=doc.items.filter(t=>t.kind==="tank"&&tankCavity(t).valid&&!isBelow(doc,t.id,o.id));
          for(const t of tanks)side.append(btn("安装到"+t.name+(tanks.length>1?" · "+t.id:"")+"中部",()=>change(()=>{
            const cavity=tankCavity(t);
-           o.parent=t.id;o.mate=null;o.x=0;o.z=0;
+           o.parent=t.id;releaseMates(o);o.x=0;o.z=0;
            o.y=cavity.bottom+(cavity.h-o.h)/2;
          }),"we-load"));
        }else if(key==="float")side.append(number(o,"level","闭合液位 %",0,100,1));
@@ -509,7 +510,7 @@ export function mountStage(A){
    if(!moving(o)&&!o.dynamic){
      const options=doc.items.filter(p=>!p.dynamic&&!isBelow(doc,p.id,o.id)).map(p=>[p.id,p.name+" · "+p.id]);
       side.append(field("安装到",select("安装到",[["","场地"],...options],o.parent,id=>change(()=>{
-        if(o.parent!==id)o.mate=null;
+        if(o.parent!==id)releaseMates(o);
         attach(o,id);
       }))));
      if(o.parent)side.append(note("当前位置相对于所选物体，跟随它的位移和三轴旋转。"));
@@ -835,7 +836,7 @@ export function mountStage(A){
      const pz=clamp(z+drag.dz,-doc.depth/2,doc.depth/2)-(parent?.z||0);
      const snap=v=>doc.snap?Math.round(v*10)/10:round(v);
       s.o.x=snap(px*Math.cos(yaw)+pz*Math.sin(yaw));s.o.z=snap(pz*Math.cos(yaw)-px*Math.sin(yaw));
-      if(!active&&s.o.mate)s.o.mate=null;
+      if(!active&&(s.o.mate||s.o.mates?.length))releaseMates(s.o);
       if(s.vehicle){s.vehicle.x=s.o.x;s.vehicle.z=s.o.z;}
      reposition(model);
    };

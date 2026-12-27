@@ -2,7 +2,7 @@
 import {Vector3} from "./three.module.min.js";
 import {orientation,rotationOf,capacity,normalizeAssembly,wheelLayout} from "./assembly.js";
 import {clamp,round,createWorld,advance,settings} from "./stage-model.js";
-import {normalizeMate,solveMates} from "./mates.js";
+import {normalizeMate,solveMates,releaseMates,MAX_MATES} from "./mates.js";
 export const types={
  plate:["双轴载物台",1.9,.115,1.48,"#126cd4"],box:["长方体",1,.6,.7,"#7095bd"],cyl:["圆柱",.7,1,.7,"#6987ae"],ball:["球体",.6,.6,.6,"#ee9244"],
  wall:["隔墙",2,1.1,.16,"#a1b5cb"],line:["地面黑线",.16,.018,2,"#203041"],person:["移动目标",.45,1.28,.45,"#f79131"],
@@ -97,7 +97,14 @@ export function object(kind,id,props={}){
       o.feature={type:"rounded",radius:clamp(props.feature.radius,0,20)};
     else if(["extrude","primitive","hex","derived"].includes(props.feature.type))o.feature={type:props.feature.type};
   }
-  o.mate=normalizeMate(props.mate);
+  // `mates` is the ordered constraint list; `mate` mirrors its first entry for
+  // compatibility with projects and readers that predate stacked mates.
+  o.mates=[];
+  for(const raw of (Array.isArray(props.mates)&&props.mates.length?props.mates:props.mate?[props.mate]:[])){
+    const mate=normalizeMate(raw);
+    if(mate&&o.mates.length<MAX_MATES)o.mates.push(mate);
+  }
+  o.mate=o.mates[0]||null;
   o.shaft=o.dynamic&&!!props.shaft;
  o.link=["hinge","slide","spring","rope","rod","gear"].includes(props.link)?props.link:"";
  o.anchor=str(props.anchor);o.axis=["x","y","z"].includes(props.axis)?props.axis:"y";
@@ -122,7 +129,7 @@ export function object(kind,id,props={}){
  // Preserve old projects with previously edited values. Persist explicit zero overrides.
  o.manual=Object.keys(tuneDefaults).filter(k=>Array.isArray(props.manual)?props.manual.includes(k):o[k]!==tuneDefaults[k]);
  o.propulsion=o.dynamic&&!o.shaft&&props.propulsion===true;
- if(o.dynamic){o.parent="";o.mate=null;o.motion="fixed";if(!o.propulsion&&!o.shaft)o.inputs=[];o.solid=true;}
+  if(o.dynamic){o.parent="";releaseMates(o);o.motion="fixed";if(!o.propulsion&&!o.shaft)o.inputs=[];o.solid=true;}
  if(kind==="ball"&&o.dynamic)o.d=o.h=o.w;
  if(kind==="cyl"&&o.dynamic)o.d=o.w;
  return o;
@@ -139,7 +146,7 @@ export function worldData(raw={}){
    const legacyTank=r.kind==="tank"&&r.fluidMode==null?{...r,fluidMode:"legacy"}:r;
    doc.items.push(object(r.kind,r.id,legacyTank));
  }
- for(const o of doc.items)if(!ids.has(o.parent)||doc.items.some(p=>p.id===o.parent&&p.dynamic)||isBelow(doc,o.parent,o.id)||["rover","flight"].includes(o.kind)){o.parent="";o.mate=null;}
+  for(const o of doc.items)if(!ids.has(o.parent)||doc.items.some(p=>p.id===o.parent&&p.dynamic)||isBelow(doc,o.parent,o.id)||["rover","flight"].includes(o.kind)){o.parent="";releaseMates(o);}
  solveMates(doc.items);
  return doc;
 }

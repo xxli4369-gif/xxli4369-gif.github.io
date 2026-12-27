@@ -1,7 +1,7 @@
 import { localDelta, capacity, checks, ownerIds, wheelLayout } from "./assembly.js";
 import { surface, primitive, booleanShape, decodeMesh, roundedBox, hexPrism, cutFeature, shellFeature, stlBinary } from "./mesh-tools.js";
 import { MATERIALS, designReview, designCsv } from "./cad-review.js";
-import { mateLabel } from "./mates.js";
+import { mateLabel, matesOf, releaseMates, addMate, removeMate, mateReport, MAX_MATES } from "./mates.js";
 import { isBelow, slots, accepts } from "./world-model.js";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -443,7 +443,7 @@ export function modeling(api) {
       for (const [o, p] of d.base) Object.assign(o, p);
       change(() => d.base.forEach(([o], i) => {
         Object.assign(o, after[i]);
-        if (tool === "g" || tool === "r") o.mate = null;
+        if (tool === "g" || tool === "r") releaseMates(o);
       }));
     } else if (d.locked) setTool(tool, d.locked);
     return true;
@@ -493,6 +493,7 @@ export function modeling(api) {
             mounts: o.mounts.map((p) => ({ ...p })),
             name: o.name.slice(0, 19) + " 副本 " + i,
             inputs: [],
+            mates: [],
             mate: null,
             sensor: "",
             hardware: "",
@@ -528,7 +529,7 @@ export function modeling(api) {
       for (const o of api.doc.items) {
         if (ids.has(o.parent) && !ids.has(o.id)) {
           attach(o, "");
-          o.mate = null;
+          releaseMates(o);
         }
         if (ids.has(o.anchor)) {
           o.anchor = "";
@@ -557,8 +558,17 @@ export function modeling(api) {
       side.append(
         note((o.mesh.length / 9).toLocaleString() + " 个三角面 · " + (o.dynamic ? "凸包碰撞" : "静态三角面")),
       );
-    if (o.mate && o.parent)
-      side.append(note("参数化配合 · " + mateLabel(o.mate) + "。参照件改尺寸会自动重算；拖动或修改此件位姿会解除配合。"));
+    if (o.parent) {
+      const ownMates = matesOf(o);
+      if (ownMates.length) {
+        const info = mateReport.get(o.id);
+        let text = "参数化配合 · " + ownMates.map(mateLabel).join("；") + "。参照件改尺寸会自动重算；拖动或修改此件位姿会解除全部配合。";
+        if (info) text += " 剩余自由度 " + info.dof + " / 6（按已固定的局部坐标估算）。";
+        if (info?.conflicts.length) text += " " + info.conflicts.join("；") + "。";
+        if (info?.redundant.length) text += " " + info.redundant.join("；") + "。";
+        side.append(note(text));
+      }
+    }
     if (!o.hardware && (o.mesh || ["box", "cyl", "ball"].includes(o.kind))) {
       const exportButton = btn("导出当前零件 STL · 毫米", () => exportStl(o));
       exportButton.dataset.exportStl = "";
@@ -642,7 +652,7 @@ export function modeling(api) {
       if (o.dynamic || ["rover", "flight"].includes(o.kind)) throw Error("运动总成或自由刚体请使用物理关节。");
       change(() => {
         attach(o, b.id);
-        o.mate = null;
+        releaseMates(o);
         o.yaw = o.bank = o.incline = 0;
         o.x = o.z = 0;
         o.y = (b.h - o.h) / 2;
@@ -681,19 +691,23 @@ export function modeling(api) {
         btn("解除安装", () => {
           change(() => {
             attach(o, "");
-            o.mate = null;
+            releaseMates(o);
           });
           dialog.close();
         }),
       ),
     );
     if (!o.dynamic && !["rover", "flight"].includes(o.kind)) {
-      const saved = o.mate && o.parent === target.value ? o.mate : null;
+      const existing = o.parent === target.value ? matesOf(o) : [];
+      const saved = existing[0] || null;
       const mateType = select(
         "参数化配合类型",
         [
           ["face", "面贴合（自动居中）"],
           ["center", "中心对齐（可沿轴偏置）"],
+          ["distance", "距离（面间距，保持朝向）"],
+          ["angle", "角度（绕参照轴）"],
+          ["coaxial", "同轴（保留滑移与自转）"],
         ],
         saved?.type || "face",
         () => {},
@@ -708,23 +722,38 @@ export function modeling(api) {
           ["z+", "Z+ 前面"],
           ["z-", "Z− 后面"],
         ],
-        saved?.type === "face" ? saved.axis + (saved.sign > 0 ? "+" : "-") : "y+",
+        saved?.type === "face" || saved?.type === "distance"
+          ? saved.axis + (saved.sign > 0 ? "+" : "-")
+          : "y+",
         () => {},
       );
-      const amount = numeric(
-        saved ? (saved.type === "face" ? saved.gap : saved.offset) : 0,
-        -20,
-        20,
-        0.001,
-      );
-      amount.setAttribute("aria-label", "配合间隙或中心偏置 m");
+      const savedAmount = saved
+        ? saved.type === "face"
+          ? saved.gap
+          : saved.type === "center"
+            ? saved.offset
+            : saved.type === "distance" || saved.type === "angle"
+              ? saved.value
+              : 0
+        : 0;
+      const amount = numeric(savedAmount, -180, 180, 0.001);
+      amount.setAttribute("aria-label", "配合间隙、中心偏置、面间距或角度");
       amount.dataset.mateAmount = "";
       const syncMateType = () => {
-        face.disabled = mateType.value === "center";
+        face.disabled = !["face", "distance"].includes(mateType.value);
+        amount.disabled = mateType.value === "coaxial";
+        amount.title =
+          mateType.value === "angle"
+            ? "相对参照件绕所选轴的角度（−180° 到 180°）"
+            : mateType.value === "distance"
+              ? "两个相对面的净间距（0 到 20 m）"
+              : "米；中心对齐为沿操作轴的偏置";
       };
       mateType.onchange = syncMateType;
       syncMateType();
-      const mateStatus = note(o.mate && o.parent ? "当前配合 · " + mateLabel(o.mate) : "当前未设置参数化配合。");
+      const mateStatus = note(
+        existing.length ? "当前配合 · " + existing.map(mateLabel).join("；") : "当前未设置参数化配合。",
+      );
       mateStatus.dataset.mateStatus = "";
       const mateAlert = note("");
       mateAlert.classList.add("cad-warning");
@@ -732,17 +761,28 @@ export function modeling(api) {
       const applyMate = btn("应用参数化配合", () => {
         try {
           const b = targetPart();
-          if (!Number.isFinite(amount.valueAsNumber) || amount.valueAsNumber < -20 || amount.valueAsNumber > 20)
-            throw Error("间隙或偏置需在 −20 m 到 20 m 之间。");
-          const spec =
-            mateType.value === "face"
-              ? { type: "face", axis: face.value[0], sign: face.value.endsWith("+") ? 1 : -1, gap: amount.valueAsNumber }
-              : { type: "center", axis: dir.value, offset: amount.valueAsNumber };
+          const type = mateType.value;
+          const value = amount.valueAsNumber;
+          if (type !== "coaxial" && !Number.isFinite(value)) throw Error("请填写有效的配合数值。");
+          let spec;
+          if (type === "face") {
+            if (Math.abs(value) > 20) throw Error("间隙需在 −20 m 到 20 m 之间。");
+            spec = { type, axis: face.value[0], sign: face.value.endsWith("+") ? 1 : -1, gap: value };
+          } else if (type === "center") {
+            if (Math.abs(value) > 20) throw Error("中心偏置需在 −20 m 到 20 m 之间。");
+            spec = { type, axis: dir.value, offset: value };
+          } else if (type === "distance") {
+            if (value < 0 || value > 20) throw Error("面间距需在 0 m 到 20 m 之间。");
+            spec = { type, axis: face.value[0], sign: face.value.endsWith("+") ? 1 : -1, value };
+          } else if (type === "angle") {
+            if (Math.abs(value) > 180) throw Error("角度需在 −180° 到 180° 之间。");
+            spec = { type, axis: dir.value, value };
+          } else {
+            spec = { type: "coaxial", axis: dir.value };
+          }
           change(() => {
             attach(o, b.id);
-            o.mate = spec;
-            o.x = o.z = 0;
-            o.y = 0;
+            addMate(o, spec);
           });
           dialog.close();
         } catch (e) {
@@ -750,25 +790,45 @@ export function modeling(api) {
         }
       });
       applyMate.dataset.applyMate = "";
-      const clearMate = btn("解除参数化配合", () => {
+      const clearMate = btn("解除全部参数化配合", () => {
         try {
-          if (!o.mate) throw Error("当前没有可解除的参数化配合。");
-          change(() => {
-            o.mate = null;
-          });
+          if (!matesOf(o).length) throw Error("当前没有可解除的参数化配合。");
+          change(() => releaseMates(o));
           assembly();
         } catch (e) {
           mateAlert.textContent = e.message;
         }
       });
       clearMate.dataset.clearMate = "";
+      const mateList = el("div", "cad-mate-list");
+      mateList.dataset.mateList = "";
+      if (existing.length) {
+        existing.forEach((m, i) => {
+          const remove = btn("移除第 " + (i + 1) + " 条", () => {
+            change(() => removeMate(o, i));
+            assembly();
+          });
+          remove.dataset.removeMate = String(i);
+          mateList.append(row(note(i + 1 + ". " + mateLabel(m)), remove));
+        });
+        const info = mateReport.get(o.id);
+        const refName = api.doc.items.find((x) => x.id === o.parent)?.name || o.parent;
+        mateList.append(note("求解上下文：参照件「" + refName + "」，以下为相对参照件局部坐标的约束；参照件移动或旋转时子件跟随，剩余自由度不变。"));
+        if (info) {
+          if (info.conflicts.length) mateList.append(el("p", "cad-warning", "配合冲突 · " + info.conflicts.join("；")));
+          if (info.redundant.length) mateList.append(el("p", "cad-warning", "过约束 · " + info.redundant.join("；")));
+          mateList.append(note("已固定 " + (6 - info.dof) + " / 6 个局部自由度，剩余 " + info.dof + " 个。仅按本表列出的坐标估算，不代表完整六自由度数值求解。"));
+        }
+      } else mateList.append(note("配合列表为空。可连续应用多条配合，例如“距离 + 角度”或“同轴 + 角度”。"));
       body.append(
-        title("参数化配合 · 像装配约束一样保持关系"),
-        note("面贴合：参照面的相对面自动贴合，并在另外两轴居中；中心对齐：将活动件中心按操作轴放置到参照件中心，可输入偏移。参照件改尺寸后自动重新求解；拖动或旋转活动件会解除配合，删除参照件会保留活动件当前位置并解除配合。"),
-        row(field("配合类型", mateType), field("参照面", face), field("间隙 / 中心偏置 m", amount)),
+        title("参数化配合 · 规则化约束与冲突检查"),
+        note("面贴合：相对面贴合、另外两轴居中并摆正朝向；中心对齐：中心按轴偏置且保留朝向；距离：按所选面保持面间距但不改朝向；角度：绕操作轴设定相对转角；同轴：对齐所选轴并保留沿轴滑移与该轴自转。每条配合固定部分局部坐标；相互矛盾时报“冲突”并忽略后一条，重复时报“过约束”。参照件改尺寸后自动重算；拖动或旋转活动件会解除全部配合，删除参照件会保留活动件当前位置并解除配合。"),
+        row(field("配合类型", mateType), field("参照面", face), field("数值 · m / °", amount)),
         row(applyMate, clearMate),
         mateStatus,
         mateAlert,
+        title("配合列表 · " + existing.length + " / " + MAX_MATES),
+        mateList,
       );
     }
     const points = el("details", "cad-diff");
@@ -831,7 +891,7 @@ export function modeling(api) {
             run(() => {
               const m = b.mounts[pin.value];
               change(() =>
-                Object.assign(o, { x: m.x, y: m.y - o.h / 2, z: m.z, parent: b.id, yaw: 0, bank: 0, incline: 0, mate: null }),
+                Object.assign(o, { x: m.x, y: m.y - o.h / 2, z: m.z, parent: b.id, yaw: 0, bank: 0, incline: 0, mates: [], mate: null }),
               );
               dialog.close();
             }),
@@ -866,6 +926,7 @@ export function modeling(api) {
               change(() => {
                 attach(o, "");
                 Object.assign(o, {
+                  mates: [],
                   mate: null,
                   solid: true,
                   dynamic: true,
@@ -991,7 +1052,7 @@ export function modeling(api) {
                 throw Error("不能循环安装，或将运动总成固定到其他对象。");
               change(() => rest.forEach((n) => {
                 attach(n, o.id);
-                n.mate = null;
+                releaseMates(n);
               }));
               dialog.close();
             }),
@@ -1007,7 +1068,7 @@ export function modeling(api) {
           btn("解除整组安装", () => {
             change(() => group.filter((n) => n.parent).forEach((n) => {
               attach(n, "");
-              n.mate = null;
+              releaseMates(n);
             }));
             dialog.close();
           }),

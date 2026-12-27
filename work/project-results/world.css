@@ -177,6 +177,9 @@
 #studio-workbench .we .cad-diff button{display:block;margin-top:6px;text-align:left}
 #studio-workbench .we .cad-warning{color:#ae4b1b}
 #studio-workbench .we .cad-warning:empty{display:none}
+#studio-workbench .we .cad-mate-list{display:grid;gap:4px;padding:10px 12px;border:1px solid #d8e7f7;border-radius:12px;background:#f8fbff}
+#studio-workbench .we .cad-mate-list .cad-row{align-items:center}
+#studio-workbench .we .cad-mate-list .we-note,#studio-workbench .we .cad-mate-list .cad-warning{margin:0}
 #studio-workbench .we .we-empty{pointer-events:none}
 #studio-workbench .we .we-empty button{pointer-events:auto}
 #studio-workbench .we .we-tools,#studio-workbench .we .we-foot,#studio-workbench .we .cad-tools{z-index:2}
