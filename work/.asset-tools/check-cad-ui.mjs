@@ -99,6 +99,10 @@ try {
   assert.match(reviewText, /设计检查/);
   assert.match(reviewText, /静态干涉检查 · [1-9]/);
   assert.match(reviewText, /重叠/);
+  assert.match(reviewText, /总成包围尺寸/);
+  assert.match(reviewText, /质心投影/);
+  assert.match(reviewText, /支撑多边形/);
+  assert.match(reviewText, /材料分组/);
   assert.match(reviewText, /导出设计检查 CSV/);
   const [download] = await Promise.all([
     page.waitForEvent("download"),
@@ -108,6 +112,9 @@ try {
   const csv = await readFile(path, "utf8");
   assert.match(csv, /"名称","编号","类型","材料"/);
   assert.match(csv, /疑似静态干涉/);
+  assert.match(csv, /总成包围尺寸_mm/);
+  assert.match(csv, /质心投影在支撑多边形内/);
+  assert.match(csv, /材料分组/);
   await page.screenshot({ path: "work/qa-cad-review.png" });
   await click(".cad-head button");
   assert.deepEqual(errors, []);

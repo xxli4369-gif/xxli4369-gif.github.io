@@ -1248,6 +1248,18 @@ export function modeling(api) {
       review.centerOfMass ? "(" + review.centerOfMass.map((n) => n.toFixed(2)).join(", ") + ")" : "—",
       "模型坐标系，单位 m",
     );
+    metric(
+      "总成包围尺寸",
+      review.bounds ? review.bounds.size.map((n) => (n * 1000).toFixed(0)).join(" × ") + " mm" : "—",
+      "静态实体 OBB 的世界轴对齐包围盒（X × Y × Z）",
+    );
+    metric(
+      "质心投影",
+      review.support && review.support.inside != null ? (review.support.inside ? "支撑内 ✓" : "支撑外 ⚠") : "—",
+      review.support && review.support.margin != null
+        ? "支撑凸包 " + review.support.hull.length + " 点 · 边界距 " + (review.support.margin * 1000).toFixed(1) + " mm"
+        : "无足够静态实体或质量数据",
+    );
     body.append(
       metrics,
       note("质量 = 体积 × 材料密度；网格件用三角面有符号体积计算。静态自建件按指定材料或默认 ABS 估算，动态刚体用当前质量；工作台电子模块不计入合计。以下为设计辅助，不等同于实测或有限元认证。"),
@@ -1268,6 +1280,22 @@ export function modeling(api) {
       body.append(
         el("p", "cad-pass", "未发现超过 2 mm 的静态包围体重叠。此结果不包含工作台器件、动态刚体和已安装的子件。"),
       );
+    if (review.support) {
+      const s = review.support;
+      body.append(
+        title("质心投影与支撑多边形"),
+        note(
+          (s.inside == null
+            ? "当前没有足够的静态实体或质量数据判定稳定性。"
+            : s.inside
+              ? "估算质心投影在支撑多边形内，到支撑边界约 " + (s.margin * 1000).toFixed(1) + " mm。"
+              : "估算质心投影位于支撑多边形外（约超出 " + (-s.margin * 1000).toFixed(1) + " mm），存在静态倾覆风险，应加大底盘/配重或降低重心。") +
+            " 支持件：" + s.contributors.join("、") + "；取最低点上方 " + (s.tolerance * 1000).toFixed(0) + " mm 内包围盒角点的 XZ 投影凸包（" +
+            s.hull.length + " 个顶点，面积 " + s.area.toFixed(3) + " m²）。",
+        ),
+        note("这是静态几何近似：不计算紧固强度、材料变形、动态冲击、悬挂或地面坡度；只有所有计入质量的物体质心（不是工作台电子模块）参与投影。结果用于设计辅助，不等同于稳定性认证。"),
+      );
+    }
     const detail = el("details", "cad-unit");
     detail.open = true;
     detail.append(el("summary", null, "材料与质量明细 · " + review.entries.length + " 项"));
@@ -1288,12 +1316,15 @@ export function modeling(api) {
       );
     }
     detail.append(bom);
+    detail.append(
+      note("材料分组 · " + review.materialGroups.map((g) => g.label + " " + g.count + " 件 · " + g.mass.toFixed(3) + " kg").join("；")),
+    );
     body.append(detail);
     const exportButton = btn("导出设计检查 CSV", () => api.doc && A.download(designCsv(review), "design-review.csv", "text/csv"));
     exportButton.dataset.exportReview = "";
     body.append(
       row(exportButton, btn("返回建模菜单", modelingMenu)),
-      note("导出内容包含质量明细和干涉清单，可用于设计记录、答辩材料或继续核对手册尺寸。"),
+      note("导出内容包含质量明细、干涉清单、总成包围尺寸、质心投影/支撑多边形与材料分组，可用于设计记录、答辩材料或继续核对手册尺寸。"),
     );
   }
   function modelingMenu() {

@@ -95,4 +95,42 @@ const separated = worldData({ items: [{ kind: "box", id: "w1", w: 1, h: 1, d: 1 
 assert.equal(designReview(separated, prepare(separated, A).states).interferences.length, 0);
 const mounted = worldData({ items: [{ kind: "box", id: "w1", w: 1, h: 1, d: 1 }, { kind: "box", id: "w2", w: 0.2, h: 0.2, d: 0.2, parent: "w1", x: 0.2, y: 0.2 }] });
 assert.equal(designReview(mounted, prepare(mounted, A).states).interferences.length, 0);
+// Assembly envelope, support polygon and material grouping.
+near(report.bounds.size[0], 4, 1e-9);
+near(report.bounds.size[1], 1, 1e-9);
+near(report.bounds.size[2], 1, 1e-9);
+assert.equal(report.support.inside, true);
+near(report.support.area, 4, 1e-9);
+assert.equal(report.support.hull.length, 4);
+assert.deepEqual(report.support.contributors, ["外壳", "电池", "远处零件"]);
+assert.equal(report.materialGroups.length, 3);
+const absGroup = report.materialGroups.find((g) => g.key === "abs");
+assert.equal(absGroup.label, "ABS 塑料");
+assert.equal(absGroup.count, 1);
+near(absGroup.mass, 1040, 1e-9);
+assert.match(designCsv(report), /总成包围尺寸_mm/);
+assert.match(designCsv(report), /质心投影在支撑多边形内/);
+assert.match(designCsv(report), /材料分组/);
+const tipped = worldData({
+  items: [
+    object("box", "w1", { name: "小底座", w: 0.4, h: 0.2, d: 0.4, material: "foam", solid: true }),
+    object("box", "w2", { name: "偏置重块", w: 0.3, h: 0.3, d: 0.3, x: 0.6, y: 0.2, material: "steel", solid: true }),
+  ],
+});
+const tip = designReview(tipped, prepare(tipped, A).states);
+assert.equal(tip.support.inside, false, "a heavy overhang outside the base footprint must be flagged");
+assert.ok(tip.support.margin < -0.3);
+assert.deepEqual(tip.support.contributors, ["小底座"]);
+assert.match(designCsv(tip), /质心投影在支撑多边形内/);
+const rotated = worldData({ items: [object("box", "w1", { w: 1, h: 0.5, d: 1, yaw: 45, solid: true, material: "abs" })] });
+const rotatedReview = designReview(rotated, prepare(rotated, A).states);
+near(rotatedReview.bounds.size[0], Math.SQRT2, 1e-7);
+near(rotatedReview.bounds.size[2], Math.SQRT2, 1e-7);
+assert.equal(rotatedReview.support.inside, true);
+const emptyDoc = worldData({});
+const emptyReview = designReview(emptyDoc, prepare(emptyDoc, A).states);
+assert.equal(emptyReview.bounds, null);
+assert.equal(emptyReview.support, null);
+assert.equal(emptyReview.materialGroups.length, 0);
+console.log("OK: assembly bounds, support polygon, centre-of-mass projection and material grouping (including a tipping case)");
 console.log("OK: mass, centre of mass, static interference, installed-child exclusion and CSV export");
