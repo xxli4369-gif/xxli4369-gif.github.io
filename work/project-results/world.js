@@ -1,6 +1,6 @@
 import {modeling} from "./modeling.js";
 import {reparent,capacity,present,diffInventory,reconcile} from "./assembly.js";
-import {types,actions,slots,colors,isShape,accepts,senses,worldData,object,isBelow,prepare,advanceScene,reposition,createEnergy,supplies,branchParts,deviceSpec,automaticValues} from "./world-model.js";
+import {types,actions,slots,colors,isShape,accepts,senses,worldData,object,isBelow,prepare,advanceScene,reposition,createEnergy,supplies,branchParts,deviceSpec,automaticValues,tankCavity,pumpPoint} from "./world-model.js";
 import {clamp,round,modes,compareRun} from "./stage-model.js";
 import {drawMap} from "./stage-map.js";
 import {MATERIALS,materialSpec,materialPatch,estimatedMass,volumeOf} from "./cad-review.js";
@@ -332,7 +332,7 @@ export function mountStage(A){
    return field(label,n);
  }
  function check(o,k,label){
-   const n=el("input");n.type="checkbox";n.checked=!!o[k];n.onchange=()=>change(()=>o[k]=n.checked);
+   const n=el("input");n.type="checkbox";n.dataset.key=k;n.checked=!!o[k];n.onchange=()=>change(()=>o[k]=n.checked);
    const row=el("label","we-check");row.append(n,document.createTextNode(label));return row;
  }
  function climate(){
@@ -345,6 +345,39 @@ export function mountStage(A){
    d.append(el("summary",null,label));
    d.ontoggle=()=>{if(d.open!==expanded)opened.add(id);else opened.delete(id)};
    side.append(d);return d;
+ }
+ function tankOptions(o){
+   const cavity=tankCavity(o);
+   side.append(number(o,"level","初始液位 %",0,100),
+     check(o,"autoCapacity","按水箱内尺寸计算容量"));
+   if(o.autoCapacity){
+     side.append(number(o,"wallMM","侧壁和底板厚度 mm",0,500,.1));
+     if(cavity.valid)side.append(note("内腔宽 × 高 × 深 "+[cavity.w,cavity.h,cavity.d].map(v=>+(v*1000).toFixed(2)).join(" × ")+" mm。按直立、敞口矩形水箱计算。"));
+   }else side.append(number(o,"capacity","容量 L",.01,100000,.01));
+   side.append(join(number(o,"flow","满占空比流量 L/min",0,100000,.1),number(o,"maxHead","最大扬程 m",.001,100,.01)),
+     number(o,"leak","满液位泄漏 L/min",0,1000,.01));
+   const valid=cavity.valid&&(!o.customCurve||o.halfFlow<=o.flow);
+   if(valid){
+     const point=pumpPoint(o,1,cavity.h*o.level/100);
+     const panel=el("div","we-tank-preview");
+     const litres=v=>v<.1?+(v*1000).toPrecision(4)+" mL":+v.toFixed(3)+" L";
+     for(const [label,value] of [["容量",litres(cavity.capacity)],["初始水量",litres(cavity.capacity*o.level/100)],
+       ["全速进水",+point.flow.toFixed(3)+" L/min"],["管路损失",+point.loss.toFixed(3)+" m"]]){
+       const cell=el("div");cell.append(el("span",null,label),el("strong",null,value));panel.append(cell);
+     }
+     side.append(panel);
+     if(!point.flow&&o.flow)side.append(el("p","we-warn","当前扬程不足，满功率也无法进水。请检查提升高度和泵曲线。"));
+   }
+   const d=section("泵曲线与进水管路","pipe",true);
+   d.append(check(o,"customCurve","使用实测半扬程流量"));
+   if(o.customCurve)d.append(number(o,"halfFlow","扬程 "+ +(o.maxHead/2).toFixed(4)+" m 时的流量 L/min",0,100000,.1));
+   d.append(note(o.customCurve?"按零扬程、半扬程和最大扬程三点分段线性插值。请按同一供电条件填写。":"默认按零扬程满流量、最大扬程零流量线性估算。占空比缩放流量。"),
+     check(o,"usePipe","计算管路阻力与提升高度"));
+   if(o.usePipe)d.append(
+     join(number(o,"pipeMM","管内径 mm",1,500,.1),number(o,"pipeLength","管长 m",0,500,.1)),
+     join(number(o,"roughMM","粗糙度 mm",0,1,.0001),number(o,"pipeK","局部损失 ΣK",0,1000,.1)),
+     number(o,"deliveryRise","水源至内底高差 m",0,100,.01),
+     note("按约 20 °C 清水、单根满流圆管和标准重力估算。静扬程为高差与液柱高度之和，弯头和阀门计入 ΣK。"));
  }
  function motorOptions(o){
    const d=section("直流电机与负载","motor",o.shaft);
@@ -458,7 +491,18 @@ export function mountStage(A){
      const s=model.states.get(o.id),key=s.probe?.model.key;
      if(s.error)side.append(el("p","we-warn",s.error));
      if(key==="pir")side.append(number(o,"rate","感应半径 m",.05,20));
-     if(key==="float")side.append(number(o,"level","闭合液位 %",0,100,1));
+     if(key==="water"||key==="float"){
+       side.append(check(o,"geometricProbe","按探头安装高度感应"));
+       if(o.geometricProbe){
+         side.append(note(key==="float"?"水面到达浮球中心时闭合。高度 Y 为探头底部位置。":"按水面淹没探头的比例采样。高度 Y 为探头下端，高 Y 为有效长度。"));
+         const tanks=doc.items.filter(t=>t.kind==="tank"&&tankCavity(t).valid&&!isBelow(doc,t.id,o.id));
+         for(const t of tanks)side.append(btn("安装到"+t.name+(tanks.length>1?" · "+t.id:"")+"中部",()=>change(()=>{
+           const cavity=tankCavity(t);
+           o.parent=t.id;o.mate=null;o.x=0;o.z=0;
+           o.y=cavity.bottom+(cavity.h-o.h)/2;
+         }),"we-load"));
+       }else if(key==="float")side.append(number(o,"level","闭合液位 %",0,100,1));
+     }
      side.append(note((["soil","water"].includes(key)?"将探头放在水箱范围内。":key==="line-sensor"?"安装到底盘上，探头经过黑线时输出低电平。":key==="pir"?"运行时拖动「移动目标」进出探头范围。":"探头按位置与环境条件取样。")+"只有正确供电、接线并读取的程序才会收到数据。"));
    }
    side.append(title("位置 · 米"),join(number(o,"x","X",-30,30),number(o,"y","高度 Y",o.parent?-30:0,20),number(o,"z","Z",-30,30)),number(o,"yaw","朝向 °",-360,360,5));
@@ -513,12 +557,7 @@ export function mountStage(A){
             }),"we-load"),
           );
         }else{
-          side.append(
-            number(o,"level","初始液位 %",0,100),
-            join(number(o,"capacity","容量 L",.01,100000,.01),number(o,"flow","满占空比流量 L/min",0,100000,.1)),
-            join(number(o,"maxHead","最大扬程 m",.001,100,.01),number(o,"leak","满液位泄漏 L/min",0,1000,.01)),
-            note("简化泵曲线：进水 = 流量 × 占空比 × max(0, 1 − 当前液位高度 / 最大扬程)；泄漏按液位比例变化。容量决定相同流量下的液位变化速度，液位高度 = 当前液位% × 水箱高度。"),
-          );
+          tankOptions(o);
         }
       }
      else if(o.kind==="flight")side.append(join(number(o,"mass","总质量 kg",.001,500,.01),number(o,"propD","桨直径 m",.04,1)),join(number(o,"maxRpm","11.1 V 转速 rpm",200,50000,100),number(o,"response","响应时间 s",.01,5)),join(number(o,"ct","推力系数 Ct",.01,.4,.005),number(o,"cp","功率系数 Cp",.005,.25,.001)),join(number(o,"drag","阻力系数",0,4),number(o,"efficiency","电机效率",.05,1)),note("需给仿真负载的 VBAT、GND 接入 3S 电池。四路 PWM 分别控制各桨，无自动调平。"));
@@ -912,10 +951,15 @@ export function instruments(scene){
      if(t.o.link)add(t.o.name+" 角速度","rad/s",()=>t.axialSpeed);
     }
     if(t.o.kind==="plate")add(t.o.name+" 偏移","cm",()=>100*t.offset);
-    if(t.o.kind==="tank"){
+    if(t.o.kind==="tank"&&t.o.fluidMode==="volume"&&!t.error){
       add(t.o.name+" 体积","L",()=>t.level/100*(t.capacity??t.o.capacity));
-      add(t.o.name+" 净流量","L/min",()=>t.flow==null?NaN:t.flow-t.leakFlow);
-      add(t.o.name+" 液位高度","m",()=>t.head);
+      add(t.o.name+" 净流量","L/min",()=>t.flow==null?NaN:t.flow-t.leakFlow-t.overflow);
+      add(t.o.name+" 液位高度","m",()=>t.level*t.cavity.h/100);
+      add(t.o.name+" 进水","L/min",()=>t.flow);
+      add(t.o.name+" 泄漏","L/min",()=>t.leakFlow);
+      if(t.o.usePipe)add(t.o.name+" 管路损失","m",()=>t.pipeLoss);
+      add(t.o.name+" 溢流","L/min",()=>t.overflow);
+      add(t.o.name+" 累计溢出","L",()=>t.spilled);
     }
     if(t.vehicle){
       add(t.o.name+" 车速","m/s",()=>t.vehicle.speed);

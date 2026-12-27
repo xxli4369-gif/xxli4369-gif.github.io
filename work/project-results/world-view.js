@@ -138,14 +138,22 @@ export function sceneView(canvas){
      for(let i=0;i<5;i++){const r=group(rotor);r.rotation.z=i*2*Math.PI/5;ball(r,c,0,.25,0,.23,.37,.16).rotation.y=.5;}
      ball(b,white,0,.59,.1,.22,.18,.2);change=()=>rotor.rotation.z=-t.phase;
    }else if(k==="tank"){
-     box(b,ink,0,.05,0,1,.1,1);box(b,0x8fb8df,0,.55,0,.99,.9,.99,.18);
+     const measured=o.autoCapacity&&o.fluidMode==="volume";
+     const bottom=Math.min(1,t.cavity.bottom/o.h);
+     const span=1-bottom;
+     box(b,ink,0,bottom/2,0,1,Math.max(.001,bottom),1);
+     box(b,0x8fb8df,0,(1+bottom)/2,0,.99,1-bottom,.99,.18);
      for(const sign of [-1,1]){
        box(b,steel,0,.975,sign*.48,1,.05,.04);
        for(const x of [-.48,.48])box(b,white,x,.52,sign*.48,.035,.94,.035);
      }
-     for(let j=1;j<10;j++)box(b,ink,-.33,.1+.085*j,.51,j===5?.19:.11,.012,.02);
-     const liquid=box(b,c,0,.12,0,.93,.1,.93,.85);
-     change=()=>{liquid.scale.y=Math.max(.001,.85*t.level/100);liquid.position.y=.1+liquid.scale.y/2;};
+     for(let j=1;j<10;j++)box(b,ink,-.33,bottom+span*j/10,.51,j===5?.19:.11,.012,.02);
+     const liquid=box(b,c,0,.12,0,measured?Math.max(0,t.cavity.w/o.w):.93,.1,measured?Math.max(0,t.cavity.d/o.d):.93,.85);
+     change=()=>{
+       liquid.visible=t.level>0&&t.cavity.valid;
+       liquid.scale.y=span*t.level/100;
+       liquid.position.y=bottom+liquid.scale.y/2;
+     };
    }else if(k==="rover"){
      box(b,ink,0,.41,0,.94,.35,.79);box(b,c,0,.69,0,.96,.23,.78);
      const wheels=[];
@@ -175,6 +183,20 @@ export function sceneView(canvas){
    }else if(k==="door"){
      box(b,c,0,.5,0,1,1,.7);box(b,0xd5f0ff,0,.71,.39,.84,.39,.12);
      box(b,ink,.37,.4,.49,.1,.04,.22);
+   }else if(k==="probe"&&o.geometricProbe&&t.probe?.model.key==="water"){
+     box(b,ink,0,.5,0,.62,1,.17);
+     for(const x of [-.22,-.11,0,.11,.22])box(b,0xeab258,x,.5,.095,.045,.96,.03);
+     const wet=box(b,0x00c5d4,0,.5,.12,.62,1,.055,.85);
+     change=()=>{
+       wet.visible=t.immersion>0;
+       wet.scale.y=(t.immersion||0)/100;
+       wet.position.y=wet.scale.y/2;
+     };
+   }else if(k==="probe"&&o.geometricProbe&&t.probe?.model.key==="float"){
+     cyl(b,steel,0,.5,0,.24,1,.24);
+     const open=cyl(b,orange,0,.5,0,.95,.27,.95);
+     const closed=cyl(b,0x16ab78,0,.5,0,.95,.27,.95);
+     change=()=>{closed.visible=!!t.immersion;open.visible=!closed.visible;};
    }else if(k==="probe"){
      cyl(b,ink,0,.13,0,.92,.26,.92);cyl(b,c,0,.43,0,.42,.52,.42);
      ball(b,white,0,.75,0,.91,.55,.91);cyl(b,c,0,.93,0,.48,.15,.48);

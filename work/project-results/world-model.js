@@ -77,6 +77,19 @@ export function object(kind,id,props={}){
   if(Array.isArray(props.mesh)&&props.mesh.length>=9&&props.mesh.length<=180000&&props.mesh.length%9===0&&props.mesh.every(n=>Number.isFinite(n)&&Math.abs(n)<=.501))o.mesh=props.mesh;
   o.material=Object.hasOwn({abs:1,pla:1,acrylic:1,carbon:1,wood:1,rubber:1,foam:1,glass:1,aluminum:1,steel:1},props.material)?props.material:"";
   o.fluidMode=kind==="tank"?(props.fluidMode==="legacy"?"legacy":"volume"):"";
+  if(kind==="tank"){
+    o.autoCapacity=props.autoCapacity===true;
+    o.wallMM=num(props.wallMM,0,500,3);
+    o.usePipe=props.usePipe===true;
+    o.pipeMM=num(props.pipeMM,1,500,12);
+    o.pipeLength=num(props.pipeLength,0,500,2);
+    o.pipeK=num(props.pipeK,0,1000,2);
+    o.roughMM=num(props.roughMM,0,1,.0015);
+    o.deliveryRise=num(props.deliveryRise,0,100,0);
+    o.customCurve=props.customCurve===true;
+    o.halfFlow=num(props.halfFlow,0,100000,12);
+  }
+  if(kind==="probe")o.geometricProbe=props.geometricProbe===true;
   // Small, serialisable feature markers. Geometry remains ordinary mesh data,
   // so old viewers and the physics engine need no new file format.
   if(props.feature&&typeof props.feature.type==="string"){
@@ -154,6 +167,13 @@ export function prepare(doc,A){
     scene.states.set(o.id,{o,used,probe,error,vehicle,signal:"",v:0,phase:0,level:o.level,flow:null,leakFlow:null,head:0,display:"",pos:0,angleX:0,angleZ:0,contact:false,slip:0,
      cfg:vehicle?{...settings({speed:o.rate,track:o.track,response:o.response,load:o.rate,wind:doc.wind,blocks:[]}),grip:clamp((doc.floor+o.friction)/2,0,2),gravity:doc.gravity,arena:[doc.width,doc.depth]}:null});
  }
+ for(const t of scene.states.values())if(t.o.kind==="tank"){
+   t.cavity=tankCavity(t.o);
+   t.capacity=t.cavity.capacity;
+   t.overflow=0;t.spilled=0;t.pipeLoss=0;
+   if(!t.cavity.valid)t.error="内腔为空，请减小壁厚或增大水箱";
+   else if(t.o.fluidMode==="volume"&&t.o.customCurve&&t.o.halfFlow>t.o.flow)t.error="半扬程流量不能大于零扬程流量";
+ }
  reposition(scene);return scene;
 }
 export function reposition(s){
@@ -197,6 +217,47 @@ function local(t,x,z){
 function inside(t,x,z,margin=0){
  const [dx,dz]=local(t,x,z);
  return Math.abs(dx)<t.o.w/2+margin&&Math.abs(dz)<t.o.d/2+margin;
+}
+// Dimensions are in metres. A manually calibrated tank retains the original
+// full-height column and independent capacity, including imported projects.
+export function tankCavity(o){
+ const auto=o.fluidMode==="volume"&&o.autoCapacity;
+ const bottom=auto?o.wallMM/1000:0;
+ const w=o.w-2*bottom,d=o.d-2*bottom,h=o.h-bottom;
+ const valid=Math.min(w,d,h)>1e-9;
+ return {w,d,h,bottom,valid,capacity:auto?(valid?w*d*h*1000:0):o.capacity};
+}
+
+// Darcy-Weisbach, water near 20 °C, one full circular pipe. Blend the
+// laminar and Swamee-Jain turbulent friction factors through transition.
+export function pipeHead(o,lpm){
+ if(!o.usePipe||lpm<=0)return 0;
+ const diameter=o.pipeMM/1000;
+ const velocity=(lpm/60000)/(Math.PI*diameter**2/4);
+ const re=velocity*diameter/1.004e-6;
+ let friction=64/re;
+ if(re>2300){
+   const turbulent=.25/Math.log10(o.roughMM/o.pipeMM/3.7+5.74/re**.9)**2;
+   friction+=(turbulent-friction)*clamp((re-2300)/1700,0,1);
+ }
+ return (friction*o.pipeLength/diameter+o.pipeK)*velocity**2/(2*9.80665);
+}
+export function pumpPoint(o,duty,column){
+ const head=column+(o.usePipe?o.deliveryRise:0);
+ const curve=h=>{
+   const x=clamp(h/o.maxHead,0,1);
+   const full=o.customCurve?(x<.5?o.flow+2*x*(o.halfFlow-o.flow):2*(1-x)*o.halfFlow):o.flow*(1-x);
+   return clamp(duty,0,1)*full;
+ };
+ let lo=0,hi=curve(head);
+ if(!o.usePipe||hi<=0||(!o.pipeLength&&!o.pipeK))return {flow:hi,loss:0};
+ // Solve Q = pump(static head + pipe loss(Q)), including zero-flow shutoff.
+ for(let i=0;i<32;i++){
+   const q=(lo+hi)/2;
+   if(q<curve(head+pipeHead(o,q)))lo=q;else hi=q;
+ }
+ const flow=(lo+hi)/2;
+ return {flow,loss:pipeHead(o,flow)};
 }
 function actuate(t,dt,s){
  const {o,used}=t;
@@ -250,15 +311,19 @@ function actuate(t,dt,s){
       t.level=clamp(t.level+(Math.max(0,duty)*o.rate-o.loss)*dt,0,100);
       t.signal+=" · "+t.level.toFixed(1)+"%";
     }else{
-      const capacity=Math.max(.01,o.capacity);
-      t.capacity=capacity;
-      t.head=o.h*clamp(t.level/100,0,1);
-      // A simple rising-head pump curve. Inflow falls as the column rises; a
-      // natural leak is proportional to the wetted level.
-      t.flow=o.flow*Math.max(0,duty)*clamp(1-t.head/Math.max(.001,o.maxHead),0,1);
-      t.leakFlow=o.leak*clamp(t.level/100,0,1);
-      t.level=clamp(t.level+(t.flow-t.leakFlow)/60/capacity*100*dt,0,100);
-      t.signal+=" · "+t.level.toFixed(1)+"% · "+(t.level/100*capacity).toFixed(2)+" L / "+capacity.toFixed(2)+" L";
+      const {capacity}=t,litres=capacity*t.level/100;
+      t.head=t.cavity.h*clamp(t.level/100,0,1);
+      const point=pumpPoint(o,t.missing?0:duty,t.head);
+      t.flow=point.flow;t.pipeLoss=point.loss;
+      t.leakFlow=Math.min(o.leak*clamp(t.level/100,0,1),t.flow+litres*60/dt);
+      const next=litres+(t.flow-t.leakFlow)*dt/60;
+      const excess=Math.max(0,next-capacity);
+      t.overflow=excess*60/dt;t.spilled+=excess;
+      t.level=clamp(next/capacity,0,1)*100;
+      const digits=capacity<.1?4:2;
+      t.signal+=" · "+t.level.toFixed(1)+"% · "+(t.level/100*capacity).toFixed(digits)+" L / "+capacity.toFixed(digits)+" L";
+      if(o.usePipe)t.signal+=" · 进水 "+t.flow.toFixed(2)+" L/min · 管损 "+t.pipeLoss.toFixed(3)+" m";
+      if(t.overflow>1e-7)t.signal+=" · 溢流 "+t.overflow.toFixed(2)+" L/min";
     }
   }else if(o.kind==="buzzer")t.v=a[0]>0?1:0;
  else if(o.kind==="lamp"||o.motion==="glow"){
@@ -302,15 +367,32 @@ export function advanceScene(s,dt){
    for(const t of s.states.values()){
      const d=Math.hypot(t.x-p.x,t.z-p.z,t.y+t.o.h/2-p.y-p.o.h/2);
      if(t.o.kind==="lamp"||t.o.motion==="glow")light+=100*t.v/(1+2*d*d);
-     if(t.o.kind==="tank"&&inside(t,p.x,p.z))wet=t.level;
+     if(t.o.kind==="tank"&&inside(t,p.x,p.z)){
+       if(!p.o.geometricProbe||!["float","water"].includes(key))wet=t.level;
+       else if(t.cavity.valid&&inside(t,p.x,p.z,-t.cavity.bottom)&&
+          (s.states.get(p.o.parent)?.o.kind!=="tank"||p.o.parent===t.o.id)){
+         const base=t.y+t.cavity.bottom,top=base+t.cavity.h;
+         const surface=base+t.level*t.cavity.h/100;
+         if(key==="float"){
+           const centre=p.y+p.o.h/2;
+           if(centre>=base&&centre<=top)wet=+(t.level>0&&surface>=centre);
+         }else if(p.y<top&&p.y+p.o.h>base){
+           wet=100*clamp((surface-Math.max(p.y,base))/p.o.h,0,1);
+         }
+       }
+     }
      if(t!==p&&!isBelow(doc,p.o.id,t.o.id)&&t.o.kind!=="probe"&&p.y<=t.y+t.o.h&&p.y+p.o.h>=t.y&&inside(t,p.x,p.z,.1))touching=true;
      if(t.o.kind==="line"&&inside(t,p.x,p.z))dark=true;
      if(d<p.o.rate&&(t.o.kind==="person"||t.vehicle)&&!isBelow(doc,p.o.id,t.o.id))detected=true;
    }
    light=clamp(light,0,100);
+   if(p.o.geometricProbe)p.immersion=wet??0;
    let value;
    if(key==="line-sensor"){value=dark?0:1;p.signal=dark?"黑线":"浅色";}
-   else if(key==="float"||senses(p.probe)==="接触开关"){value=+(key==="float"?wet!=null&&wet>=p.o.level:touching);p.signal=value?"闭合":"断开";}
+   else if(key==="float"||senses(p.probe)==="接触开关"){
+     value=+(key==="float"?wet!=null&&(p.o.geometricProbe?wet===1:wet>=p.o.level):touching);
+     p.signal=key==="float"&&p.o.geometricProbe&&wet==null?"未放入水箱":value?"闭合":"断开";
+   }
    else if(key==="pir"){value=+detected;p.signal=detected?"有目标":"无目标";}
    else if(key==="water"||key==="soil"){value=wet??0;p.signal=wet==null?"未放入水箱":value.toFixed(1)+"%";}
    else if(key==="mq2"){value=doc.smoke;p.signal=value+"%";}

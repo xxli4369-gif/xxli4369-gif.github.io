@@ -201,3 +201,5 @@
 #studio-workbench .we .cad-bom-row{display:grid;grid-template-columns:minmax(150px,1.45fr) minmax(130px,1.25fr) 86px 92px;gap:10px;min-width:530px;padding:7px 8px;border-bottom:1px solid #edf2f8;font-size:12px;line-height:1.45;font-variant-numeric:tabular-nums;align-items:start}
 #studio-workbench .we .cad-bom-row span{min-width:0;overflow-wrap:anywhere}
 #studio-workbench .we .cad-bom-head{font-weight:650;color:#54718f;background:#f5f9fe;border-radius:8px;position:sticky;top:0}
+#studio-workbench .we-tank-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;padding:12px 14px;border:1px solid #c9defa;border-radius:12px;background:#f5faff;font-size:12px;color:#486585}
+#studio-workbench .we-tank-preview strong{display:block;color:#123c76;font-size:14px;font-variant-numeric:tabular-nums;line-height:1.6;overflow-wrap:anywhere}
