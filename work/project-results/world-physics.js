@@ -46,7 +46,7 @@ export function createPhysics(scene){
    // Opt-in independent wheel vehicle: a dynamic chassis, a prismatic hub per
    // wheel and a revolute wheel body. The old kinematic rover stays untouched.
    if(t.vehicle&&o.kind==="rover"&&o.driveModel==="rapier"){
-     rigs.push(createRoverRig(world,t,doc.gravity));
+      rigs.push(createRoverRig(world,t,doc.gravity,doc.slope||0));
      continue;
    }
    const dynamic=o.dynamic||o.kind==="flight";
@@ -114,7 +114,7 @@ export function createPhysics(scene){
      }
      if(t.onFloor)t.hit="地面";
    }
-   for(const r of rigs)syncRoverRig(r,dt);
+    for(const r of rigs)syncRoverRig(r,dt,world);
  }
  function sense(){
    for(const t of plates){
@@ -284,6 +284,19 @@ export function applyForces(scene,t,body,dir,dt){
 // still the 2-D differential-kinematics model in stage-model.js.
 const ROVER_CHASSIS_GROUP=0x0001fffd,ROVER_WHEEL_GROUP=0x0002fffe;
 const roverGeometry=o=>({R:.29*o.h,halfW:.085*o.d,axle:.415*o.d,hubY:-.21*o.h,chassisY:-.09*o.h});
+// Geometry of the optional anti-tip skids: two rigid, low-friction ball feet
+// fore and aft on the centreline, fixed under the chassis at the height the
+// suspended chassis settles to under its own weight. They are deliberately
+// NOT powered wheels. Without the active stabilizer the two-wheel chassis is
+// unstable in pitch; with the skids it becomes a free-standing multi-contact
+// vehicle (left wheel + right wheel + front foot + rear foot).
+const ROVER_HUB_MASS=.02,ROVER_SKID_MU=.02;
+function roverSkidGeometry(o,g,gravity,slope=0){
+  const r=Math.max(.012,.05*o.h);
+  const sag=(o.mass+2*ROVER_HUB_MASS)*gravity*Math.cos(slope*Math.PI/180)/(2*o.suspensionK);
+  const y=r-(g.R-g.hubY-sag),x=o.w*o.skidReach;
+  return [{x:-x,y,r},{x,y,r}];
+}
 function rotZ(q){return {x:2*(q.x*q.z+q.w*q.y),y:2*(q.y*q.z-q.w*q.x),z:1-2*(q.x*q.x+q.y*q.y)}}
 function rotX(q){return {x:1-2*(q.y*q.y+q.z*q.z),y:2*(q.x*q.y+q.w*q.z),z:2*(q.x*q.z-q.w*q.y)}}
 function rotY(q){return {x:2*(q.x*q.y-q.w*q.z),y:1-2*(q.x*q.x+q.z*q.z),z:2*(q.y*q.z+q.w*q.x)}}
@@ -292,14 +305,14 @@ function touches(world,collider){
  world.contactPairsWith(collider,other=>{world.contactPair(collider,other,m=>{if(m.numSolverContacts()>0)hit=true;});});
  return hit;
 }
-function createRoverRig(world,t,gravity){
+function createRoverRig(world,t,gravity,slope=0){
  const o=t.o,g=roverGeometry(o),c=center(t),q=rotation(t);
  t.quat=new Quaternion(q.x,q.y,q.z,q.w);
  const chassis=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(c.x,c.y,c.z).setRotation(q).setCcdEnabled(true).setLinearDamping(.015));
  const cc=world.createCollider(R.ColliderDesc.cuboid(o.w*.94/2,o.h*.35/2,o.d*.79/2).setTranslation(0,g.chassisY,0)
    .setMass(o.mass).setFriction(o.friction).setCollisionGroups(ROVER_CHASSIS_GROUP),chassis);
  const wheelQ={x:Math.SQRT1_2,y:0,z:0,w:Math.SQRT1_2},wheels=[];
- for(const side of [-1,1]){
+  for(const side of [-1,1]){
    const ly=g.hubY,lz=side*g.axle,off=new Vector3(0,ly,lz).applyQuaternion(q);
    const x=c.x+off.x,y=c.y+off.y,z=c.z+off.z;
    // Hub: a massless-looking carriage that may only slide along chassis-local Y.
@@ -316,10 +329,17 @@ function createRoverRig(world,t,gravity){
    const axle=world.createImpulseJoint(R.JointData.revolute({x:0,y:0,z:0},{x:0,y:0,z:0},{x:0,y:0,z:1}),hub,body,true);
    axle.setContactsEnabled(false);
    wheels.push({body,hub,collider});
- }
- const w=t.vehicle;
- Object.assign(w,{wheelOmega:[0,0],wheelSlip:[0,0],compression:[0,0],pitch:0,pitchRate:0,controlTorque:0,lastX:c.x,lastZ:c.z});
- return {t,chassis,chassisCollider:cc,wheels,g,gravity};
+  }
+  let skids=null;
+  if(o.supportSkids){
+    skids=roverSkidGeometry(o,g,gravity,slope).map(sg=>({...sg,collider:world.createCollider(R.ColliderDesc.ball(sg.r)
+      .setTranslation(sg.x,sg.y,0).setFriction(ROVER_SKID_MU)
+      .setFrictionCombineRule(R.CoefficientCombineRule.Min).setRestitution(0).setDensity(0)
+      .setCollisionGroups(ROVER_CHASSIS_GROUP),chassis)}));
+  }
+  const w=t.vehicle;
+  Object.assign(w,{wheelOmega:[0,0],wheelSlip:[0,0],compression:[0,0],pitch:0,pitchRate:0,controlTorque:0,skidContact:[false,false],skidLoad:[0,0],lastX:c.x,lastZ:c.z});
+  return {t,chassis,chassisCollider:cc,wheels,g,gravity,skids};
 }
 function driveRoverRig(r,dt,world){
  const {t,chassis,wheels,g,gravity}=r,o=t.o,q=chassis.rotation(),az=rotZ(q),input=t.wheelInputs||[0,0];
@@ -360,7 +380,7 @@ function driveRoverRig(r,dt,world){
    t.vehicle.controlTorque=torque;
  }else t.vehicle.controlTorque=0;
 }
-function syncRoverRig(r,dt){
+function syncRoverRig(r,dt,world){
  const {t,chassis,wheels,g}=r,o=t.o,w=t.vehicle;
  const p=chassis.translation(),q=chassis.rotation(),v=chassis.linvel(),av=chassis.angvel();
  t.quat.set(q.x,q.y,q.z,q.w);
@@ -382,6 +402,21 @@ function syncRoverRig(r,dt){
    const h=wheels[i].hub.translation();
    const d=new Vector3(h.x-p.x,h.y-p.y,h.z-p.z).applyQuaternion(inv);
    w.compression[i]=d.y-g.hubY;
- }
- w.slip=slip;
+  }
+  w.slip=slip;
+  // Skid telemetry: only solver contacts with the feet count. Rapier reports
+  // a per-point impulse; its normal component divided by the step is the
+  // mean normal force over this step. Index 0 = rear, 1 = front.
+  w.skidContact=[false,false];w.skidLoad=[0,0];
+  if(r.skids)for(let si=0;si<r.skids.length;si++){
+    world.contactPairsWith(r.skids[si].collider,other=>{
+      world.contactPair(r.skids[si].collider,other,(m,flipped)=>{
+        if(m.numSolverContacts()<=0)return;
+        w.skidContact[si]=true;
+        for(let i=0;i<m.numContacts();i++){
+          w.skidLoad[si]+=Math.abs(m.contactImpulse(i))/Math.max(dt,1e-6);
+        }
+      });
+    });
+  }
 }

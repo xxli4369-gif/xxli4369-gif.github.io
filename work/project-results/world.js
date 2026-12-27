@@ -740,9 +740,12 @@ export function mountStage(A){
               join(number(o,"mass","底盘质量 kg",.05,50,.05),number(o,"wheelMass","单轮质量 kg",.005,2,.005)),
               join(number(o,"suspensionK","悬挂刚度 N/m",10,5000,10),number(o,"suspensionC","悬挂阻尼 N·s/m",0,200,.5)),
               join(number(o,"suspensionTravel","悬挂行程 m",0,.3,.005),number(o,"incline","初始俯仰角 °",-30,30,.5)),
-              join(number(o,"wheelTorque","轮端扭矩上限 N·m",.001,10,.01),number(o,"rollResist","滚动阻力系数",0,.3,.005)),
-              check(o,"balance","自平衡辅助（PD 俯仰 + 阻尼）"),
-              note("Rapier 多刚体：底盘是自由刚体，两只轮胎各自独立转动，并用竖向悬挂（棱柱导轨 + 轮轴铰链）连接底盘；驱动力来自轮胎与地面的接触摩擦，因此会真实地点头、侧倾和打滑。两轮同轴，不开自平衡会前后倾倒；打开后会主动回正（直线时附带偏航阻尼，差速指令会减弱阻尼）。每次运行从摆放姿态重新开始。"),
+               join(number(o,"wheelTorque","轮端扭矩上限 N·m",.001,10,.01),number(o,"rollResist","滚动阻力系数",0,.3,.005)),
+               check(o,"balance","自平衡辅助（PD 俯仰 + 阻尼）"),
+               check(o,"supportSkids","加装防倾滑撬（前后各一 · 刚性低摩擦支撑）"),
+               ...(o.supportSkids?[number(o,"skidReach","滑撬前后外伸（×车长）",.1,.47,.01)]:[]),
+               note("Rapier 多刚体：底盘是自由刚体，两只轮胎各自独立转动，并用竖向悬挂（棱柱导轨 + 轮轴铰链）连接底盘；驱动力来自轮胎与地面的接触摩擦，因此会真实地点头、侧倾和打滑。两轮同轴，不开自平衡会前后倾倒；打开后会主动回正（直线时附带偏航阻尼，差速指令会减弱阻尼）。每次运行从摆放姿态重新开始。"
+                 +(o.supportSkids?"防倾滑撬是前后各一的刚性小球支撑（不是驱动轮）：它们与左右主轮组成四接触点，使底盘不开自平衡也能站立、直行和差速转向。滑撬外伸越大，静止时的仰角越小；只限制前后倾覆，不防止侧翻。":"")),
             );
           }else{
             side.append(note("轮胎附着上限：有效摩擦 μ 取地面与轮胎摩擦系数的均值，最大纵向加速度 μg、转向角速度上限 μg/|v|。超过上限的驱动会显示为轮胎滑移；仍为带附着约束的差速运动学，不是独立多刚体轮胎。"));
@@ -1210,6 +1213,10 @@ export function instruments(scene){
         add(t.o.name+" 左悬架压缩","mm",()=>1000*t.vehicle.compression[0]);
         add(t.o.name+" 右悬架压缩","mm",()=>1000*t.vehicle.compression[1]);
         add(t.o.name+" 平衡力矩","N·m",()=>t.vehicle.controlTorque);
+        if(t.o.supportSkids){
+          add(t.o.name+" 后滑撬支反力","N",()=>t.vehicle.skidLoad[0]);
+          add(t.o.name+" 前滑撬支反力","N",()=>t.vehicle.skidLoad[1]);
+        }
       }
     }
     if(t.probe&&deviceSpec(t.probe)?.sensing?.rh)add(t.o.name+" 湿度","%RH",()=>A.climate.get(t.probe.id)?.rh);

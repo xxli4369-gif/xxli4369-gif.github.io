@@ -156,18 +156,27 @@ export function sceneView(canvas){
        liquid.scale.y=span*t.level/100;
        liquid.position.y=bottom+liquid.scale.y/2;
      };
-   }else if(k==="rover"){
-     box(b,ink,0,.41,0,.94,.35,.79);box(b,c,0,.69,0,.96,.23,.78);
-     const wheels=[];
+    }else if(k==="rover"){
+      box(b,ink,0,.41,0,.94,.35,.79);box(b,c,0,.69,0,.96,.23,.78);
+      const wheels=[];
      for(const {side:s,x,channel} of wheelLayout){
 
        {
          const r=group(b,x,.29,s*.415);wheels[channel]=r;r.name="wheel-"+channel;r.scale.set(.34,.58,.17);
          cyl(r,ink,0,0,0,1,1,1).rotation.x=Math.PI/2;cyl(r,base,0,0,s*.54,.64,.13,.64).rotation.x=Math.PI/2;
-         box(r,blue,.11,0,s*.64,.3,.11,.06);
-       }
-     }
-     change=()=>wheels.forEach((r,i)=>r.rotation.z=-t.vehicle.a[i]);
+          box(r,blue,.11,0,s*.64,.3,.11,.06);
+        }
+      }
+      if(o.supportSkids){
+        const nr=Math.max(.012,.05*o.h)/o.h;
+        const sag=(o.mass+.04)*9.81/(2*o.suspensionK);
+        const tailY=nr+sag/o.h;
+        for(const s of [-1,1]){
+          box(b,steel,s*o.skidReach,(.235+tailY)/2,0,.04,.235-tailY,.075);
+          ball(b,orange,s*o.skidReach,tailY,0,2*nr*o.h/o.w,2*nr,2*nr*o.h/o.d);
+        }
+      }
+      change=()=>wheels.forEach((r,i)=>r.rotation.z=-t.vehicle.a[i]);
    }else if(k==="flight"){
      box(b,c,0,.41,0,.33,.51,.3);box(b,white,0,.73,0,.24,.16,.23);
      box(b,orange,.1,.82,0,.042,.025,.12);
@@ -346,4 +355,3 @@ export function sceneView(canvas){
  zoom(k){zoom=clamp(zoom*k,.25,36);},view(k){pan.set(0,0,0);focus=k==="focus";target.set(0,0,0);zoom=1;alpha=k==="side"?Math.PI/2:k==="front"||k==="top"?0:.42;beta=k==="top"?1.569:k==="front"||k==="side"?.001:.77;},
  dispose(){clear();for(const g of Object.values(geo))g.dispose();edge.dispose();outline.material.dispose();mats.forEach(m=>m.dispose());G.dispose();G.forceContextLoss();}};
 }
-

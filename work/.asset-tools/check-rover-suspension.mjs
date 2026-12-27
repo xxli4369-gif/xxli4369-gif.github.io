@@ -110,5 +110,51 @@ assert.ok(Math.abs(wall.t.vehicle.pitch)<.05);
 const pushed=scene();pushed.step(60);pushed.engine.push("w1",.4,0);pushed.step(30);
 assert.ok(pushed.t.vehicle.speed>.1,"engine.push accelerates the dynamic chassis");
 
-for(const s of [a,heavier,falls,recovers,light,heavy,fatWheel,low,turn,spin,wall,pushed])s.engine.dispose();
-console.log("OK: opt-in Rapier rover with independent wheels, suspension sag, mass/inertia, rolling resistance, slope, per-wheel slip, differential steering and wall contact");
+// --- optional anti-tip skid assembly: a free-standing multi-contact chassis ---
+// Default stays off so the two-wheel balancing experiment is unchanged.
+const bareRover=worldData({items:[{kind:"rover",id:"w1",driveModel:"rapier"}]}).items[0];
+assert.equal(bareRover.supportSkids,false);
+near(bareRover.skidReach,.5,1e-9);
+const chosenSkids=worldData({items:[{kind:"rover",id:"w1",driveModel:"rapier",supportSkids:true,skidReach:.43}]}).items[0];
+assert.equal(chosenSkids.supportSkids,true);near(chosenSkids.skidReach,.43,1e-9);
+const storedSkids=worldData(JSON.parse(JSON.stringify(worldData({items:[{kind:"rover",id:"w1",driveModel:"rapier",supportSkids:true,skidReach:.43}]})))).items[0];
+assert.equal(storedSkids.supportSkids,true);near(storedSkids.skidReach,.43,1e-9);
+
+// No active stabilizer: the same 2 deg start that tips the two-wheel chassis
+// over is held up by the fore/aft feet. Both feet touch, with no control torque.
+const skidRest=scene({balance:false,supportSkids:true,incline:2});skidRest.step(240);
+assert.ok(Math.abs(skidRest.t.vehicle.pitch*deg)<1.2,"skids hold the unassisted chassis upright: "+(skidRest.t.vehicle.pitch*deg));
+assert.ok(skidRest.t.vehicle.skidContact[0]&&skidRest.t.vehicle.skidContact[1],"both front and rear skids touch the floor");
+assert.equal(skidRest.t.vehicle.controlTorque,0);
+
+// It can drive and brake on tyre contact with no PD stabilizer. The feet take
+// a measurable normal load while acceleration tries to pitch the chassis.
+const skidDrive=scene({balance:false,supportSkids:true});skidDrive.step(120);
+skidDrive.duty.L=100;skidDrive.duty.R=100;
+let peakSkidLoad=0;
+for(let i=0;i<360;i++){
+  advanceScene(skidDrive.model,1/120);
+  peakSkidLoad=Math.max(peakSkidLoad,skidDrive.t.vehicle.skidLoad[0],skidDrive.t.vehicle.skidLoad[1]);
+}
+assert.ok(skidDrive.t.x>2.2,"unassisted skid chassis drives forward: "+skidDrive.t.x);
+assert.ok(skidDrive.t.vehicle.speed>1.2,"reaches rated speed without PD: "+skidDrive.t.vehicle.speed);
+assert.ok(Math.abs(skidDrive.t.vehicle.pitch*deg)<1,"stays upright while driving: "+(skidDrive.t.vehicle.pitch*deg));
+assert.ok(peakSkidLoad>.05,"skid load rises when the chassis pitches against a foot: "+peakSkidLoad);
+
+// Low-friction feet do not lock the wheels into a locked axle: differential
+// drive still turns the chassis, and reverse still works.
+const skidTurn=scene({balance:false,supportSkids:true});skidTurn.step(120);skidTurn.duty.L=100;skidTurn.duty.R=0;skidTurn.step(240);
+assert.ok(Math.abs(skidTurn.t.vehicle.yaw*deg)>20,"skids still allow differential steering: "+(skidTurn.t.vehicle.yaw*deg));
+const skidBack=scene({balance:false,supportSkids:true});skidBack.step(120);skidBack.duty.L=-100;skidBack.duty.R=-100;skidBack.step(240);
+assert.ok(skidBack.t.x<-1.3,"unassisted skid chassis reverses: "+skidBack.t.x);
+
+// Outrigger reach is a real geometry input: a short lever settles at a visibly
+// larger static lean than a long one. Both extremes still stand without control.
+const shortSkid=scene({balance:false,supportSkids:true,skidReach:.1});shortSkid.step(240);
+const longSkid=scene({balance:false,supportSkids:true,skidReach:.65});longSkid.step(240);
+assert.ok(shortSkid.t.vehicle.pitch*deg>longSkid.t.vehicle.pitch*deg+.8,"short skids settle with more lean: "+(shortSkid.t.vehicle.pitch*deg)+" vs "+(longSkid.t.vehicle.pitch*deg));
+assert.ok(Math.abs(shortSkid.t.vehicle.pitch*deg)<4&&Math.abs(longSkid.t.vehicle.pitch*deg)<1,"both reach settings remain stable");
+assert.ok(shortSkid.t.vehicle.skidContact.every(Boolean)&&longSkid.t.vehicle.skidContact.every(Boolean));
+
+for(const s of [a,heavier,falls,recovers,light,heavy,fatWheel,low,turn,spin,wall,pushed,skidRest,skidDrive,skidTurn,skidBack,shortSkid,longSkid])s.engine.dispose();
+console.log("OK: opt-in Rapier rover with independent wheels, suspension sag, mass/inertia, rolling resistance, slope, per-wheel slip, differential steering, wall contact and anti-tip skid assembly");

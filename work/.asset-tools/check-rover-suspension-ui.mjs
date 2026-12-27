@@ -76,6 +76,33 @@ try{
   const slope=q('[data-key="slope"]');await slope.waitFor();
   assert.equal(await slope.inputValue(),"0");
   assert.match(await q(".we-side").innerText(),/等效坡度/);
+
+  // Optional anti-tip skid assembly: still off by default, then enabled while
+  // the stabilizer stays off. The chassis started at 2 deg and would fall
+  // (previous step proved that); the skids should let it stand near level.
+  await click(".we-tree [data-obj=w1]");
+  const skids=p.locator('.we-side [data-key="supportSkids"]');
+  await skids.waitFor();
+  assert.equal(await skids.isChecked(),false,"skids are an explicit opt-in");
+  assert.equal(await p.locator('.we-side [data-key="skidReach"]').count(),0);
+  assert.equal(await p.locator('.we-side [data-key="balance"]').isChecked(),false);
+  await skids.check();
+  await p.waitForTimeout(200);
+  assert.equal(await p.locator('.we-side [data-key="skidReach"]').count(),1);
+  assert.match(await q(".we-side").innerText(),/防倾滑撬/);
+  await click(".we [data-play]");
+  await seconds(2.4);
+  const skidLabels=await p.locator('[aria-label="监测量"] option').allTextContents();
+  for(const label of ["后滑撬支反力","前滑撬支反力"])
+    assert.ok(skidLabels.some(s=>s.includes("双轮底盘 "+label)),"missing skid readout "+label);
+  await series.selectOption({label:skidLabels.find(s=>s.includes("双轮底盘 俯仰角"))});
+  await p.waitForTimeout(400);
+  const held=parseFloat(await q(".we-meter strong.we-value").innerText());
+  assert.ok(Math.abs(held)<2,"skids hold the unassisted chassis near level: "+held);
+  const skidDownload=p.waitForEvent("download");
+  await p.getByRole("button",{name:"导出运行数据 CSV"}).click();
+  const skidCsv=await readFile(await (await skidDownload).path(),"utf8");
+  assert.ok(skidCsv.includes("前滑撬支反力 N")&&skidCsv.includes("后滑撬支反力 N"),"skid readouts reach the CSV");
   assert.deepEqual(errors,[]);
-  console.log("OK: opt-in model switch, stabilizer, suspension readouts, CSV, falling without assist and slope panel — pitch",pitch,"deg / sag",compression,"mm / no-assist",fallen,"deg");
+  console.log("OK: opt-in model switch, stabilizer, suspension readouts, CSV, falling without assist, slope panel and anti-tip skids — pitch",pitch,"deg / sag",compression,"mm / no-assist",fallen,"deg / skid-held",held,"deg");
 }finally{await browser.close()}
