@@ -862,10 +862,11 @@
   const core=path.flatMap(s=>s.lessons);
   const ordered=[...core,...boards,...units.filter(u=>!core.includes(u)&&!boards.includes(u))];
   function practice(u,value){
-    if(!u?.program)return null;
+    if(!u?.program&&!u?.trainer)return null;
     const [,min,max,step,start]=u.dial;
     const n=Number(value);
     const v=value!=null&&value!==""&&Number.isInteger(n)&&n>=min&&n<=max&&(n-min)%step===0?n:start;
+    if(u.trainer)return {value:v,code:u.trainer.source(v),url:"/create?trainer="+u.id+"&value="+v};
     return {code:u.program(v),url:launch(lookup(u.related))+"&practice="+u.id+"&value="+v};
   }
   const pages=document.documentElement.hasAttribute("data-pages");

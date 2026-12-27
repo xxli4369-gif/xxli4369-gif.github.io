@@ -13,14 +13,14 @@ try{
     await q(id?".lesson":".mcu-path").waitFor();
   };
   await learn();
-  assert.equal(await q(".study-tile").count(),57);
+  assert.equal(await q(".study-tile").count(),150);
   assert.match(await q(".study-feature .primary").getAttribute("href"),/mcu-first/);
   await q("[data-stage='1']").click();
   assert.equal(await q(".study-tile").count(),5);
-  await q("#learn .tabs button").getByText("芯片专题",{exact:true}).click();
-  assert.equal(await q(".study-tile").count(),4);
+  await q("#learn .tabs button").getByText("系列课程",{exact:true}).click();
+  assert.equal(await q(".study-tile").count(),97);
   await q("#learn [type=search]").fill("STM32F103");
-  assert.equal(await q(".study-tile").count(),1);
+  assert.equal(await q(".study-tile").count(),10);
   await learn("mcu-first");
   await q(".tutor form input").fill("Flash 是什么");
   await q(".tutor form button").click();

@@ -9,6 +9,7 @@ globalThis.window = globalThis;
 globalThis.document = { documentElement: { hasAttribute: () => false } };
 await import(new URL("../project-results/academy.js", import.meta.url));
 
+await import(new URL("../project-results/mcu-tracks.js",import.meta.url));
 const { units, lookup, course, launch } = globalThis.window.Academy;
 const { path, core, ordered, practice } = globalThis.window.Academy;
 assert.equal(path.length,6);
@@ -16,7 +17,7 @@ assert.equal(core[0].id,"mcu-first");
 assert.equal(core.at(-1).id,"mcu-port");
 assert.deepEqual(new Set(ordered),new Set(units));
 assert.equal(ordered.length,units.length);
-assert.equal(units.filter(u=>u.group==="芯片专题").length,4);
+assert.equal(units.filter(u=>u.group==="系列课程").length,97);
 assert.equal(core.filter(u=>u.program).length,5);
 for(const u of core.filter(u=>u.program)){
   assert.ok(lookup(u.related).route);

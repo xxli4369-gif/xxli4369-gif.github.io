@@ -43,6 +43,14 @@ window.attachBenchGuide=function({root,query,serialize,owner,monitorSnapshot,tog
   for(const el of [q("[data-files]"),q("[data-project-name]")])el.addEventListener("click",showTasks);
   if(serialize().review?.length)q("[data-files]").textContent="项目 · 任务";
 
+  if(fresh&&query.has("trainer")&&serialize().type==="create"&&
+    [...query.keys()].every(k=>["trainer","value"].includes(k))){
+    import("/mcu-tracks.js").then(()=>{
+      const lesson=lookup(query.get("trainer"));
+      if(lesson?.trainer)openPeripheralLab(lesson,query.get("value"),header,owner);
+    }).catch(()=>header.after(mount("div","experiment-strip","外设实验加载失败，请刷新重试。")));
+    return;
+  }
   const base=lookup(query.get("lab"));
   if(!base?.route||!preset.wires.length)return;
   const initial=serialize(),challenge=query.has("challenge")&&fresh;
@@ -147,3 +155,109 @@ window.attachBenchGuide=function({root,query,serialize,owner,monitorSnapshot,tog
   };
   if(challenge)show();
 };
+
+/** A scoped instrument, independent of the free-form project's parts, code and saves. */
+function openPeripheralLab(u,value,header,owner){
+  const {trackFor,practice,course,read,write,download}=Academy;
+  const track=trackFor(u),{signal,stimulus,run}=u.trainer;
+  const next=track.lessons[u.order];
+  const initial=practice(u,value);
+  const strip=document.createElement("div");
+  strip.className="experiment-strip";
+  strip.innerHTML=`<a href="${course(u)}">‹ 返回课程</a><b>${track.name} · ${u.lab}</b><button>打开外设实验</button>`;
+  header.after(strip);
+  const dialog=document.createElement("dialog");
+  dialog.className="trainer";dialog.setAttribute("aria-labelledby","trainer-title");
+  const slider=([label,min,max,step,start,unit],id,v=start)=>`<label>${label}<output for="${id}"></output>
+    <input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${v}">
+    <small>${min} ${unit}</small><small>${max} ${unit}</small></label>`;
+  dialog.innerHTML=`<header><a href="${course(u)}">← 返回第 ${u.order} 课</a><span>创作工作台　/　外设实验</span><button data-close>自由接线</button></header>
+    <div class="tr-main"><div><small>${track.model}　·　${u.level}</small><h2 id="trainer-title">${u.lab}</h2>
+    <p>${u.task}</p>
+    <section class="tr-scope">
+      <div><i></i><strong>${signal}</strong><span data-mode></span></div>
+      <svg viewBox="0 0 500 152" aria-label="信号波形" role="img">
+        <defs><pattern id="grid-tr" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#cbdff7"/></pattern></defs>
+        <rect width="500" height="151" fill="url(#grid-tr)"/>
+        <path d="M0 125H500 M0 25H500" stroke="#8eafcf" stroke-dasharray="3 4"/>
+        <path data-trace fill="none" stroke="#0069e6" stroke-width="3" stroke-linejoin="round"/>
+      </svg>
+      <b data-reading></b><span data-detail></span>
+    </section>
+    <p>${u.formula}</p><p><strong>接线与条件　</strong>${u.hint}</p>
+    <div class="tr-actions"><button data-probe>断开探头</button><button data-reset>恢复默认值</button></div>
+    </div><div class="tr-config"><h3>实验设置</h3>
+      ${slider(u.dial,"tr-value",initial.value)}${stimulus?slider(stimulus,"tr-input"):""}
+      <pre></pre><p>配置示意 · 本课按理想外设模型运行，未编译整板固件。设置仅在此实验内生效。</p>
+      <div class="tr-actions"><button data-run></button><button data-save>保存读数</button></div>
+      <div class="tr-goal"><strong>达标练习</strong><p>调节${u.dial[0]}，让读数达到 <b>${u.trainer.goal}</b>。${stimulus?"将"+stimulus[0]+"保持在 "+stimulus[4]+" "+stimulus[5]+"。":""}</p><button data-verify>验证结果</button></div>
+      <p data-message role="status"></p>
+      <div data-history></div>
+    </div></div>
+    <footer><a href="/learn?track=${track.id}">${track.name} · 课程目录</a><button data-export>导出记录</button>
+    <a href="${next?course(next):"/profile"}">${next?"下一课":"学习记录"} →</a></footer>`;
+  document.body.append(dialog);
+  const q=s=>dialog.querySelector(s),setting=q("#tr-value"),input=q("#tr-input");
+  const history=()=>{const rows=read(owner(),u).measurements;return Array.isArray(rows)?rows.filter(x=>typeof x==="string").slice(-8):[]};
+  function list(){
+    const rows=history();
+    q("[data-history]").textContent=rows.slice(-2).reverse().join("\n");
+    q("[data-export]").disabled=!rows.length;
+  }
+  let running=true,connected=true,sample="";
+  function render(){
+    const v=+setting.value,x=input?+input.value:undefined;
+    const s=run(v,x),active=running&&connected;
+    const describe=(n,d)=>n+" "+d[5];
+    q("[for=tr-value]").textContent=describe(v,u.dial);
+    if(input)q("[for=tr-input]").textContent=describe(x,stimulus);
+    q("pre").textContent=practice(u,v).code;
+    q("[data-run]").textContent=running?"停止":"运行";
+    q("[data-probe]").textContent=connected?"断开探头":"接回探头";
+    q("[data-save]").disabled=q("[data-verify]").disabled=!active;
+    q("[data-message]").textContent="";
+    q("[data-reading]").textContent=active?s.reading:running?"探头断开":"已停止";
+    q("[data-detail]").textContent=active?s.detail:"";
+    const bits=s.bits,periodic=s.period>0;
+    const mode=bits?bits.length+" 位 · 从左到右":periodic?"两周期 · "+Number((2*s.period).toPrecision(5))+" ms":s.analog?"相对满量程":"逻辑状态";
+    q("[data-mode]").textContent=active?mode:"无读数";
+    const lamp=q("i");
+    lamp.style.opacity=active ? .2+.8*(s.light??s.duty??1) : .15;
+    lamp.style.background=active?"#008a6e":"#718298";
+    let path="";
+    if(bits)path=bits.map((bit,i)=>(i?"V":"M0 ")+(125-100*bit)+"H"+500*(i+1)/bits.length).join("");
+    else if(periodic&&s.duty>0&&s.duty<1){
+      const up=s.inverted?125:25,down=150-up,width=250*(s.inverted?1-s.duty:s.duty);
+      path="M0 "+up+"H"+width+"V"+down+"H250V"+up+"H"+(250+width)+"V"+down+"H500";
+    }else path="M0 "+(125-100*s.duty)+"H500";
+    q("[data-trace]").setAttribute("d",active?path:"");
+    sample=[u.dial[0]+" "+describe(v,u.dial),input?stimulus[0]+" "+describe(x,stimulus):"",s.reading,s.detail].filter(Boolean).join(" · ");
+  }
+  setting.oninput=render;if(input)input.oninput=render;
+  q("[data-run]").onclick=()=>{running=!running;render()};
+  q("[data-probe]").onclick=()=>{connected=!connected;render()};
+  q("[data-reset]").onclick=()=>{setting.value=u.dial[4];if(input)input.value=stimulus[4];connected=running=true;render()};
+  function save(verified=false){
+    if(!running||!connected)return;
+    const saved=write(owner(),u,{...(verified?{goalMet:true}:{}),setting:+setting.value,measurements:[...history(),sample].slice(-8),passed:true,sample,sampledAt:Date.now()});
+    q("[data-message]").textContent=saved?(verified?"达标！本次读数已保存。":"已保存到本机，可在个人中心查看。"):"无法保存，请检查浏览器存储。";
+    list();
+  };
+  q("[data-save]").onclick=()=>save();
+  q("[data-verify]").onclick=()=>{
+    const message=q("[data-message]");
+    if(input&&+input.value!==stimulus[4]){
+      message.textContent="先把"+stimulus[0]+"调回 "+stimulus[4]+" "+stimulus[5]+"，保持测试条件一致。";
+      return;
+    }
+    if(run(+setting.value).reading!==u.trainer.goal){
+      message.textContent="当前读数 "+run(+setting.value).reading+"，还未达标。请对照公式调整"+u.dial[0]+"。";
+      return;
+    }
+    save(true);
+  };
+  q("[data-export]").onclick=()=>download(u.id+".txt",[track.model,u.lab,"外设行为仿真 · 最近 8 次记录",u.formula,...history()].join("\n"));
+  q("[data-close]").onclick=()=>dialog.close();
+  strip.querySelector("button").onclick=()=>{render();list();dialog.showModal()};
+  strip.querySelector("button").click();
+}

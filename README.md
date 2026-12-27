@@ -19,7 +19,8 @@
 
 ## 课程与虚拟实验
 
-- [AI 学习中心](https://xxli4369-gif.github.io/learn/)共 57 门课。33 门单片机主线课依次讲解认识单片机、编程与调试、采样与定时、通信与外设、芯片与系统、项目实战。另有 4 门芯片专题和 20 门拓展课。每阶段可单独进入，学习记录沿用原课号标识并按浏览器和用户区分。
+- [AI 学习中心](https://xxli4369-gif.github.io/learn/)共 150 节课，含 ESP32 主线 33 节、其余 14 条系列路线 97 节及拓展课 20 节。可先选 [STM32F103（10 节）](https://xxli4369-gif.github.io/learn/?track=stm32) 或 [51 单片机 AT89S52（9 节）](https://xxli4369-gif.github.io/learn/?track=8051)。每条路线按代表型号教学，保留原课号和学习笔记。
+- 系列课程的「工作台实验」可带入参数，查看波形、改变输入、验证目标读数，保存并导出最近 8 次结果。实验使用独立的理想外设模型，示例配置仅作讲解，未编译整板固件，不会自动在自由接线画布添加器件。达标练习与课程自测分别记录。
 - 从[按键到亮灯](https://xxli4369-gif.github.io/learn/?lesson=mcu-first)开始。在[第一段程序](https://xxli4369-gif.github.io/learn/?lesson=mcu-blink)将亮灭时间调到 250 ms，点击「带入工作台」，再选择「烧录并运行」。五个 ESP32 编程练习支持带参运行，复用原有实验电路。中断、DMA、操作系统和跨平台课程使用原理演算与对照实验，具体芯片功能还需使用目标工具链和实机验证。
 - [六桨为什么会偏航](https://xxli4369-gif.github.io/learn/?lesson=rotor-moment)可把课程滑块的正负倾角带入[三维试飞](https://xxli4369-gif.github.io/create/?example=quad&stage=world&rotors=6&axis=swirl&prop=apc97)。在竖直、径向外倾和两种切向倾斜间对照，记录转速、竖直推力、偏航力矩和角速度。APC Sport 9×7 可选曲线取自 [UIUC 螺旋桨数据库](https://m-selig.ae.illinois.edu/props/propDB.html)，只用于静推近似。
 - [虚拟实验室](https://xxli4369-gif.github.io/lab/)提供跟做实验和缺线挑战。进入[第一课的挑战](https://xxli4369-gif.github.io/create/?in=clock&out=redled&lab=led&challenge=1)，补回缺线，运行程序，打开「实验手册」采样并写下观察。实验记录表明参考接线和当前程序通过运行检查，实验结论由学习者判断。
