@@ -28,10 +28,13 @@ function shape(o){
 }
 export function createPhysics(scene){
  const {doc,states,A}=scene;
- const world=new R.World({x:0,y:-doc.gravity,z:0});
+ // `slope` (deg, uphill toward +X) rotates gravity for the Rapier world. It is
+ // an equivalent body-force test, not a geometric ramp.
+ const slope=(doc.slope||0)*Math.PI/180;
+ const world=new R.World({x:-doc.gravity*Math.sin(slope),y:-doc.gravity*Math.cos(slope),z:0});
  world.numSolverIterations=8;world.maxCcdSubsteps=4;
  const floor=world.createCollider(R.ColliderDesc.cuboid(120,.15,120).setTranslation(0,-.15,0).setFriction(doc.floor).setRestitution(0));
- const payloads=[],surfaces=[],names=new Map([[floor.handle,"地面"]]),plates=[],bound=new Set();
+ const payloads=[],surfaces=[],names=new Map([[floor.handle,"地面"]]),plates=[],bound=new Set(),rigs=[];
  const all=[...states.values()],bodies=new Map(),owners=new Map();
  for(const t of all){
    const o=t.o;
@@ -39,6 +42,12 @@ export function createPhysics(scene){
      plates.push(t);
      t.readout=!!o.sensor&&!bound.has(o.sensor)&&A.items.some(p=>p.id===o.sensor&&p.model.key==="plate-xy");
      if(t.readout)bound.add(o.sensor);
+   }
+   // Opt-in independent wheel vehicle: a dynamic chassis, a prismatic hub per
+   // wheel and a revolute wheel body. The old kinematic rover stays untouched.
+   if(t.vehicle&&o.kind==="rover"&&o.driveModel==="rapier"){
+     rigs.push(createRoverRig(world,t,doc.gravity));
+     continue;
    }
    const dynamic=o.dynamic||o.kind==="flight";
    if(!dynamic&&!o.solid&&!t.vehicle)continue;
@@ -74,6 +83,7 @@ export function createPhysics(scene){
      body.setNextKinematicTranslation(p);body.setNextKinematicRotation(q);
    }
    for(const {t,body,axis} of payloads)applyForces(scene,t,body,axis,dt);
+   for(const r of rigs)driveRoverRig(r,dt,world);
    world.step();constraints();
    for(const {t} of surfaces){t.carried=0;if(t.o.kind==="plate")t.moments=[0,0];}
    for(const {t,body,collider} of payloads){
@@ -103,6 +113,7 @@ export function createPhysics(scene){
      }
      if(t.onFloor)t.hit="地面";
    }
+   for(const r of rigs)syncRoverRig(r,dt);
  }
  function sense(){
    for(const t of plates){
@@ -139,6 +150,8 @@ export function createPhysics(scene){
    push(id,x,z){
      const load=payloads.find(p=>p.t.o.id===id);
      if(load)load.body.applyImpulse({x,y:0,z},true);
+     const rig=rigs.find(r=>r.t.o.id===id);
+     if(rig)rig.chassis.applyImpulse({x,y:0,z},true);
    }};
 }
 
@@ -261,3 +274,109 @@ export function applyForces(scene,t,body,dir,dt){
  t.vertical=t.lift*up.y;
 }
 
+// ---- Optional Rapier rover: independent chassis, suspension hubs, wheels ----
+// Only created when a rover has driveModel === "rapier". The default rover is
+// still the 2-D differential-kinematics model in stage-model.js.
+const ROVER_CHASSIS_GROUP=0x0001fffd,ROVER_WHEEL_GROUP=0x0002fffe;
+const roverGeometry=o=>({R:.29*o.h,halfW:.085*o.d,axle:.415*o.d,hubY:-.21*o.h,chassisY:-.09*o.h});
+function rotZ(q){return {x:2*(q.x*q.z+q.w*q.y),y:2*(q.y*q.z-q.w*q.x),z:1-2*(q.x*q.x+q.y*q.y)}}
+function rotX(q){return {x:1-2*(q.y*q.y+q.z*q.z),y:2*(q.x*q.y+q.w*q.z),z:2*(q.x*q.z-q.w*q.y)}}
+function rotY(q){return {x:2*(q.x*q.y-q.w*q.z),y:1-2*(q.x*q.x+q.z*q.z),z:2*(q.y*q.z+q.w*q.x)}}
+function touches(world,collider){
+ let hit=false;
+ world.contactPairsWith(collider,other=>{world.contactPair(collider,other,m=>{if(m.numSolverContacts()>0)hit=true;});});
+ return hit;
+}
+function createRoverRig(world,t,gravity){
+ const o=t.o,g=roverGeometry(o),c=center(t),q=rotation(t);
+ t.quat=new Quaternion(q.x,q.y,q.z,q.w);
+ const chassis=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(c.x,c.y,c.z).setRotation(q).setCcdEnabled(true).setLinearDamping(.015));
+ const cc=world.createCollider(R.ColliderDesc.cuboid(o.w*.94/2,o.h*.35/2,o.d*.79/2).setTranslation(0,g.chassisY,0)
+   .setMass(o.mass).setFriction(o.friction).setCollisionGroups(ROVER_CHASSIS_GROUP),chassis);
+ const wheelQ={x:Math.SQRT1_2,y:0,z:0,w:Math.SQRT1_2},wheels=[];
+ for(const side of [-1,1]){
+   const ly=g.hubY,lz=side*g.axle,off=new Vector3(0,ly,lz).applyQuaternion(q);
+   const x=c.x+off.x,y=c.y+off.y,z=c.z+off.z;
+   // Hub: a massless-looking carriage that may only slide along chassis-local Y.
+   const hub=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x,y,z).setRotation(q));
+   world.createCollider(R.ColliderDesc.cuboid(.005,.005,.005).setCollisionGroups(0).setMass(.02),hub);
+   const body=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x,y,z).setRotation(q).setCcdEnabled(true).setAngularDamping(.02));
+   const collider=world.createCollider(R.ColliderDesc.cylinder(g.halfW,g.R).setRotation(wheelQ)
+     .setMass(o.wheelMass).setFriction(o.friction).setCollisionGroups(ROVER_WHEEL_GROUP),body);
+   const spring=world.createImpulseJoint(R.JointData.prismatic({x:0,y:ly,z:lz},{x:0,y:0,z:0},{x:0,y:1,z:0}),chassis,hub,true);
+   spring.setLimits(-o.suspensionTravel,o.suspensionTravel);
+   spring.configureMotorModel(R.MotorModel.ForceBased);
+   spring.configureMotorPosition(0,o.suspensionK,o.suspensionC);
+   spring.setContactsEnabled(false);
+   const axle=world.createImpulseJoint(R.JointData.revolute({x:0,y:0,z:0},{x:0,y:0,z:0},{x:0,y:0,z:1}),hub,body,true);
+   axle.setContactsEnabled(false);
+   wheels.push({body,hub,collider});
+ }
+ const w=t.vehicle;
+ Object.assign(w,{wheelOmega:[0,0],wheelSlip:[0,0],compression:[0,0],pitch:0,pitchRate:0,controlTorque:0,lastX:c.x,lastZ:c.z});
+ return {t,chassis,chassisCollider:cc,wheels,g,gravity};
+}
+function driveRoverRig(r,dt,world){
+ const {t,chassis,wheels,g,gravity}=r,o=t.o,q=chassis.rotation(),az=rotZ(q),input=t.wheelInputs||[0,0];
+ for(let i=0;i<wheels.length;i++){
+   const body=wheels[i].body,av=body.angvel(),omega=av.x*az.x+av.y*az.y+av.z*az.z;
+   const duty=clamp((input[i]||0)/100,-1,1);
+   // PWM 0 leaves the motor open so the wheel coasts; rolling resistance then
+   // slows it. Non-zero PWM is a torque-limited speed loop (not a locked axle).
+   if(Math.abs(duty)>1e-4){
+     const target=-duty*(o.rate/g.R);
+     const torque=clamp((target-omega)*.17*o.wheelTorque,-o.wheelTorque,o.wheelTorque);
+     body.applyTorqueImpulse({x:az.x*torque*dt,y:az.y*torque*dt,z:az.z*torque*dt},true);
+   }
+   if(Math.abs(omega)>.02&&touches(world,wheels[i].collider)){
+     // Rolling resistance: F = Crr * N, applied as a torque opposing the spin.
+     const cap=o.rollResist*(o.mass+2*o.wheelMass)*gravity*.5*g.R;
+     const inertia=Math.max(1e-8,.5*o.wheelMass*g.R*g.R);
+     const impulse=Math.min(cap*dt,inertia*Math.abs(omega)),s=Math.sign(omega);
+     body.applyTorqueImpulse({x:-az.x*s*impulse,y:-az.y*s*impulse,z:-az.z*s*impulse},true);
+   }
+ }
+ if(o.balance){
+   // Explicit active stabilizer: PD pitch torque about the chassis lateral
+   // axis plus light roll/yaw damping. Without it a two-wheel chassis falls,
+   // exactly like a real balancing robot. It is an assist, not an autopilot.
+   const e=new Euler().setFromQuaternion(t.quat,"YZX");
+   const av=chassis.angvel(),axs=rotX(q),ay=rotY(q);
+   const wx=av.x*axs.x+av.y*axs.y+av.z*axs.z,wz=av.x*az.x+av.y*az.y+av.z*az.z;
+   const wy=av.x*ay.x+av.y*ay.y+av.z*ay.z,lim=3*o.mass;
+   const torque=clamp(-12*o.mass*e.z-2.4*o.mass*wz,-lim,lim);
+   const roll=clamp(-15*o.mass*e.x-1.5*o.mass*wx,-lim,lim);
+   // Damp residual yaw only while driving straight; a differential command
+   // (|L-R|) fades it out so deliberate skid-steer turns are not braked.
+   const steer=clamp(Math.abs((input[0]||0)-(input[1]||0))/20,0,1);
+   const yaw=clamp(-3*o.mass*(1-steer)*wy,-lim,lim);
+   chassis.applyTorqueImpulse({x:az.x*torque*dt+axs.x*roll*dt+ay.x*yaw*dt,
+     y:az.y*torque*dt+axs.y*roll*dt+ay.y*yaw*dt,z:az.z*torque*dt+axs.z*roll*dt+ay.z*yaw*dt},true);
+   t.vehicle.controlTorque=torque;
+ }else t.vehicle.controlTorque=0;
+}
+function syncRoverRig(r,dt){
+ const {t,chassis,wheels,g}=r,o=t.o,w=t.vehicle;
+ const p=chassis.translation(),q=chassis.rotation(),v=chassis.linvel(),av=chassis.angvel();
+ t.quat.set(q.x,q.y,q.z,q.w);
+ const e=new Euler().setFromQuaternion(t.quat,"YZX");
+ t.x=p.x;t.z=p.z;t.y=p.y-o.h/2;t.yaw=-e.y;
+ w.x=t.x;w.z=t.z;w.h=t.y-o.y;w.yaw=t.yaw;
+ w.speed=Math.hypot(v.x,v.z);
+ w.meters=(w.meters||0)+Math.hypot(p.x-w.lastX,p.z-w.lastZ);w.lastX=p.x;w.lastZ=p.z;
+ const az=rotZ(q),ax=rotX(q),vf=v.x*ax.x+v.y*ax.y+v.z*ax.z;
+ w.pitch=e.z;w.pitchRate=av.x*az.x+av.y*az.y+av.z*az.z;
+ const inv=new Quaternion(q.x,q.y,q.z,q.w).invert();
+ let slip=0;
+ for(let i=0;i<2;i++){
+   const bodyW=wheels[i].body,avw=bodyW.angvel(),omega=avw.x*az.x+avw.y*az.y+avw.z*az.z;
+   w.wheelOmega[i]=omega;w.a[i]-=omega*dt;
+   const surface=-omega*g.R;
+   w.wheelSlip[i]=clamp(Math.abs(surface-vf)/Math.max(Math.abs(surface),Math.abs(vf),.25),0,1);
+   slip=Math.max(slip,w.wheelSlip[i]);
+   const h=wheels[i].hub.translation();
+   const d=new Vector3(h.x-p.x,h.y-p.y,h.z-p.z).applyQuaternion(inv);
+   w.compression[i]=d.y-g.hubY;
+ }
+ w.slip=slip;
+}

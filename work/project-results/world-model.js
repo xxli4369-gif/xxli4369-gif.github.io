@@ -152,10 +152,16 @@ export function object(kind,id,props={}){
   ["damping",0,8,.22],["incline",-360,360,0],["bank",-360,360,0],["limit",1,45,22],["slew",1,240,48],
   ["x",-30,30,0],["y",props.parent?-30:0,20,0],["z",-30,30,0],["yaw",-360,360,0],["w",.001,20,w],["h",.001,20,h],["d",.001,20,d],
   ["rate",.01,1000,kind==="tank"?13:kind==="fan"?100:kind==="rover"?1.45:kind==="flight"?1:kind==="belt"?1:kind==="probe"?2:60],
+  ["wheelMass",.005,5,.06],["suspensionK",10,5000,300],["suspensionC",0,200,10],["suspensionTravel",0,.3,.05],
+  ["rollResist",0,.3,.02],["wheelTorque",.001,10,.35],
   ["response",.01,5,.14],["travel",.01,20,1.4],["loss",0,100,3],["level",0,100,35],["track",.08,5,.46],
   ["capacity",.01,100000,kind==="tank"?4:1],["flow",0,100000,kind==="tank"?24:0],["maxHead",.001,100,kind==="tank"?2.5:1],["leak",0,1000,kind==="tank"?.4:0]])o[k]=num(props[k],a,b,v);
  // Preserve old projects with previously edited values. Persist explicit zero overrides.
  o.manual=Object.keys(tuneDefaults).filter(k=>Array.isArray(props.manual)?props.manual.includes(k):o[k]!==tuneDefaults[k]);
+ // The wheel/suspension vehicle is an explicit opt-in. Existing projects and
+ // every new rover stay on the differential-kinematics model until switched.
+ o.driveModel=kind==="rover"&&props.driveModel==="rapier"?"rapier":"kinematic";
+ o.balance=kind==="rover"&&props.balance===true;
  o.propulsion=o.dynamic&&!o.shaft&&props.propulsion===true;
   if(o.dynamic){o.parent="";releaseMates(o);o.motion="fixed";if(!o.propulsion&&!o.shaft)o.inputs=[];o.solid=true;}
  if(kind==="ball"&&o.dynamic)o.d=o.h=o.w;
@@ -164,7 +170,7 @@ export function object(kind,id,props={}){
 }
 export function worldData(raw={}){
  raw=raw||{};
- const doc={inventory:normalizeAssembly(raw.inventory),power:powerSettings(raw.power),seed:Math.floor(num(raw.seed,0,999999,42)),density:num(raw.density,0,4,1.225),gust:num(raw.gust,0,25,0),gravity:num(raw.gravity,0,30,9.81),floor:num(raw.floor,0,2,.65),width:num(raw.width,5,48,12),depth:num(raw.depth,4,48,9),light:num(raw.light,0,100,32),temp:num(raw.temp,-20,60,24),
+ const doc={inventory:normalizeAssembly(raw.inventory),power:powerSettings(raw.power),seed:Math.floor(num(raw.seed,0,999999,42)),density:num(raw.density,0,4,1.225),gust:num(raw.gust,0,25,0),gravity:num(raw.gravity,0,30,9.81),slope:num(raw.slope,0,30,0),floor:num(raw.floor,0,2,.65),width:num(raw.width,5,48,12),depth:num(raw.depth,4,48,9),light:num(raw.light,0,100,32),temp:num(raw.temp,-20,60,24),
   rh:num(raw.rh,0,100,55),smoke:num(raw.smoke,0,100,0),wind:num(raw.wind,-30,30,0),snap:raw.snap!==false,items:[]};
  // Old projects keep their imposed ambient temperature. Runtime air state is never saved.
  const zone=raw.roomAir;
@@ -360,11 +366,17 @@ function actuate(t,dt,s){
    t.angleZ+=move(tilt(a[1])-t.angleZ,1);
  }else if(t.vehicle){
    const w=t.vehicle,px=w.x,pz=w.z,old=w.meters;
-   advance(w,t.cfg,a.map(n=>n*sign),dt);
-   for(const b of s.states.values()){
-     if(b.rigid||b.o.dynamic||!b.o.solid||isBelow(s.doc,b.o.id,o.id)||o.y+w.h>=b.y+b.o.h||o.y+w.h+o.h<=b.y)continue;
-     if(inside(b,w.x,w.z,Math.min(o.w,o.d)*.44)){w.x=px;w.z=pz;w.speed=0;w.contact=true;w.meters=old;break;}
-    }
+   if(o.driveModel==="rapier"){
+     // Independent wheel/chassis dynamics run in world-physics.js. Keep the
+     // signed duty for its motor model instead of advancing the 2-D vehicle.
+     t.wheelInputs=a.map(n=>n*sign);
+   }else{
+     advance(w,t.cfg,a.map(n=>n*sign),dt);
+     for(const b of s.states.values()){
+       if(b.rigid||b.o.dynamic||!b.o.solid||isBelow(s.doc,b.o.id,o.id)||o.y+w.h>=b.y+b.o.h||o.y+w.h+o.h<=b.y)continue;
+       if(inside(b,w.x,w.z,Math.min(o.w,o.d)*.44)){w.x=px;w.z=pz;w.speed=0;w.contact=true;w.meters=old;break;}
+      }
+   }
     t.contact=w.contact;
     t.slip=w.slip||0;
     if(t.slip>.08)t.signal+=" · 轮胎滑移 "+Math.round(t.slip*100)+"%";

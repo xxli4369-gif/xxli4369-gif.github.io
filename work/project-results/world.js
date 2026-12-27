@@ -660,7 +660,25 @@ export function mountStage(A){
          if(!["step","joint"].includes(model.states.get(o.id).used[0]?.type))side.append(number(o,"rate","满速 m/s",.01,20));
         }else if(o.kind==="belt")side.append(number(o,"rate","带速 m/s",.01,10));
         side.append(number(o,"response","响应时间 s",.01,5),check(o,"reverse","反向安装"));
-        if(o.kind==="rover")side.append(note("轮胎附着上限：有效摩擦 μ 取地面与轮胎摩擦系数的均值，最大纵向加速度 μg、转向角速度上限 μg/|v|。超过上限的驱动会显示为轮胎滑移；仍为带附着约束的差速运动学，不是独立多刚体轮胎。"));
+        if(o.kind==="rover"){
+          const drive=select("驱动模型",[["kinematic","差速运动学（默认）"],["rapier","Rapier 车轮/悬挂（试验）"]],o.driveModel==="rapier"?"rapier":"kinematic",v=>{
+            change(()=>{o.driveModel=v==="rapier"?"rapier":"kinematic";});
+          });
+          drive.dataset.driveModel="";
+          side.append(field("驱动模型",drive));
+          if(o.driveModel==="rapier"){
+            side.append(
+              join(number(o,"mass","底盘质量 kg",.05,50,.05),number(o,"wheelMass","单轮质量 kg",.005,2,.005)),
+              join(number(o,"suspensionK","悬挂刚度 N/m",10,5000,10),number(o,"suspensionC","悬挂阻尼 N·s/m",0,200,.5)),
+              join(number(o,"suspensionTravel","悬挂行程 m",0,.3,.005),number(o,"incline","初始俯仰角 °",-30,30,.5)),
+              join(number(o,"wheelTorque","轮端扭矩上限 N·m",.001,10,.01),number(o,"rollResist","滚动阻力系数",0,.3,.005)),
+              check(o,"balance","自平衡辅助（PD 俯仰 + 阻尼）"),
+              note("Rapier 多刚体：底盘是自由刚体，两只轮胎各自独立转动，并用竖向悬挂（棱柱导轨 + 轮轴铰链）连接底盘；驱动力来自轮胎与地面的接触摩擦，因此会真实地点头、侧倾和打滑。两轮同轴，不开自平衡会前后倾倒；打开后会主动回正（直线时附带偏航阻尼，差速指令会减弱阻尼）。每次运行从摆放姿态重新开始。"),
+            );
+          }else{
+            side.append(note("轮胎附着上限：有效摩擦 μ 取地面与轮胎摩擦系数的均值，最大纵向加速度 μg、转向角速度上限 μg/|v|。超过上限的驱动会显示为轮胎滑移；仍为带附着约束的差速运动学，不是独立多刚体轮胎。"));
+          }
+        }
       }
    }
    if(channels.length&&model.states.get(o.id).used.some(c=>c?.type==="wheel"))motorOptions(o);
@@ -722,7 +740,7 @@ export function mountStage(A){
      const pause=btn(paused?"继续":"暂停",()=>{paused=!paused;last=performance.now();pause.textContent=paused?"继续":"暂停";display();});
      pause.dataset.physicsPause="";
      if(model.physics){
-       const loads=doc.items.filter(o=>o.dynamic||o.kind==="flight");
+       const loads=doc.items.filter(o=>o.dynamic||o.kind==="flight"||o.driveModel==="rapier");
        const tools=el("section","we-physics");
 
        const target=select("受力物体",loads.map(o=>[o.id,o.name]),loads.find(o=>o.id===selected)?.id||loads[0].id,()=>{});
@@ -770,8 +788,8 @@ export function mountStage(A){
       });
       grip.dataset.floorPreset="";
       side.append(title("场地设置"),join(number(doc,"width","宽度 m",5,48,.5),number(doc,"depth","深度 m",4,48,.5)),check(doc,"snap","移动时吸附 0.1 m 网格"));
-      side.append(title("刚体物理"),field("地面材质",grip),join(number(doc,"gravity","重力 m/s²",0,30,.1),number(doc,"floor","地面摩擦 μ",0,2,.05)),
-        note("地面材质只改变动摩擦/附着系数：它限制自由刚体的接触摩擦，也限制两轮车的加速、制动和转向；不模拟滚动阻力、湿滑水膜或轮胎磨损。球体、长方体和圆柱可设为自由刚体，也能绑定电机施加推力。"));
+      side.append(title("刚体物理"),field("地面材质",grip),join(number(doc,"gravity","重力 m/s²",0,30,.1),number(doc,"floor","地面摩擦 μ",0,2,.05),number(doc,"slope","等效坡度 °",0,30,.5)),
+        note("地面材质只改变动摩擦/附着系数：它限制自由刚体的接触摩擦，也限制两轮车的加速、制动和转向；不模拟湿滑水膜或轮胎磨损。等效坡度把 Rapier 世界的重力向 −X 倾斜（+X 为上坡），对自由刚体和「Rapier 车轮/悬挂」生效，差速运动学不读坡度。球体、长方体和圆柱可设为自由刚体，也能绑定电机施加推力。"));
      datasheets(A.items);powerOptions();climate();
      side.append(title("项目器件"),note(A.controller+" · "+out.length+" 个输出 · "+(sensors.length+plates.length)+" 个探头"));
      const info=el("details","we-info");info.append(el("summary",null,"查看器件与联动能力"));
@@ -860,13 +878,13 @@ export function mountStage(A){
    passive=![...model.states.values()].some(s=>(!s.error&&(s.used.length||s.probe))||(s.o.kind==="plate"&&plates.some(p=>p.id===s.o.sensor)));
    if(A.controller==="无主控"&&circuit&&[...model.states.values()].every(t=>t.used.every(c=>!c||c.type==="wheel")))passive=true;
    if(temperatureDemo&&A.controller!=="无主控")passive=false;
-   if(passive&&!circuit&&!doc.items.some(o=>o.dynamic||o.kind==="flight")){
+   if(passive&&!circuit&&!doc.items.some(o=>o.dynamic||o.kind==="flight"||o.driveModel==="rapier")){
       message("没有已绑定的器件。请添加执行器、探头或自由刚体。");return;
    }
    loading=true;
    q("[data-play]").disabled=true;
    const layout=q(".we-layout");layout.inert=true;
-   const needsPhysics=doc.items.some(o=>o.dynamic||o.kind==="flight");
+   const needsPhysics=doc.items.some(o=>o.dynamic||o.kind==="flight"||o.driveModel==="rapier");
    message(needsPhysics?"正在载入刚体物理引擎…":"正在启动项目…");
    try{
      if(needsPhysics){
@@ -1103,6 +1121,16 @@ export function instruments(scene){
     if(t.vehicle){
       add(t.o.name+" 车速","m/s",()=>t.vehicle.speed);
       if(t.o.kind==="rover")add(t.o.name+" 轮胎滑移","%",()=>100*(t.vehicle.slip||0));
+      if(t.o.kind==="rover"&&t.o.driveModel==="rapier"){
+        add(t.o.name+" 俯仰角","°",()=>t.vehicle.pitch*180/Math.PI);
+        add(t.o.name+" 左轮转速","rpm",()=>t.vehicle.wheelOmega[0]*60/(2*Math.PI));
+        add(t.o.name+" 右轮转速","rpm",()=>t.vehicle.wheelOmega[1]*60/(2*Math.PI));
+        add(t.o.name+" 左轮滑移率","%",()=>100*t.vehicle.wheelSlip[0]);
+        add(t.o.name+" 右轮滑移率","%",()=>100*t.vehicle.wheelSlip[1]);
+        add(t.o.name+" 左悬架压缩","mm",()=>1000*t.vehicle.compression[0]);
+        add(t.o.name+" 右悬架压缩","mm",()=>1000*t.vehicle.compression[1]);
+        add(t.o.name+" 平衡力矩","N·m",()=>t.vehicle.controlTorque);
+      }
     }
     if(t.probe&&deviceSpec(t.probe)?.sensing?.rh)add(t.o.name+" 湿度","%RH",()=>A.climate.get(t.probe.id)?.rh);
    if(t.probe)add(t.o.name+" 采样","",()=>A.levels.get(t.probe.id)??(t.probe.model.key==="bh1750"?A.climate.get(t.probe.id)?.lux:A.climate.get(t.probe.id)?.temp));

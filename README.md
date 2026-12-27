@@ -42,6 +42,8 @@
 
 第二批升级：`check-fluid.mjs` / `check-fluid-ui.mjs` 验证水箱容量-流量-扬程-泄漏体积模型（旧 `%/s` 项目保持兼容）；`check-traction.mjs` 验证轮胎附着上限、冰面空转、低附着制动与转向，`check-ground-ui.mjs` 验证地面材质预设；`check-mates.mjs` / `check-mates-ui.mjs` 验证参数化面贴合、中心对齐及参照尺寸变化后的自动重算；`check-cad-export.mjs` 验证毫米单位二进制 STL 导出并能被现有导入器读回。运行手册见[演示空间使用说明](outputs/演示空间使用说明.md)，完整升级记录见[大赛升级说明](outputs/第二十届软件创新大赛-升级说明.md)。
 
+可选 Rapier 车轮/悬挂：双轮底盘的「驱动模型」默认仍是差速运动学（旧工程兼容）；属性中可切换为「Rapier 车轮/悬挂（试验）」，切换后底盘是自由刚体、两只轮胎各自独立转动并有竖向弹簧阻尼悬挂，靠接触摩擦驱动。两轮同轴，需勾选「自平衡辅助」（PD 俯仰 + 阻尼）才稳定直线行驶；不开会前后倾倒。可调底盘/单轮质量、悬挂刚度/阻尼/行程、轮端扭矩上限、滚动阻力与初始俯仰角，场地新增只作用于 Rapier 世界的「等效坡度」。读数新增俯仰角、左右轮转速、左右轮滑移率、左右悬架压缩与平衡力矩，并进入 CSV。`check-rover-suspension.mjs` 验证物理（悬挂、质量惯量、滚动阻力、坡度、低附着滑移、差速转向、撞墙），`check-rover-suspension-ui.mjs` 在 Edge 中验证模型切换、自平衡读数、CSV 与关闭辅助后的倾倒。
+
 [演示空间使用说明](outputs/演示空间使用说明.md) · [电机与齿轮试验台](http://localhost:8765/create?example=dyno&stage=world) · [四旋翼自由试飞](http://localhost:8765/create?example=quad&stage=world) · [双轴平衡载物台](http://localhost:8765/create?example=balance&stage=world) · [自由搭建](http://localhost:8765/create?stage=world) · [智能工作间](http://localhost:8765/create?example=room&stage=world) · [小车巡航](http://localhost:8765/car?stage=rover) · [四旋翼演示](http://localhost:8765/create?example=quad&stage=flight) · [机械臂演示](http://localhost:8765/create?example=pca9685&stage=arm) · [水位反馈](http://localhost:8765/create?example=relay&stage=tank)
 
 在新工作区首次构建时，先安装 Node.js 24 LTS并执行下方命令。

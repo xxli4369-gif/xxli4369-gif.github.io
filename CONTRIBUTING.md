@@ -49,6 +49,7 @@ node work/build-stocked-workbench.mjs
 - 启动完整服务后运行 `node work/.asset-tools/check-cad-ui.mjs`，真实浏览器会完成添加圆角盒、修改半径、切换材料、加工三种特征、查看设计检查并下载 CSV。
 - 第二批升级由 `check-fluid.mjs` / `check-fluid-ui.mjs`（水箱体积模型）、`check-traction.mjs`（轮胎附着上限）与 `check-mates.mjs` / `check-mates-ui.mjs`（参数化配合）覆盖；新增运行时模块 `mates.js` 同样必须加入三个资源清单。配合求解器升级（距离/角度/同轴、同件叠加、冲突与过约束提示、配合列表）由 `check-mates.mjs` 与 `check-mate-solver-ui.mjs` 覆盖。
 - 自建 CAD 实体的二进制 STL 导出由 `check-cad-export.mjs` 做边界、法线、加工后网格和导入往返验证；浏览器下载在 `check-cad-ui.mjs` 内验证。
+- 可选 Rapier 车轮/悬挂多刚体底盘由 `check-rover-suspension.mjs` 做纯 Node/Rapier 物理验证（悬挂下沉、质量/惯量、滚动阻力、坡度、逐轮滑移、差速转向、撞墙），`check-rover-suspension-ui.mjs` 用本机 Edge 验证驱动模型切换与撤销、自平衡/悬架读数、CSV、关闭辅助后倾倒和坡度面板。默认的差速运动学兼容性仍由 `check-traction.mjs` 覆盖；该功能没有新增运行时文件。
 - 自动化与人工改动前先读根目录 `ROADMAP.md` 的每轮约束；一次只交付一个可验证切片，不把估算、运动学或简化模型说成完整物理求解。
 
 ## 更新 GitHub Pages 静态版
