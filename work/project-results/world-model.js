@@ -166,6 +166,9 @@ export function worldData(raw={}){
  raw=raw||{};
  const doc={inventory:normalizeAssembly(raw.inventory),power:powerSettings(raw.power),seed:Math.floor(num(raw.seed,0,999999,42)),density:num(raw.density,0,4,1.225),gust:num(raw.gust,0,25,0),gravity:num(raw.gravity,0,30,9.81),floor:num(raw.floor,0,2,.65),width:num(raw.width,5,48,12),depth:num(raw.depth,4,48,9),light:num(raw.light,0,100,32),temp:num(raw.temp,-20,60,24),
   rh:num(raw.rh,0,100,55),smoke:num(raw.smoke,0,100,0),wind:num(raw.wind,-30,30,0),snap:raw.snap!==false,items:[]};
+ // Old projects keep their imposed ambient temperature. Runtime air state is never saved.
+ const zone=raw.roomAir;
+ if(zone)doc.roomAir=roomSettings(zone);
  const ids=new Set();
  if(Array.isArray(raw.items))for(const r of raw.items.slice(0,capacity)){
    if(!r||!Object.hasOwn(types,r.kind)||typeof r.id!=="string"||!/^w\d{1,8}$/.test(r.id)||ids.has(r.id))continue;
@@ -178,6 +181,24 @@ export function worldData(raw={}){
  solveMates(doc.items);
  return doc;
 }
+export function roomSettings(raw={}){
+ return {outdoor:num(raw.outdoor,-20,60,20),watts:num(raw.watts,0,5000,450),
+   volume:num(raw.volume,5,500,54),ua:num(raw.ua,0,500,28),
+   airflow:num(raw.airflow,0,5000,720),scale:[0,1,10,30,60].includes(raw.scale)?raw.scale:1};
+}
+// Well-mixed zone sensible heat balance. The example TT drives a scaled ventilation
+// rig; airflow is specified at rated speed, not inferred from an unknown blade.
+export function stepRoom(doc,temperature,speed,dt){
+ const {scale,outdoor,volume,watts,ua,airflow}=doc.roomAir;
+ const flow=airflow*clamp(Math.abs(speed),0,1);
+ const capacity=doc.density*1005*volume;
+ const conductance=ua+doc.density*1005*flow/3600;
+ const net=watts+conductance*(outdoor-temperature);
+ const seconds=dt*scale;
+ const delta=capacity<=0?0:conductance>0?
+   net*(-Math.expm1(-conductance*seconds/capacity))/conductance:net*seconds/capacity;
+ return {temperature:scale?temperature+delta:doc.temp,flow,net,valid:capacity>0};
+}
 export function isBelow(doc,id,ancestor){
  for(let n=0;id&&n<=doc.items.length;n++){if(id===ancestor)return true;id=doc.items.find(o=>o.id===id)?.parent;}
  return false;
@@ -186,6 +207,7 @@ export function prepare(doc,A){
   const outs=new Map(A.outputs.map(o=>[o.id,o]));
   solveMates(doc.items);
  const scene={doc,A,states:new Map(),time:0};
+ if(doc.roomAir)scene.air=stepRoom(doc,doc.temp,0,0);
  const sensors=new Set(),known=new Set();
  for(const o of doc.items){
    const used=slots(o).map((_,i)=>outs.get(o.inputs[i]));
@@ -310,7 +332,7 @@ function actuate(t,dt,s){
  }
  const direct=t.motors?.[0];
  if(direct?.rated&&(o.kind==="fan"||o.motion==="spin")){
-   t.signal=Math.round(direct.rpm)+" rpm";
+   t.signal=(o.kind==="fan"?(t.missing?"无信号":Math.round(100*Math.abs(duty))+"%")+" · ":"")+Math.round(direct.rpm)+" rpm";
    t.phase+=direct.omega*sign*dt;t.v=direct.ratio*sign;return;
  }
  if(o.shaft){t.signal+=t.motors?.[0]?" · "+round(t.motors[0].torque)+" N·m":"";return;}
@@ -394,6 +416,13 @@ export function advanceScene(s,dt){
  }
  s.physics?.sense();
  const {doc,A}=s;
+ if(s.air){
+   // A single enclosure with one exhaust path. Multiple fans share its rated flow.
+   let speed=0;
+   for(const t of s.states.values())if(t.o.kind==="fan"&&!t.error)speed=Math.max(speed,Math.abs(t.motors?.[0]?.ratio??t.v));
+   s.air=stepRoom(doc,s.air.temperature,speed,dt);
+ }
+ const ambient=s.air?.temperature??doc.temp;
  let refresh=false;
  for(const p of s.states.values()){
    if(!p.probe||p.error)continue;
@@ -439,7 +468,7 @@ export function advanceScene(s,dt){
    else if(key==="mq2"){value=doc.smoke;p.signal=value+"%";}
    else if(key==="ldr"){value=light;p.signal=light.toFixed(1)+"%";}
    else {
-     const env={temp:round(sample(s,p,"temp",doc.temp)),rh:round(clamp(sample(s,p,"rh",doc.rh),0,100)),lux:Math.round(Math.max(0,sample(s,p,"lux",light*10)))};
+     const env={temp:round(sample(s,p,"temp",ambient)),rh:round(clamp(sample(s,p,"rh",doc.rh),0,100)),lux:Math.round(Math.max(0,sample(s,p,"lux",light*10)))};
      A.climate.set(id,env);p.signal=check?.spec.thermal?env.temp+" °C":key==="bh1750"?env.lux+" lx":env.temp+" °C"+(["bmp280","ds18b20","tmp102"].includes(key)?"":" · "+env.rh+"%");
    }
    if(value!==undefined){
@@ -455,7 +484,7 @@ export function advanceScene(s,dt){
    const spec=c.spec.thermal;
    if(!spec)continue;
    const sensor=s.states.size?[...s.states.values()].find(t=>t.probe===c.p&&!t.error):null;
-   const temp=sensor?A.climate.get(c.p.id)?.temp:doc.temp;
+   const temp=sensor?A.climate.get(c.p.id)?.temp:ambient;
    c.outV=!c.warn&&Number.isFinite(temp)&&temp>=spec.min&&temp<=spec.max?spec.zero+temp*spec.slope:null;
    A.climate.set(c.p.id,{temp,outV:c.outV});
    if(sensor&&c.outV!=null)sensor.signal+=" · "+(c.outV*1000).toFixed(1)+" mV";
@@ -680,10 +709,11 @@ export function createEnergy(scene){
  }
  function step(dt){
    refresh();
+   const ambient=scene.air?.temperature??doc.temp;
    const edges=[];
    function stamp(obj,g,i=0){if(obj.a!=null&&obj.b!=null&&g>0)edges.push({a:obj.a,b:obj.b,g,i});}
    for(const src of sources){
-     src.voc=openVoltage(src);src.r=src.cfg.internal*(src.cell?1+Math.max(0,20-doc.temp)*.02:1);
+     src.voc=openVoltage(src);src.r=src.cfg.internal*(src.cell?1+Math.max(0,20-ambient)*.02:1);
      if(src.cell&&src.soc<=0)src.trip="电量耗尽";
      if(src.a===src.b)src.trip="短路保护";
      if(!src.trip)stamp(src,1/src.r,-src.voc/src.r);
@@ -825,11 +855,11 @@ export function createEnergy(scene){
        c.extraV=sources.some(src=>!src.trip&&voltage(pos,src.b)!=null)?voltage(pos,neg):null;
        c.warn||=c.extraV==null?positive+" 未供电":c.extraV<min-1e-6||c.extraV>max+1e-6?positive+" 超出 "+min+"–"+max+" V":rule==="track"&&c.extraV<c.volts-1e-6?positive+" 不得低于主供电":"";
      }
-     if(!c.warn&&a.thermal&&(doc.temp<a.thermal.min||doc.temp>a.thermal.max))c.warn="超出温度模型范围";
+     if(!c.warn&&a.thermal&&(ambient<a.thermal.min||ambient>a.thermal.max))c.warn="超出温度模型范围";
      if(a.logic)sampleLogic(c,voltage,net);
      if(!c.warn&&a.range){
        const [t0,t1,h0,h1]=a.range;
-       if(doc.temp<t0||doc.temp>t1||doc.rh<h0||doc.rh>h1)c.warn="超出传感器量程";
+       if(ambient<t0||ambient>t1||doc.rh<h0||doc.rh>h1)c.warn="超出传感器量程";
      }
    }
    for(const src of sources){
@@ -837,7 +867,7 @@ export function createEnergy(scene){
      const discharge=Math.max(0,src.current);src.ah+=discharge*dt/3600;
      src.wh+=discharge*Math.max(0,src.voltage)*dt/3600;
      if(src.cell)src.soc=Math.max(0,src.cfg.soc-src.ah*1e5/src.cfg.capacity);
-     src.temperature=heat(src.temperature,doc.temp,src.current**2*src.r,45,14,dt);
+     src.temperature=heat(src.temperature,ambient,src.current**2*src.r,45,14,dt);
      src.over=Math.max(0,src.over+(Math.abs(src.current)>src.cfg.limit?1:-1)*dt);
      if(src.over>.15)src.trip="过流保护";
      if(src.temperature>70)src.trip="过热保护";
@@ -877,12 +907,12 @@ export function createEnergy(scene){
        if(b.reading&&b.meter.hall)b.reading.outV=b.supply.volts*(.5+b.current*b.meter.hall/5);
        continue;
      }
-     b.temperature=heat(b.temperature,doc.temp,b.cap?0:Math.max(0,b.power),b.rated===5?6:.34,b.rated===5?15:135,dt);
+     b.temperature=heat(b.temperature,ambient,b.cap?0:Math.max(0,b.power),b.rated===5?6:.34,b.rated===5?15:135,dt);
      b.warn=b.p.model.key==="supercap"&&v>2.7?"超过图示 2.7 V 额定电压":b.diode?(v< -b.diode.maxV?"超过反向峰值电压":b.current>b.diode.maxI?"超过平均正向电流":""):b.kind==="led"&&b.current>.022?"LED 过流":b.rated&&b.power>b.rated?"超过额定功率":b.temperature>90?"高温":b.x==="+"&&v<-.2?"反接":"";
    }
    for(const s of servos){(s.t.rails??=[])[s.index]=read(s);s.current=s.amps*read(s)/5;}
    for(const t of flights)t.bus=Math.max(0,read(t));
-   for(const m of motors)motorStep(m,read(m),dt,doc);
+   for(const m of motors)motorStep(m,read(m),dt,doc,ambient);
  }
  A.adc?.((id,pin)=>{
    if(!net)return;
@@ -892,7 +922,7 @@ export function createEnergy(scene){
  return {step,sources,branches,motors,flights,servos,checks};
 }
 
-function motorStep(m,bus,dt,doc){
+function motorStep(m,bus,dt,doc,ambient){
  const {t}=m,o=m.o,shaft=o.shaft;
  m.bus=bus;
  const blocked=m.locked||o.locked||t.contact&&Math.sign(m.omega)===Math.sign(m.d);
@@ -927,7 +957,7 @@ function motorStep(m,bus,dt,doc){
  m.rpm=m.omega*rpm;
  m.ratio=clamp(m.rated?m.rpm/m.rated.rpm:m.omega/(6/.2475),-2,2);
  m.stall=enabled&&Math.abs(m.omega)<.5&&Math.abs(v)>.35?m.stall+dt:0;
- m.temperature=heat(m.temperature,doc.temp,m.amps*m.amps*(m.r-m.drop),o.thermalMass,o.thermalR,dt);
+ m.temperature=heat(m.temperature,ambient,m.amps*m.amps*(m.r-m.drop),o.thermalMass,o.thermalR,dt);
  if(m.temperature>=o.tripTemp)m.trip="绕组过热停机";
  m.lossV=m.drop*Math.abs(m.amps);
  const rating=m.driver?.threshold&&bus<m.driver.threshold?m.driver.low:m.driver?.over;

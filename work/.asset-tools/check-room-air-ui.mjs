@@ -1,0 +1,31 @@
+import {chromium} from "playwright-core";
+import {readFile} from "node:fs/promises";
+import assert from "node:assert/strict";
+const base=process.env.TEST_BASE||"http://127.0.0.1:8765";
+const browser=await chromium.launch({channel:"msedge",args:["--enable-unsafe-swiftshader"]});
+try{
+  const p=await browser.newPage({viewport:{width:1400,height:880}}),errors=[];
+  p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(20000);
+  const q=s=>p.locator(".we "+s);
+  await p.goto(base+"/create?example=room&stage=world&thermal=30");
+  await q(".we-canvas canvas").waitFor();
+  await q("[data-play]").click();
+  await q(".we-air-data").filter({hasText:"降温"}).waitFor();
+  assert.match(await q(".we-feedback").innerText(),/通风扇\s+100%/);
+  await q(".we-feedback").filter({hasText:/通风扇\s*0%/}).waitFor();
+  console.log("Fan switched off at",await q(".we-air-data").innerText());
+  const field=q("[data-key=outdoor]");await field.fill("38");await field.blur();
+  await q(".we-feedback").filter({hasText:/通风扇\s*100%/}).waitFor();
+  await q(".we-air-data").filter({hasText:"升温"}).waitFor();
+  await q(".we-meter summary").first().click();
+  const fetching=p.waitForEvent("download");await p.getByRole("button",{name:"导出运行数据 CSV"}).click();
+  const csv=await readFile(await (await fetching).path(),"utf8");
+  assert.match(csv,/室内气温.*室外气温.*换气量.*净热流.*室温时间倍率/);
+  const rows=csv.trim().split("\n").slice(1).map(r=>r.split(",").map(Number));
+  assert.ok(rows.some(r=>r[3]>100&&r[4]<0&&r[5]===30));
+  await p.setViewportSize({width:390,height:844});
+  await q("[data-props]").click();
+  await q(".we-air-data").waitFor();
+  assert.ok(await q(".we-side").evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+  assert.deepEqual(errors,[]);console.log("Hot outdoor air, telemetry and mobile passed",rows.length);
+}finally{await browser.close()}

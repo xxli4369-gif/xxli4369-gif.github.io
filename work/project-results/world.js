@@ -5,6 +5,7 @@ import {clamp,round,modes,compareRun} from "./stage-model.js";
 import {drawMap} from "./stage-map.js";
 import {MATERIALS,materialSpec,materialPatch,estimatedMass,volumeOf} from "./cad-review.js";
 import {releaseMates} from "./mates.js";
+import {roomSettings} from "./world-model.js";
 function el(tag,cls,text){
  const node=document.createElement(tag);if(cls)node.className=cls;if(text!=null)node.textContent=text;return node;
 }
@@ -146,6 +147,10 @@ export function mountStage(A){
  // This layout contains only editable objects. The sketch and electrical nets drive every output.
  function room(){
    Object.assign(doc,{width:8,depth:6,temp:29});
+   const scale=new URLSearchParams(location.search).get("thermal");
+   doc.roomAir=roomSettings({scale:scale===null?1:Number(scale)});
+   const motor=out.find(c=>c.key==="tt"&&c.type==="wheel");
+   if(motor)place("fan",{inputs:[motor.id]});
    function position(kind,props){
      const o=doc.items.find(n=>n.kind===kind);
      if(o)Object.assign(o,props);
@@ -156,6 +161,7 @@ export function mountStage(A){
    position("fan",{name:"通风扇",x:1.87,z:-1.47,w:1.25,h:1.67,d:.7});
    for(const o of doc.items.filter(o=>o.kind==="probe")){
      const key=sensors.find(p=>p.id===o.sensor)?.model.key;
+     if(key==="dht11")Object.assign(o,{name:"气温与湿度 · DHT11",quantum:1,period:1000});
      Object.assign(o,key==="pir"?{x:-.2,z:1.12,y:1.42,rate:2.15}:{x:-2.6,z:-1.25,y:.88});
    }
    function part(kind,name,x,y,z,w,h,d,color){
@@ -325,7 +331,11 @@ export function mountStage(A){
    n.onchange=()=>{
      if(!Number.isFinite(n.valueAsNumber)){n.value=initial;return;}
      const v=+clamp(n.valueAsNumber,min,max).toFixed(6);
-     if(active){obj[k]=v;persist();for(const s of model.states.values())if(s.cfg)s.cfg.wind=doc.wind;}
+     if(active){
+       obj[k]=v;
+       if(obj===doc&&k==="temp"&&model.air)model.air.temperature=v;
+       persist();for(const s of model.states.values())if(s.cfg)s.cfg.wind=doc.wind;
+     }
       else if(v!==initial)change(()=>{
         if(obj.manual&&!obj.manual.includes(k)&&["servoNm","lag","noise","quantum","period","resistance","ke","viscous","gear","efficiency"].includes(k))obj.manual.push(k);
         obj[k]=v;
@@ -344,8 +354,26 @@ export function mountStage(A){
    const row=el("label","we-check");row.append(n,document.createTextNode(label));return row;
  }
  function climate(){
-   side.append(title("环境条件"),join(number(doc,"light","环境光 %",0,100,1),number(doc,"temp","气温 °C",-20,60,.5)),
+   if(doc.roomAir&&!active)roomControls();
+   side.append(title("环境条件"),join(number(doc,"light","环境光 %",0,100,1),number(doc,"temp",doc.roomAir?(active?"重设室温 °C":"初始气温 °C"):"气温 °C",-20,60,.5)),
      join(number(doc,"rh","湿度 %",0,100,1),number(doc,"smoke","烟雾 %",0,100,1)),number(doc,"wind","横风 m/s",-30,30,.05),join(number(doc,"density","空气密度 kg/m³",0,4,.005),number(doc,"gust","阵风 m/s",0,25,.1)));
+ }
+ function roomControls(){
+   const z=doc.roomAir;
+   const mode=select("室温时间倍率",[[0,"固定室温"],[1,"实时 ×1"],[10,"加速 ×10"],[30,"加速 ×30"],[60,"加速 ×60"]],String(z.scale),v=>{
+     if(active){z.scale=+v;persist();display()}else change(()=>{z.scale=+v});
+   });
+   const box=el("section","we-air");
+   const readout=el("div","we-air-data");
+   const more=el("details","we-info");
+   more.append(el("summary",null,"热负荷与通风参数"),
+     join(number(z,"volume","空间 m³",5,500,1),number(z,"ua","围护传热 W/K",0,500,1)),
+     number(z,"airflow","额定换气量 m³/h",0,5000,10),
+     note("单区空气混合模型。换气量按电机转速比例估算，取最快风机。只加速空气热平衡，控制程序和传感器保持原速。未计算墙体蓄热、湿度变化和风道阻力。"));
+   box.append(title("室温与通风"),readout,field("室温时间倍率",mode),
+     join(number(z,"outdoor","室外温度 °C",-20,60,.5),number(z,"watts","室内热源 W",0,5000,50)),more);
+   if(!active)readout.textContent="初始 "+doc.temp+" °C · 达到 27 °C 时示例程序启动风扇";
+   side.append(box);
  }
  function section(label,key,expanded=false){
    const d=el("details","we-settings"),id=selected+"."+key;
@@ -727,6 +755,7 @@ export function mountStage(A){
          tools.append(el("b",null,(model.energy.flights.length>1?t.o.name+" · ":"")+"单桨断电实验"),faults,note("只切断所选电机，停止演示后复位。"));
        }
      }else side.append(pause);
+     if(doc.roomAir)roomControls();
      const inputs=el("section","remote-pad we-remote");inputs.dataset.localRemote="";
      side.append(inputs);
      model.meters?.mount(side,A.example==="dyno"||!!model.energy.flights.length||passive||model.energy.checks.some(c=>c.spec.thermal));
@@ -761,6 +790,11 @@ export function mountStage(A){
    q("[data-state]").textContent=(active?(paused?"已暂停":wiring?"直流电路":passive?"刚体物理":"项目联动")+" · "+model.time.toFixed(1)+" s":doc.width+" × "+doc.depth+" m · "+doc.items.length+" 个物体")+(view?.flat?" · 平面":"");
    if(!active)return;
    model.meters?.draw();
+   if(model.air){
+     const {temperature,flow,net,valid}=model.air;
+     q(".we-air-data").textContent="室温 "+f(temperature)+" °C · 换气 "+f(flow,0)+" m³/h\n"+
+       (!doc.roomAir.scale?"固定室温":!valid?"空气密度为零，暂停换热":"净热流 "+(net>0?"+":"")+f(net,0)+" W · "+(net>0?"升温":net<0?"降温":"热平衡"));
+   }
    for(const group of all("[data-craft]")){
      const t=model.states.get(group.dataset.craft);
      [...group.children].forEach((button,i)=>{
@@ -1009,6 +1043,13 @@ export function instruments(scene){
  const {A,energy:e}=scene;
  const records=[],series=[];
  const add=(name,unit,read)=>series.push({name,unit,read});
+ if(scene.air){
+   add("室内气温","°C",()=>scene.air.temperature);
+   add("室外气温","°C",()=>scene.doc.roomAir.outdoor);
+   add("换气量","m³/h",()=>scene.air.flow);
+   add("净热流","W",()=>scene.air.net);
+   add("室温时间倍率","×",()=>scene.doc.roomAir.scale);
+ }
  const sources=e.sources.slice().sort((a,b)=>Number(b.cell)-Number(a.cell));
  for(const m of e.motors){
    const label=m.c.label;

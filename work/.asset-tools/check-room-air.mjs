@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import {worldData,roomSettings,stepRoom,prepare,advanceScene} from "../project-results/world-model.js";
+const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-7,actual+" vs "+expected);
+assert.equal(worldData({}).roomAir,undefined);
+const d=worldData({temp:29,density:1.2,roomAir:{volume:50,watts:603,ua:0,airflow:900}});
+near(stepRoom(d,29,0,100).temperature,30);
+d.roomAir.watts=0;
+near(stepRoom(d,29,1,200).temperature,20+9/Math.E);
+near(stepRoom(d,29,2,200).flow,900);
+near(stepRoom(d,29,0,500).temperature,29);
+d.roomAir.outdoor=35;
+assert.ok(stepRoom(d,29,1,200).temperature>29);
+const accelerated=stepRoom({...d,roomAir:{...d.roomAir,scale:30}},29,1,1);
+near(accelerated.temperature,stepRoom(d,29,1,30).temperature);
+near(stepRoom({...d,density:0},29,1,2).temperature,29);
+near(stepRoom({...d,roomAir:{...d.roomAir,scale:0}},40,1,2).temperature,29);
+assert.equal(roomSettings({scale:-1,volume:0}).volume,5);
+const room=worldData({roomAir:{scale:30},temp:29,items:[
+  {kind:"fan",id:"w1",inputs:["tt"]},{kind:"probe",id:"w2",sensor:"dht",quantum:1,period:1000}
+]});
+let duty=100;
+const A={outputs:[{id:"tt",type:"wheel",read:()=>duty}],items:[{id:"dht",model:{key:"dht11"}}],levels:new Map(),climate:new Map()};
+const s=prepare(room,A);
+advanceScene(s,0);
+for(let i=0;i<1200;i++)advanceScene(s,1/120);
+assert.ok(s.air.temperature<27);
+assert.ok(A.climate.get("dht").temp<27);
+const cool=s.air.temperature;
+duty=0;
+for(let i=0;i<1200;i++)advanceScene(s,1/120);
+assert.ok(s.air.temperature>cool);
+assert.equal(room.temp,29);
+assert.deepEqual(worldData(JSON.parse(JSON.stringify(room))).roomAir,room.roomAir);
+console.log("Heat balance, fan response, sensor feedback, pause, presets and compatibility passed.");
