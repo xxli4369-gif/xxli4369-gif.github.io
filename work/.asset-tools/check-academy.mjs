@@ -28,6 +28,7 @@ try{
   await q(".tutor form input").fill("怎么接线");await q(".tutor form button").click();
   assert.match(await q(".tutor-reply").textContent(),/D18/);
   await go("/learn?lesson=rc-time-constant");
+  await q(".study-goals li").first().waitFor();
   assert.equal(await q(".study-goals li").count(),3);
   assert.ok(await q(".study-terms dl>div").count()>=3);
   assert.ok(await q(".study-deep").count()>=2);
