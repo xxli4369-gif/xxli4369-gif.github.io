@@ -206,3 +206,13 @@
 #studio-workbench .we .cad-bom-head{font-weight:650;color:#54718f;background:#f5f9fe;border-radius:8px;position:sticky;top:0}
 #studio-workbench .we-tank-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;padding:12px 14px;border:1px solid #c9defa;border-radius:12px;background:#f5faff;font-size:12px;color:#486585}
 #studio-workbench .we-tank-preview strong{display:block;color:#123c76;font-size:14px;font-variant-numeric:tabular-nums;line-height:1.6;overflow-wrap:anywhere}
+#studio-workbench .we .we-rotor-map{position:relative;width:min(100%,208px);aspect-ratio:1;margin-inline:auto;border-radius:12px;background:radial-gradient(circle,#edf7ff 0 39%,#c9e1fa 39% 40%,#f5faff 40% 100%)}
+#studio-workbench .we .we-rotor-map svg{position:absolute;inset:0;width:100%;height:100%;stroke:#839dbb;stroke-width:2.8}
+#studio-workbench .we .we-rotor-map :is(span,button){position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;padding:0;box-sizing:border-box}
+#studio-workbench .we .we-rotor-map span{left:50%;top:50%;width:27px;height:32px;background:#1d395a;border-radius:8px;color:white;pointer-events:none}
+#studio-workbench .we .we-rotor-map button{width:33px;height:33px;min-height:0;border:1px solid #90b8e6;border-radius:50%;background:white;color:#164471;font-weight:650}
+#studio-workbench .we .we-rotor-map button[aria-pressed=true]{color:white;border-color:#0064de;background:#006ae8;box-shadow:0 0 0 3px #a3d0ff}
+#studio-workbench .we .we-rotor-faults{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#studio-workbench .we .we-rotor-faults button{padding:6px 2px;min-width:0;font-size:12px;font-variant-numeric:tabular-nums;background:white;color:#134985;border:1px solid #b4d0f2}
+#studio-workbench .we .we-rotor-faults button[aria-pressed=true]{color:#ab3017;border-color:#f3b29d;background:#fff1eb}
+#studio-workbench .we .we-rotor-faults small{display:block;margin-top:3px;font-size:11px;color:inherit;line-height:1.25}

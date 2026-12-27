@@ -23,6 +23,33 @@ export function accepts(o){
   return arr|| (isShape(o)?drive[o.motion]:null)||[];
 }
 export function slots(o){return o.kind==="plate"?["X 方向舵机","Z 方向舵机"]:o.kind==="rover"?wheelLayout.map(w=>w.label):o.kind==="flight"?["左前","右前","左后","右后"]:accepts(o).length?["驱动器件"]:[];}
+// A four-pin PWM load can drive multiple motors per pin. Mounts use fractions
+// of body width/depth so resizing scales the model and the force arms together.
+export const rotorPins=["FL","FR","RL","RR"];
+export function rotorPreset(count=4){
+ if(!Number.isInteger(count)||count<3||count>8)count=4;
+ // Preserve the original FL, FR, RL, RR order, moment arms and spin signs.
+ if(count===4)return rotorPins.map((_,channel)=>{
+   const x=channel<2?1:-1,z=channel%2?1:-1;
+   return {x:x*.293,z:z*.293,spin:x*z,channel};
+ });
+ return Array.from({length:count},(_,i)=>{
+   const angle=(i-.5)*2*Math.PI/count;
+   const x=.36*Math.cos(angle),z=.36*Math.sin(angle);
+   // Opposite side mounts on the Z axis use opposite diagonal channels.
+   const rear=Math.abs(x)<1e-8?z<0:x<0;
+   return {x:+x.toFixed(8),z:+z.toFixed(8),spin:i%2?1:-1,channel:(rear?2:0)+(z>1e-8?1:0)};
+ });
+}
+function normalizeRotors(raw){
+ if(!Array.isArray(raw)||raw.length<3||raw.length>8)return rotorPreset();
+ return rotorPreset(raw.length).map((base,i)=>{
+   const r=raw[i];
+   return {x:num(r?.x,-.5,.5,base.x),z:num(r?.z,-.5,.5,base.z),
+     spin:[-1,1].includes(r?.spin)?r.spin:base.spin,
+     channel:Number.isInteger(r?.channel)&&r.channel>=0&&r.channel<4?r.channel:base.channel};
+ });
+}
 export function senses(p){
  const k=p.model.key;
  if(["limit","doorsw","reedsw","weightlimit"].includes(k))return "接触开关";
@@ -73,6 +100,7 @@ export function object(kind,id,props={}){
   sensor:str(props.sensor),motion:Object.hasOwn(actions,props.motion)?props.motion:"fixed",
   reverse:props.reverse===true,solid:typeof props.solid==="boolean"?props.solid:["box","wall","cyl","ball","tank","lift","plate","belt","door"].includes(kind)};
   o.hardware=str(props.hardware);
+  if(kind==="flight")o.rotorLayout=normalizeRotors(props.rotorLayout);
   o.form=["part","battery","servo","motor","pump"].includes(props.form)?props.form:"";
   if(Array.isArray(props.mesh)&&props.mesh.length>=9&&props.mesh.length<=180000&&props.mesh.length%9===0&&props.mesh.every(n=>Number.isFinite(n)&&Math.abs(n)<=.501))o.mesh=props.mesh;
   o.material=Object.hasOwn({abs:1,pla:1,acrylic:1,carbon:1,wood:1,rubber:1,foam:1,glass:1,aluminum:1,steel:1},props.material)?props.material:"";
@@ -271,7 +299,7 @@ function actuate(t,dt,s){
  if(t.error||!used.length)return;
  const raw=used.map(c=>c.read()),ch=used[0];
  t.missing=raw.some((v,i)=>used[i].type==="display"?typeof v!=="string":!Number.isFinite(v));
- const a=t.missing?raw.map(v=>o.kind==="rover"&&Number.isFinite(v)?v:0):raw;
+ const a=t.missing?raw.map(v=>(o.kind==="rover"||o.kind==="flight")&&Number.isFinite(v)?v:0):raw;
  const gain=1-Math.exp(-dt/o.response),sign=o.reverse?-1:1;
  if(t.rails?.some(v=>v<4.3||v>6.6))t.missing=true;
  const duty=clamp(a[0]/100,-1,1)*sign;
@@ -286,7 +314,13 @@ function actuate(t,dt,s){
    t.phase+=direct.omega*sign*dt;t.v=direct.ratio*sign;return;
  }
  if(o.shaft){t.signal+=t.motors?.[0]?" · "+round(t.motors[0].torque)+" N·m":"";return;}
- if(o.kind==="flight"&&t.rigid){t.pwm=a.map(v=>clamp(v*sign/100,0,1));return;}
+ if(o.kind==="flight"&&t.rigid){
+   t.pwm=a.map(v=>clamp(v*sign/100,0,1));
+   t.lostPins=raw.map(v=>!Number.isFinite(v));
+   t.missing=o.rotorLayout.some(m=>t.lostPins[m.channel]);
+   t.signal=raw.map((v,i)=>rotorPins[i]+" "+(Number.isFinite(v)?round(v)+"%":"无信号")).join(" / ");
+   return;
+ }
  const power=t.motors?.[0]?t.motors[0].ratio*sign:duty;
  if(o.propulsion){
    t.v+=(power-t.v)*gain;

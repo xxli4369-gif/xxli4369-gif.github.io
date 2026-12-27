@@ -233,24 +233,29 @@ export function applyForces(scene,t,body,dir,dt){
  if(o.kind!=="flight")return;
  const up=axis("y").applyQuaternion(t.quat);
  const voltage=t.bus??0,enabled=voltage>=8.8&&voltage<=13.1;
- t.lift=0;t.electricPower=0;
- const rotor=t.rotors??=[0,0,0,0],angles=t.phases??=[0,0,0,0];
- for(let i=0;i<4;i++){
-   const x=i<2?1:-1,z=i%2?1:-1,spin=x*z;
-   const target=enabled?(t.pwm?.[i]||0)*o.maxRpm*voltage/11.1:0;
+ t.lift=0;t.electricPower=0;t.yawTorque=0;
+ const mounts=o.rotorLayout;
+ const rotor=t.rotors??=Array(mounts.length).fill(0),angles=t.phases??=Array(mounts.length).fill(0);
+ const thrust=t.rotorLift??=Array(mounts.length).fill(0);
+ for(let i=0;i<mounts.length;i++){
+   const {x,z,spin,channel}=mounts[i];
+   const powered=enabled&&!t.cutRotors?.has(i);
+   const target=powered?(t.pwm?.[channel]||0)*o.maxRpm*voltage/11.1:0;
    rotor[i]+=(target-rotor[i])*(-Math.expm1(-dt/o.response));
    const n=rotor[i]/60,D=o.propD;
    const lift=o.ct*doc.density*n*n*D**4;
    const watts=o.cp*doc.density*n**3*D**5;
-   const offset=new V(x*.293*o.w,.32*o.h,z*.293*o.d).applyQuaternion(t.quat);
+   const offset=new V(x*o.w,.32*o.h,z*o.d).applyQuaternion(t.quat);
    const pos=offset.add(point(body));
    const ground=1+.09*Math.exp(-Math.max(0,pos.y)/D);
-   t.lift+=lift*ground;
-   if(enabled)t.electricPower+=watts/o.efficiency;
+   thrust[i]=lift*ground;t.lift+=thrust[i];
+   if(powered&&target>0)t.electricPower+=watts/o.efficiency;
    angles[i]=(angles[i]+spin*n*Math.PI*2*dt)%(2*Math.PI);
    if(n>1e-4){
-     body.addForceAtPoint(up.clone().multiplyScalar(lift*ground),pos,true);
-     body.addTorque(up.clone().multiplyScalar(-spin*watts/(2*Math.PI*n)),true);
+     body.addForceAtPoint(up.clone().multiplyScalar(thrust[i]),pos,true);
+     const torque=-spin*watts/(2*Math.PI*n);
+     t.yawTorque+=torque;
+     body.addTorque(up.clone().multiplyScalar(torque),true);
    }
  }
  t.vertical=t.lift*up.y;

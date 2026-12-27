@@ -4506,10 +4506,10 @@ function asmFunc(imports) {
       }
       if(key==="quad-demo"){
         const raw=["FL","FR","RL","RR"].map(pin=>signalAt(id,pin,"GND","levels"));
-        if(hasPower(id,"3V3","GND",3,3.6)&&raw.every(Number.isFinite)){
-          part.stageOutputs=raw.map(v=>v*100);
-          const status=part.stageOutputs.map(n=>n.toFixed(0)+"%").join(" / ");
-          showPart(part,status,true);instruments.push([part.label,status]);
+        if(hasPower(id,"3V3","GND",3,3.6)&&raw.some(Number.isFinite)){
+          part.stageOutputs=raw.map(v=>Number.isFinite(v)?v*100:undefined);
+          const status=part.stageOutputs.map(n=>n==null?"断线":n.toFixed(0)+"%").join(" / ");
+          showPart(part,status,raw.every(Number.isFinite));instruments.push([part.label,status]);
         }else showPart(part,"等待 3V3、GND 和四路 PWM");
       }
       if(key==="servo"||part.model.io==="servo"){

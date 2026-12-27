@@ -1,6 +1,6 @@
 import {modeling} from "./modeling.js";
 import {reparent,capacity,present,diffInventory,reconcile} from "./assembly.js";
-import {types,actions,slots,colors,isShape,accepts,senses,worldData,object,isBelow,prepare,advanceScene,reposition,createEnergy,supplies,branchParts,deviceSpec,automaticValues,tankCavity,pumpPoint} from "./world-model.js";
+import {types,actions,slots,colors,isShape,accepts,senses,worldData,object,isBelow,prepare,advanceScene,reposition,createEnergy,supplies,branchParts,deviceSpec,automaticValues,tankCavity,pumpPoint,rotorPins,rotorPreset} from "./world-model.js";
 import {clamp,round,modes,compareRun} from "./stage-model.js";
 import {drawMap} from "./stage-map.js";
 import {MATERIALS,materialSpec,materialPatch,estimatedMass,volumeOf} from "./cad-review.js";
@@ -278,6 +278,13 @@ export function mountStage(A){
    if(!previous&&example==="quad")Object.assign(doc,{width:6,depth:5});
    if(!previous&&temperatureDemo)doc.temp=25;
    selected="";
+   if(!previous&&example==="quad"){
+     const count=new URLSearchParams(location.search).get("rotors");
+     const craft=doc.items.find(o=>o.kind==="flight"&&o.hardware);
+     if(craft&&/^[3-8]$/.test(count)){
+       craft.rotorLayout=rotorPreset(+count);selected=craft.id;
+     }
+   }
    if(previous&&!baseline){
      changes.unshift("旧版场景 · 原有结构已保留，请核对各轴。未放置的器件可从清单添加。");
    }
@@ -346,6 +353,58 @@ export function mountStage(A){
    d.append(el("summary",null,label));
    d.ontoggle=()=>{if(d.open!==expanded)opened.add(id);else opened.delete(id)};
    side.append(d);return d;
+ }
+ let rotorIndex=0;
+ function flightOptions(o){
+   const mounts=o.rotorLayout,n=mounts.length;
+   const panel=section("多旋翼实验 · "+n+" 桨","rotors",true);
+   const reset=count=>change(()=>{o.rotorLayout=rotorPreset(count);rotorIndex=0;});
+   const choices=[3,4,5,6,7,8].map(k=>[String(k),k+" 桨"]);
+   const resetButton=btn("重置布局",()=>reset(n));
+   resetButton.setAttribute("aria-label","重置布局");
+   panel.append(join(field("旋翼数量",select("旋翼数量",choices,String(n),v=>reset(+v))),
+     field("位置与旋向",resetButton)));
+   rotorIndex=Math.min(rotorIndex,n-1);
+   const r=mounts[rotorIndex];
+   const map=el("div","we-rotor-map");
+   map.setAttribute("role","group");map.setAttribute("aria-label","机身俯视图，点击桨号编辑");
+   const span=Math.max(o.w,o.d),mapScale=78;
+   const xy=mounts.map(a=>[a.z*o.d/span,a.x*o.w/span]);
+   const arms=document.createElementNS("http://www.w3.org/2000/svg","svg");
+   arms.setAttribute("viewBox","-50 -50 100 100");arms.setAttribute("aria-hidden","true");
+   map.append(arms);
+   xy.forEach(([x,y],i)=>{
+     const line=document.createElementNS(arms.namespaceURI,"line");
+     line.setAttribute("x2",x*mapScale);line.setAttribute("y2",-y*mapScale);arms.append(line);
+     const pick=btn(String(i+1),()=>{
+       rotorIndex=i;sync();q('[data-rotor-index="'+i+'"]').focus({preventScroll:true});
+     });
+     pick.dataset.rotorIndex=i;
+     pick.setAttribute("aria-label","编辑桨 "+(i+1)+" · "+rotorPins[mounts[i].channel]);
+     pick.setAttribute("aria-pressed",String(i===rotorIndex));
+     pick.style.left=50+x*mapScale+"%";pick.style.top=50-y*mapScale+"%";
+     map.append(pick);
+   });
+   map.append(el("span",null,"▲"));
+   const edit=select("编辑旋翼",mounts.map((m,i)=>[String(i),"桨 "+(i+1)+" · "+rotorPins[m.channel]]),String(rotorIndex),v=>{rotorIndex=+v;sync();});
+   panel.append(map,join(field("编辑旋翼",edit),field("俯视旋向",select("俯视旋向",[["-1","顺时针"],["1","逆时针"]],String(r.spin),v=>change(()=>r.spin=+v)))));
+   const pos=(k,label,size)=>{
+     const f=number({[k]:+(r[k]*size).toFixed(6)},k,label,-size/2,size/2,.001);
+     const input=f.querySelector("input");input.dataset.key="rotor-"+k;
+     input.onchange=()=>{
+       if(!Number.isFinite(input.valueAsNumber)){input.value=+(r[k]*size).toFixed(6);return}
+       change(()=>r[k]=clamp(input.valueAsNumber/size,-.5,.5));
+     };
+     return f;
+   };
+   panel.append(join(pos("x","前后 X · m",o.w),pos("z","左右 Z · m",o.d)),
+     field("PWM 信号",select("PWM 信号",rotorPins.map((pin,i)=>[String(i),pin+" · "+slots(o)[i]]),String(r.channel),v=>change(()=>r.channel=+v))));
+   const rpm=60*Math.sqrt(o.mass*doc.gravity/(n*o.ct*doc.density*o.propD**4));
+   panel.append(note("机头朝上，前为 +X，右为 +Z。四路 PWM 可分组共用，改桨数会重排。"),
+     note(Number.isFinite(rpm)?"等推力平衡重力约需每桨 "+Math.round(rpm)+" rpm（忽略地效与倾斜）。":"当前空气密度下无法估算悬停转速。"));
+   if(mounts.reduce((sum,m)=>sum+m.spin,0))panel.append(el("p","we-warn","正反桨数不等，等转速下仍有偏航反扭矩。"));
+   if(mounts.some((a,i)=>mounts.slice(0,i).some(b=>Math.hypot((a.x-b.x)*o.w,(a.z-b.z)*o.d)<o.propD)))
+     panel.append(el("p","we-warn","桨盘有重叠，请调整安装位置或桨径。模型未计算桨叶互碰。"));
  }
  function tankOptions(o){
    const cavity=tankCavity(o);
@@ -453,7 +512,9 @@ export function mountStage(A){
  function properties(o){
    const name=el("input");name.value=o.name;name.maxLength=26;name.setAttribute("aria-label","物体名称");
    name.onchange=()=>change(()=>o.name=name.value.trim()||types[o.kind][0]);
-   side.append(title(o.mesh?"网格实体":o.hardware?"工作台器件":types[o.kind][0]),name);tools.properties(o);
+   side.append(title(o.mesh?"网格实体":o.hardware?"工作台器件":types[o.kind][0]),name);
+   if(o.kind==="flight")flightOptions(o);
+   tools.properties(o);
    if(["ball","box","cyl"].includes(o.kind)&&!o.hardware){
      const mode=select("物理类型",[["base","固定 / 执行器驱动"],["free","自由刚体"],["motor","自由刚体 · 电机推力"],["shaft","自由刚体 · 电机轴"]],o.shaft?"shaft":o.propulsion?"motor":o.dynamic?"free":"base",v=>change(()=>{
         if(v!=="base")for(const child of doc.items.filter(t=>t.parent===o.id))attach(child,"");
@@ -561,7 +622,7 @@ export function mountStage(A){
           tankOptions(o);
         }
       }
-     else if(o.kind==="flight")side.append(join(number(o,"mass","总质量 kg",.001,500,.01),number(o,"propD","桨直径 m",.04,1)),join(number(o,"maxRpm","11.1 V 转速 rpm",200,50000,100),number(o,"response","响应时间 s",.01,5)),join(number(o,"ct","推力系数 Ct",.01,.4,.005),number(o,"cp","功率系数 Cp",.005,.25,.001)),join(number(o,"drag","阻力系数",0,4),number(o,"efficiency","电机效率",.05,1)),note("需给仿真负载的 VBAT、GND 接入 3S 电池。四路 PWM 分别控制各桨，无自动调平。"));
+     else if(o.kind==="flight")side.append(join(number(o,"mass","总质量 kg",.001,500,.01),number(o,"propD","桨直径 m",.04,1)),join(number(o,"maxRpm","11.1 V 转速 rpm",200,50000,100),number(o,"response","响应时间 s",.01,5)),join(number(o,"ct","推力系数 Ct",.01,.4,.005),number(o,"cp","功率系数 Cp",.005,.25,.001)),join(number(o,"drag","阻力系数",0,4),number(o,"efficiency","电机效率",.05,1)),note("VBAT、GND 需接 3S 电池。按单个刚体估算，机臂随桨位置变化，无自动调平。"));
      else{
        if(o.propulsion)side.append(number(o,"thrust","满输出推力 N",.001,1000,.01),number(o,"elevation","推力仰角 °",-90,90,1));
        else if(o.kind==="rover")side.append(number(o,"rate","满速 m/s",.15,4),number(o,"track","轮距 m",.12,1));
@@ -605,6 +666,10 @@ export function mountStage(A){
  }
  function sync(){
    const o=current();
+   if(A.example==="quad"){
+     const n=doc.items.find(item=>item.kind==="flight"&&item.hardware)?.rotorLayout.length;
+     q(".stage-title strong").textContent=n&&n!==4?n+" 桨多旋翼 · 虚拟试飞":A.title||"未命名项目";
+   }
    stage.classList.toggle("we-running",active);q("[data-play]").textContent=active?"■ 停止演示":"▶ 运行项目";
    q("[data-undo]").disabled=active||!history.length;q("[data-redo]").disabled=active||!future.length;
    q("[data-camera=focus]").disabled=!o;
@@ -643,6 +708,24 @@ export function mountStage(A){
          tools.replaceChildren(join(el("b",null,"Rapier 3D"),pause),info);
        }
        side.append(tools);
+       for(const t of model.energy.flights){
+         const faults=el("div","we-rotor-faults");
+         faults.dataset.craft=t.o.id;
+         t.cutRotors??=new Set();
+         for(const [i,m] of t.o.rotorLayout.entries()){
+           const toggle=btn("",()=>{
+             if(t.cutRotors.has(i))t.cutRotors.delete(i);else t.cutRotors.add(i);
+             update();display();
+           });
+           function update(){
+             const cut=t.cutRotors.has(i);
+             toggle.setAttribute("aria-pressed",String(cut));
+             toggle.replaceChildren((cut?"恢复":"断开")+" "+(i+1)+" · "+rotorPins[m.channel],el("small",null,"— rpm"));
+           }
+           toggle.dataset.cutRotor=i;update();faults.append(toggle);
+         }
+         tools.append(el("b",null,(model.energy.flights.length>1?t.o.name+" · ":"")+"单桨断电实验"),faults,note("只切断所选电机，停止演示后复位。"));
+       }
      }else side.append(pause);
      const inputs=el("section","remote-pad we-remote");inputs.dataset.localRemote="";
      side.append(inputs);
@@ -678,6 +761,13 @@ export function mountStage(A){
    q("[data-state]").textContent=(active?(paused?"已暂停":wiring?"直流电路":passive?"刚体物理":"项目联动")+" · "+model.time.toFixed(1)+" s":doc.width+" × "+doc.depth+" m · "+doc.items.length+" 个物体")+(view?.flat?" · 平面":"");
    if(!active)return;
    model.meters?.draw();
+   for(const group of all("[data-craft]")){
+     const t=model.states.get(group.dataset.craft);
+     [...group.children].forEach((button,i)=>{
+       const lost=t.lostPins?.[t.o.rotorLayout[i].channel];
+       button.lastChild.textContent=lost?"PWM 无信号":f(t.rotors?.[i],0)+" rpm";
+     });
+   }
    const panel=q(".we-circuit div");
    if(panel){panel.replaceChildren();
      if(!passive&&A.serial()){
@@ -701,7 +791,7 @@ export function mountStage(A){
      for(const t of model.states.values())if(t.rigid){
        const o=t.o;
        const text=o.link==="gear"?o.name+" · "+o.teeth+" 齿　"+((t.axialSpeed||0)*30/Math.PI).toFixed(1)+" rpm":
-         o.kind==="flight"?"高度 "+Math.max(0,t.y).toFixed(2)+" m · 升力 "+(t.lift||0).toFixed(2)+" N":
+         o.kind==="flight"?"高度 "+Math.max(0,t.y).toFixed(2)+" m · 升力 "+(t.lift||0).toFixed(2)+" N · 垂速 "+f(t.verticalSpeed)+" m/s":
          o.name+" · "+(t.hit||"空中")+"\n高度 "+Math.max(0,t.y+o.h/2).toFixed(2)+" m · "+t.speed.toFixed(2)+" m/s";
        const value=el("div",null,text);
        value.dataset.payload=t.o.id;info.append(value);
@@ -854,6 +944,9 @@ export function mountStage(A){
    try{
      const {sceneView}=await import("./world-view.js");if(closed)return;
      view=sceneView(canvas);
+     if(A.example==="quad"&&current()?.kind==="flight"){
+       view.view("focus");view.zoom(canvas.clientWidth<500 ? .66 : 1.1);
+     }
      if(doc.items.length===8&&doc.items.some(o=>o.kind==="rover"&&o.hardware&&doc.items.filter(c=>c.parent===o.id).length===6)&&doc.items.every(o=>o.parent||Math.hypot(o.x,o.z)<1.6))view.zoom(4.25);
      view.render(model,selected);
      canvas.addEventListener("webglcontextlost",flatView,{once:true});
@@ -929,7 +1022,11 @@ export function instruments(scene){
  }
  for(const t of e.flights){
    add("总升力","N",()=>t.lift);add("飞行高度","m",()=>t.y);add("垂直速度","m/s",()=>t.verticalSpeed);
-   for(let i=0;i<4;i++)add("桨 "+(i+1),"rpm",()=>t.rotors?.[i]);
+   add("机身偏航反扭矩","N·m",()=>t.yawTorque);
+   for(let i=0;i<t.o.rotorLayout.length;i++){
+     add("桨 "+(i+1),"rpm",()=>t.rotors?.[i]);
+     add("桨 "+(i+1)+" 升力","N",()=>t.rotorLift?.[i]);
+   }
  }
  for(const s of sources){
    add(s.label+" 端电压","V",()=>s.voltage);add(s.label+" 放电电流","A",()=>s.current);
@@ -1041,7 +1138,7 @@ export function instruments(scene){
    for(const m of e.motors)row(m.c.label+" · "+m.status,f(m.rpm,0)+" rpm · "+f(m.amps,3)+" A\n"+f(m.torque,3)+" N·m · "+f(m.temperature,1)+" °C",
      m.trip||m.warn||(m.stall>.22?"堵转":""),"motor");
    for(const m of e.motors)if(m.driver)row(m.driverName.toUpperCase()+" · 桥路",f(m.lossV,3)+" V 压降 · "+f(m.lossV*Math.abs(m.amps),3)+" W",null,"bridge");
-   for(const t of e.flights)row(t.o.name,"升力 "+f(t.lift)+" N · 重力 "+f(t.o.mass*scene.doc.gravity)+" N\n功率 "+f(t.electricPower,1)+" W · 垂速 "+f(t.verticalSpeed)+" m/s\n四桨 "+(t.rotors||[]).map(v=>f(v,0)).join(" / ")+" rpm",
+   for(const t of e.flights)row(t.o.name,"升力 "+f(t.lift)+" N · 重力 "+f(t.o.mass*scene.doc.gravity)+" N\n功率 "+f(t.electricPower,1)+" W · 垂速 "+f(t.verticalSpeed)+" m/s\n反扭矩 "+f(t.yawTorque,3)+" N·m\n"+t.o.rotorLayout.length+" 桨 "+(t.rotors||[]).map(v=>f(v,0)).join(" / ")+" rpm",
      !(t.bus>=8.8&&t.bus<=13.1)?"请检查 VBAT 与 GND 间的 3S 供电":"","flight");
    for(const s of sources)row(s.label,f(s.voltage,3)+" V · "+f(s.current,4)+" A"+(s.cell?"\n剩余 "+f(s.soc,3)+"% · "+f(s.temperature,1)+" °C\n已用 "+f(s.ah*1000,3)+" mAh · "+f(s.wh,4)+" Wh":""),s.trip||((s.current<-.01)?"反向灌电":""),"source");
    for(const m of e.servos)row(m.p.label,f(m.current,3)+" A · 估计静载 "+f(m.torque,3)+" N·m\n可用堵转扭矩 "+f(m.capacity,3)+" N·m",m.t.servoLoad?.[m.index]>=1?"超过舵机力矩":m.t.rails?.[m.index]<4.3?"舵机欠压":"","servo");

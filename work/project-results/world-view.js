@@ -167,14 +167,40 @@ export function sceneView(canvas){
      }
      change=()=>wheels.forEach((r,i)=>r.rotation.z=-t.vehicle.a[i]);
    }else if(k==="flight"){
-     box(b,c,0,.41,0,.38,.51,.35);box(b,white,0,.73,0,.26,.16,.28);const rot=[];
-     for(const x of [.293,-.293])for(const z of [-.293,.293]){
-       box(b,ink,x*.5,.4,z*.5,.44,.16,.061).rotation.y=-Math.atan2(z,x);
-       cyl(b,x>0?orange:ink,x,.53,z,.1,.62,.1);
-       shape("ring",b,steel,x,.83,z,.416,.416,1).rotation.x=Math.PI/2;
-       rot.push(box(b,ink,x,.84,z,.37,.047,.052));
+     box(b,c,0,.41,0,.33,.51,.3);box(b,white,0,.73,0,.24,.16,.23);
+     box(b,orange,.1,.82,0,.042,.025,.12);
+     for(const side of [-1,1]){
+       box(b,ink,0,.035,.128*side,.33,.07,.024);
+       for(const x of [-.105,.105])box(b,steel,x,.125,.128*side,.023,.16,.023);
+       box(b,ink,0,.68,.143*side,.22,.035,.025);
      }
-     change=()=>{rot.forEach((r,i)=>r.rotation.y=t.phases?.[i]||0);};
+     for(let i=0;i<4;i++)box(b,steel,-.083+i*.032,.814,0,.014,.012,.126);
+     cyl(b,ink,.17,.42,0,.076,.06,.076).rotation.z=Math.PI/2;
+     // Draw in metres, outside the stretched body group, for circular rotors.
+     const rot=[],D=o.propD;
+     for(const mount of o.rotorLayout){
+       const x=mount.x*o.w,z=mount.z*o.d,hub=group(g,x,.32*o.h,z);
+       box(g,ink,x/2,-.1*o.h,z/2,Math.hypot(x,z),.16*o.h,.22*D).rotation.y=-Math.atan2(z,x);
+       const accent=mount.spin>0?blue:orange;
+       cyl(hub,ink,0,-.255*o.h,0,.26*D,.39*o.h,.26*D);
+       cyl(hub,accent,0,-.12*o.h,0,.37*D,.118*o.h,.37*D);
+       cyl(hub,steel,0,-.03*o.h,0,.14*D,.09*o.h,.14*D);
+       const ring=shape("ring",hub,steel,0,0,0,D*1.1,D*1.1,D);
+       ring.rotation.x=Math.PI/2;
+       const blade=group(hub);
+       for(const s of [-1,1]){
+         ball(blade,ink,.245*s*D,0,0,.51*D,.05*D,.145*D).rotation.x=mount.spin*s*.32;
+         box(blade,accent,.425*s*D,0,0,.05*D,.042*D,.1*D);
+       }
+       cyl(hub,white,0,.028*D,0,.125*D,.046*D,.125*D);
+       const fault=shape("ring",hub,0xee362d,0,.01,0,D*1.12,D*1.12,D*1.2);
+       fault.rotation.x=Math.PI/2;
+       rot.push({blade,ring,fault});
+     }
+     change=()=>rot.forEach(({blade,ring,fault},i)=>{
+       blade.rotation.y=t.phases?.[i]||0;
+       fault.visible=!!t.cutRotors?.has(i)||!!t.lostPins?.[o.rotorLayout[i].channel];ring.visible=!fault.visible;
+     });
    }else if(k==="belt"){
      box(b,steel,0,.49,0,1,.67,1);box(b,ink,0,.86,0,.98,.23,.96);
      const bars=Array.from({length:12},()=>box(b,c,0,.98,0,.035,.035,.87));
