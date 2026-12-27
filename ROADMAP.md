@@ -4,6 +4,8 @@
 
 ## 已完成基线（2026-12-27）
 
+- [x] ESP32 Arduino 网页仿真分离头文件与接口检查，加入 VL53L0X、OLED 曲线、数值数组、for 和基础函数。新增 `/create?example=ranging`。在测试服务上运行 `node work/.asset-tools/check-library-free.mjs`，默认端口为 8789。
+
 - [x] AI 学习中心按 15 条单片机路线组织课程。新增或升级 97 节工作台外设实验，覆盖 STM32、51 等系列的参数传递、信号观察、达标练习与本机记录。使用代表型号的理想模型。回归脚本见 `work/.asset-tools/check-mcu-tracks.mjs`。
 
 - [x] 智能工作间通风热反馈。新场景绑定 TT 电机与通风扇，联动室温、DHT11 取整采样与程序开关，支持实时、热过程加速、固定室温和 CSV 对照。采用单区显热模型，风量按转速比例估算。

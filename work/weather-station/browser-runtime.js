@@ -41,13 +41,15 @@
     svg.setAttribute("viewBox","0 0 128 64");
     svg.setAttribute("preserveAspectRatio","none");
     svg.setAttribute("aria-hidden","true");
-    for (const { kind, x, y, size, text, width, radius } of commands) {
-      const shape = document.createElementNS(ns,kind);
+    for (const { kind, x, y, size, text, width, radius, x2, y2, color } of commands) {
+      const shape = document.createElementNS(ns,kind==="pixel"?"rect":kind);
+      const paint=color===0?"black":"currentColor";
       const attributes = kind === "text" ? {
-        x, y: y + size * 7, "font-size": size * 8, "font-family":"monospace", fill:"currentColor",
+        x, y: y + size * 7, "font-size": size * 8, "font-family":"monospace", fill:paint,
         textLength: size * 6 * text.length, lengthAdjust:"spacingAndGlyphs", "xml:space":"preserve",
-      } : kind === "line" ? { x1:x, y1:y, x2:x + width, y2:y, stroke:"currentColor" } :
-        { cx:x, cy:y, r:radius, fill:"none", stroke:"currentColor" };
+      } : kind === "line" ? { x1:x, y1:y, x2:x2??(x + width), y2:y2??y, stroke:paint } :
+        kind==="pixel"?{x,y,width:1,height:1,fill:paint}:
+        { cx:x, cy:y, r:radius, fill:"none", stroke:paint };
       for (const [key,value] of Object.entries(attributes)) shape.setAttribute(key,value);
       if (kind === "text") shape.textContent = text;
       svg.append(shape);

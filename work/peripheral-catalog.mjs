@@ -517,6 +517,7 @@ export function createPeripherals(layouts=frontLayouts) {
   assign("mcp2515","can","MCP_CAN 标准帧，固定 VSPI 引脚。两节点共地，CANH、CANL 同名相连，波特率一致。");
   assign("pn532","nfc","I²C 0x24，模拟 ISO14443A 卡片到场和 4 字节测试 UID。",[["present","卡片在场",true],["tag","测试卡编号",1,1,255,1]],{address:36});
   assign("max7219","matrix","支持 LedControl 的 8×8 单块点阵，含亮度、行、列与单点控制。");
+  assign("vl53l0x","i2c","I²C 地址 0x29。支持 Adafruit 和 Pololu 基础测距接口，XSHUT 拉低时关闭。距离为手动输入。",[["distance","目标距离 mm",420,30,2000,1]],{address:41});
   assign("bme280","i2c","Adafruit_BME280 温度、湿度、气压。",[temp,rh,pressure,["address","I²C 地址",118,118,119,1]]);
   assign("bmp280","i2c","Adafruit_BMP280 温度、气压。",[temp,pressure,["address","I²C 地址",118,118,119,1]]);
   assign("bh1750","i2c","BH1750 光照度，默认地址 0x23。",[["lux","照度 lx",320,0,54612,1]],{address:35});

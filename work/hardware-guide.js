@@ -18,7 +18,7 @@
     "Adafruit_MPU6050.h":"Adafruit MPU6050","Adafruit_NeoPixel.h":"Adafruit NeoPixel",
     "Adafruit_PWMServoDriver.h":"Adafruit PWM Servo Driver Library","Adafruit_PN532.h":"Adafruit PN532",
     "Adafruit_ST7735.h":"Adafruit ST7735 and ST7789 Library","Adafruit_ST7789.h":"Adafruit ST7735 and ST7789 Library",
-    "Adafruit_ILI9341.h":"Adafruit ILI9341","Adafruit_VL53L0X.h":"Adafruit VL53L0X",
+    "Adafruit_ILI9341.h":"Adafruit ILI9341","Adafruit_VL53L0X.h":"Adafruit_VL53L0X","VL53L0X.h":"VL53L0X",
     "TinyGPS++.h":"TinyGPSPlus","TinyGPSPlus.h":"TinyGPSPlus","ArduCAM.h":"ArduCAM",
     "mcp_can.h":"mcp_can","ESP32Servo.h":"ESP32Servo","ArduinoJson.h":"ArduinoJson",
     "LedControl.h":"LedControl","TM1637Display.h":"TM1637","PubSubClient.h":"PubSubClient",
@@ -27,6 +27,7 @@
     "Servo.h":"Servo","LiquidCrystal.h":"LiquidCrystal","IRremote.hpp":"IRremote","SD.h":"SD"
   };
   const commonDeps={
+    "Adafruit_VL53L0X":["Adafruit SSD1306","Adafruit GFX Library"],
     "Adafruit SSD1306":["Adafruit GFX Library"],"Adafruit GFX Library":["Adafruit BusIO"],
     "DHT sensor library":["Adafruit Unified Sensor"],"Adafruit BME280 Library":["Adafruit Unified Sensor","Adafruit BusIO"]
   };
@@ -103,6 +104,17 @@
         }
         if(["espidf","pioEspidf"].includes(id)&&h==="esp_camera.h")install("espressif/esp32-camera","ESP-IDF 组件管理器 · "+h);
         else add("verify",h,m[1]==='"'?"请检查项目本地头文件或驱动包":"未确定提供该头文件的库，请核对厂商示例");
+      }
+    }
+    if(arduino){
+      // Header-free sketches still need a useful shopping list on real hardware.
+      const declarations=syntax.replace(/^[ \t]*#[^\n]*|"(?:\\.|[^"\\])*"/gm,"");
+      for(const [,type] of declarations.matchAll(/\b([A-Za-z_]\w*)\s+[A-Za-z_]\w*\s*[(;=]/g)){
+        const header=({Servo:esp32?"ESP32Servo.h":"Servo.h",TinyGPSPlus:"TinyGPS++.h",MCP_CAN:"mcp_can.h",TM1637Display:"TM1637Display.h"})[type]||type+".h";
+        const name=hwGet(knownHeaders,header);
+        if(!name||list.install.has(name))continue;
+        install(name,type+" 声明");
+        add("verify",header,"按声明推断。实机源码请确认包含 #include <"+header+">");
       }
     }
     if(Array.isArray(code.dependencies))for(const d of code.dependencies.slice(0,24)){
@@ -252,6 +264,7 @@
   }
   function libraryCard(code){
     const summary=node("div","","library-summary");
+    if(["arduino","platformio"].includes(code.environment))summary.append(node("p","网页免装库 · 以下清单仅供实机使用"));
     for(const line of librarySummary(code))summary.append(node("p",line));
     const show=button("查看实机准备 ›",()=>showHardwareGuide(code));
     show.dataset.hwDetails="";
@@ -451,13 +464,14 @@
       arducam:"ArduCAM",bme280:"Adafruit BME280 Library",pca9685:"Adafruit PWM Servo Driver Library",
       gps:"TinyGPSPlus",neo7:"TinyGPSPlus",ds18b20:"DallasTemperature",mcp2515:"mcp_can",tm1637:"TM1637",
       max7219:"LedControl",maxseg:"LedControl",pn532:"Adafruit PN532",rc522:"MFRC522",ads1115:"Adafruit ADS1X15",
-      ws2812:"Adafruit NeoPixel",ring:"Adafruit NeoPixel",strip:"Adafruit NeoPixel",vl53l0x:"Adafruit VL53L0X",
+      ws2812:"Adafruit NeoPixel",ring:"Adafruit NeoPixel",strip:"Adafruit NeoPixel",vl53l0x:"Adafruit_VL53L0X",
       servo:esp?"ESP32Servo":"Servo"
     }:code.environment==="micropython"?{oled:"ssd1306.py",dht11:"dht",dht22:"dht"}:
       code.environment==="circuitpython"?{oled:"adafruit_ssd1306",dht11:"adafruit_dht",dht22:"adafruit_dht"}:{};
     const hints=new Set();
     for(const p of parts.values()){
       const name=hwGet(choices,p.model.key);
+      if(p.model.key==="vl53l0x"&&libs.install.has("VL53L0X"))continue;
       if(name&&!libs.install.has(name)&&!libs.included.has(name)&&!libs.suggested.has(name))
         hints.add(p.label+"　·　"+name+(name==="dht"?"（请先检查固件）":""));
     }

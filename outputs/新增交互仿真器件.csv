@@ -18,6 +18,7 @@
 "aht20","AHT20 温湿度传感器","温湿度与气压","正面图","4","温度 °C / 湿度 %","AHTxx 温湿度，地址 0x38。","http://localhost:8765/create?library=aht20"
 "dht22","DHT22 温湿度传感器","温湿度与气压","正面图","4","温度 °C / 湿度 %","支持 DHT 读取温度和湿度。","http://localhost:8765/create?library=dht22"
 "am2301","DHT21 温湿度传感器","温湿度与气压","正面图","4","温度 °C / 湿度 %","支持 DHT 读取温度和湿度。","http://localhost:8765/create?library=am2301"
+"vl53l0x","VL53L0X ToF 测距模块","距离与视觉","正面图","6","目标距离 mm","I²C 地址 0x29。支持 Adafruit 和 Pololu 基础测距接口，XSHUT 拉低时关闭。距离为手动输入。","http://localhost:8765/create?library=vl53l0x"
 "bh1750","BH1750 光照传感器","光照与颜色","正面图","4","照度 lx","BH1750 光照度，默认地址 0x23。","http://localhost:8765/create?library=bh1750"
 "windvane","风向传感器模块","力与电量","引脚卡","3","相对量 %","模拟输出 0–3.3 V，按相对量演示，未做实物标定。","http://localhost:8765/create?library=windvane"
 "limit","微动限位开关","编码器与输入","正面图","3","开关闭合","点击切换触点通断。","http://localhost:8765/create?library=limit"

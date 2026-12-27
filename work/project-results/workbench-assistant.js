@@ -276,7 +276,8 @@
       editor.dispatchEvent(new Event("input",{bubbles:true}));
     }
     assistantStatus("已填入 " + current.file + "。");
-    log("已填入 " + current.file + "。点击「实机准备」查看所需库和接线提醒。");
+    log("已填入 " + current.file + "。"+(code.incompatible?"网页预检未通过。"+code.incompatible:"点击「实机准备」查看所需库和接线提醒。"));
+    if(typeof code.incompatible==="string")find("[data-log]").append(adaptationButton(code.incompatible));
     if (!assistantPanel.hidden) {
       toggleAssistant(false,false);
       if (hosted&&matchMedia("(max-width:750px)").matches) $("show-code").click();
@@ -313,6 +314,18 @@
     fileViewer.showModal();
     fileViewer.querySelector("pre").scrollTop=0;
   }
+  function adaptationButton(reason){
+    const retry=button("请小芯适配网页",()=>{
+      toggleAssistant(true);
+      const goal=assistantQuestion.value.trim();
+      const hint="请按当前画布接线和原需求生成可在网页运行的 Arduino 代码，保留实机头文件和功能，先预览。上次检查提示："+reason.slice(0,200)+"。若模型缺失请指出，不能编造输出。项目需求：";
+      assistantQuestion.value=hint+goal.slice(0,1600-hint.length);
+      assistantQuestion.focus();assistantQuestion.setSelectionRange(assistantQuestion.value.length,assistantQuestion.value.length);
+      assistantStatus("请补充项目需求后发送。不会自动上传编辑区源码。");
+    });
+    retry.dataset.adaptSketch="";
+    return retry;
+  }
   function programCard(code){
     const card=node("div","","assistant-file");
     const open=button("",()=>openProgram(code),"打开 "+code.file);
@@ -324,6 +337,7 @@
     apply.className="primary";apply.dataset.assistantInsert="";bindProgram(apply,code);
     card.append(open,libraryCard(code),apply);
     if(code.warning)card.append(node("small",code.warning,"assistant-warning"));
+    if(typeof code.incompatible==="string")card.append(adaptationButton(code.incompatible));
     return card;
   }
   function updateInventory(list){
@@ -432,6 +446,9 @@
     const flags=assistantIntent(question);
     const plan=requestPlan(question,flags);
     const current=[...parts.values()];
+    if(question.startsWith("请按当前画布接线和原需求生成可在网页运行的 Arduino 代码")){
+      return {flags:{...flags,code:true,wiring:false,check:false},plan:null,fallback:()=>({text:"在线服务暂时不可用，保留原始代码。请稍后重试。"})};
+    }
     const onlyCanvas=flags.inspect||/接了哪些|现有导线|列出.{0,4}(?:导线|接线)/.test(question);
     const remote=assistantPlan?.remote&&(!plan||plan===assistantPlan||flags.current);
     const wantsPlan=flags.inventory||flags.wiring||flags.env||flags.code||flags.check;
@@ -515,6 +532,12 @@
             reference.connections.push("NEMA 17 仿真为 1.8° 整步，每圈 200 个 STEP 上升沿。ESP32 Arduino 工作台支持 delayMicroseconds 和 micros，按画布实际 STEP、DIR 接线编程。"+
               (motion?"整步直驱时 "+motion.speed+" 对应 "+motion.hz.toFixed(3)+" Hz，高低电平合计一个周期。":""));
           }
+          if(flags.code&&context?.model==="esp"&&["arduino","platformio"].includes(context.environment)){
+            reference??={name:"当前画布",matched:false,parts:[],connections:[]};
+            reference.connections.push("网页免装库，保留实机 #include 并列出实机安装项。优先用数字常量、setup / loop、if、有限循环、基础类型数组、Arduino GPIO、millis、micros、delayMicroseconds。避免模板和复杂类型。仅在有对应行为模型时说明可仿真。");
+            if([...parts.values()].some(p=>p.model.key==="vl53l0x"))
+              reference.connections.push("VL53L0X 可用 Adafruit_VL53L0X 的 begin、readRange 或 rangingTest(&measure,false)，SSD1306 支持 128×64、drawLine、setCursor、print、display。");
+          }
           const limits=question.match(/\d+(?:\.\d+)?\s*[%％]/g);
           if(verified?.irrigation&&flags.code&&limits?.length===1&&/低于|小于/.test(question)&&/达到|恢复|否则|关泵|停止/.test(question)){
             const {raw,operator}=soilThreshold(parseFloat(limits[0]));
@@ -563,7 +586,7 @@
           if(code.label===code.file)code.label=plan?.name||"烧录程序";
           if(verified)pinWarning=verifiedPinWarning(code.content,verified);
           code.warning=pinWarning;
-          try{parseExample(code.content);}catch{code.warning=[pinWarning,"当前网页无法完整仿真此文件，可填入并下载到实机环境验证。"].filter(Boolean).join(" ");}
+          try{parseExample(code.content);}catch(error){code.incompatible=error.message;code.warning=[pinWarning,"网页预检未通过。"+error.message].filter(Boolean).join(" ");}
         }else code.warning="请下载后在对应的开发环境验证，网页不运行此语言或板型。";
         if(code.identity===activeDraft&&!changed){
           const warning=hwChecks(code).issues[0];

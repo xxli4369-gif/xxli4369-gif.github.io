@@ -187,8 +187,11 @@
     const unsupported = msg => { throw new Error(msg + "。完整 C++ 工程需要外部编译工具链。"); };
     if (source.length > 40000) unsupported("程序过长");
     const cleaned = source.replace(/"(?:\\.|[^"\\])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,s=>s.startsWith("/") ? s.replace(/[^\n]/g," ") : s)
-      .replace(/^\s*#include\s*[<"](Arduino|WiFi|WiFiUdp|Wire|SPI|mcp_can|Adafruit_PN532|Adafruit_GFX|Adafruit_SSD1306|DHT|ESP32Servo|Servo|TinyGPSPlus|TinyGPS\+\+|HardwareSerial|Adafruit_PWMServoDriver|Adafruit_BME280|Adafruit_BMP280|Adafruit_SHT31|Adafruit_Sensor|BH1750|AHTxx|TM1637Display|LedControl)\.h[>"]/gm, s=>s.replace(/[^\n]/g," "))
-      .replace(/^([ \t]*)#define\s+(\w+)[ \t]+(0x[\da-fA-F]+|\d+)[ \t]*$/gm,"$1const int $2 = $3;")
+      // Includes are metadata for the hardware guide. Never fetch, execute or
+      // install a header. Preserve newlines and check each actual API below.
+      .replace(/^[ \t]*#[ \t]*include[ \t]*(?:<[^<>\r\n]+>|"[^"\r\n]+")[ \t]*$/gm,"")
+      .replace(/^([ \t]*)#[ \t]*define[ \t]+([a-zA-Z_]\w*)[ \t]+([a-zA-Z_]\w*|"(?:\\.|[^"\\\n])*")[ \t]*$/gm,"$1const int $2 = $3;")
+      .replace(/^([ \t]*)#[ \t]*define[ \t]+([a-zA-Z_]\w*)[ \t]+(\(?[ \t]*-?[ \t]*(?:0x[\da-fA-F]+|0b[01]+|\d+(?:\.\d+)?)[uUlL]*[ \t]*\)?)[ \t]*$/gm,(_,indent,name,num)=>indent+"const int "+name+" = "+num.replace(/[uUlL]+(?=\s*\)?$)/,"")+";")
       .replace(/"(?:\\.|[^"\\])*"|'(\\[nrt]|[^'\\])'/g,(s,c)=>c===undefined?s:String(JSON.parse('"'+c.replace('"','\\"')+'"').charCodeAt(0)));
     const tokens = [...cleaned.matchAll(/"(?:\\.|[^"\\])*"|0x[\da-f]+|0b[01]+|\d+(?:\.\d+)?|[a-z_]\w*(?:\.[a-z_]\w*)*|==|!=|>=|<=|&&|\|\||\S/gi)];
     let pos = 0;
@@ -200,7 +203,25 @@
     const precedence = new Map([["||",1],["&&",2],["==",3],["!=",3],["<",4],[">",4],["<=",4],[">=",4],["+",5],["-",5],["*",6],["/",6],["%",6]]);
     const functions = new Map(Object.entries({digitalRead:1,analogRead:1,millis:0,micros:0,map:5,constrain:3,abs:1,min:2,max:2,
       digitalWrite:2,analogWrite:2,pinMode:2,delay:1,delayMicroseconds:1,tone:2,noTone:1,"Serial.begin":1,"Serial.println":[0,1,2],"Serial.print":[1,2],"Serial.write":1,"Wire.begin":[0,2]}));
-    const drivers=new Map();
+    const drivers=new Map(),numbers=new Map(),procedures=new Map();
+    const types=new Set(["int","long","float","bool","byte","uint32_t","uint8_t","uint16_t","int16_t","String","double","size_t"]);
+    const scalarCalls=new Set(),calls=[];
+    // Arduino generates prototypes. Discover helpers before parsing setup/loop.
+    for(let i=0;i<tokens.length-2;i++){
+      const name=tokens[i+1][0];
+      const result=tokens[i][0];
+      if((result==="void"||types.has(result))&&tokens[i+2][0]==="("&&/^[a-z_]\w*$/i.test(name)&&name!=="loop"&&name!=="setup"){
+        procedures.set(name,null);
+        if(result!=="void")scalarCalls.add(name);
+      }
+    }
+    let scope=null,allocated=0;
+    function declare(name){names.add(name);scope?.locals.add(name)}
+    function dimension(){
+      const v=numbers.get(peek())??Number(peek());
+      if(!Number.isInteger(v))fail("需要整数或已定义的整数常量");
+      pos++;return v;
+    }
     const register=(type,name,args)=>{
       if(drivers.has(name))fail("重复声明 "+name);
       drivers.set(name,{type,args});
@@ -210,9 +231,9 @@
     register("WiFiAP","WiFi",[]);
     register("HardwareSerial","Serial2",[{literal:2}]);
     register("WireBus","Wire",[]);
-    functions.set("String",1);functions.set("SPI.begin",0);
+    functions.set("F",1);functions.set("isnan",1);functions.set("Serial.printf",Array.from({length:12},(_,i)=>i+1));functions.set("String",1);functions.set("SPI.begin",0);
     const constants = {HIGH:1,LOW:0,true:1,false:0,OUTPUT:1,INPUT:0,INPUT_PULLUP:2,INPUT_PULLDOWN:3,LED_BUILTIN:2,PI:Math.PI,TWO_PI:2*Math.PI,
-      SSD1306_WHITE:1,SSD1306_SWITCHCAPVCC:2,DHT11:11,DHT22:22,DHT21:21,AM2301:21,DHT_TYPE_22:22,
+      WHITE:1,BLACK:0,SSD1306_BLACK:0,SSD1306_WHITE:1,SSD1306_SWITCHCAPVCC:2,DHT11:11,DHT22:22,DHT21:21,AM2301:21,DHT_TYPE_22:22,
       SERIAL_8N1:0x800001c,AHTXX_ADDRESS_X38:56,AHT1x_SENSOR:1,AHT2x_SENSOR:2,
       PN532_MIFARE_ISO14443A:0,CAN_OK:0,CAN_MSGAVAIL:3,CAN_NOMSG:4,MCP_ANY:3,MCP_NORMAL:0,
       CAN_125KBPS:125,CAN_250KBPS:250,CAN_500KBPS:500,CAN_1000KBPS:1000,MCP_8MHZ:8,MCP_16MHZ:16};
@@ -223,6 +244,8 @@
     function expression(min = 0) {
       const t = peek();
       if (!t) fail("缺少表达式");
+      if(t==="#")fail("网页支持标准 #include 和数值 #define，请检查这条预处理指令");
+      if(procedures.has(t)&&!scalarCalls.has(t))fail("辅助函数仅支持独立的 void 调用");
       pos++;
       let tree;
       if (t==="(") { tree=expression(); need(")"); }
@@ -231,11 +254,12 @@
       else if (/^\d/.test(t)) tree={literal:Number(t)};
       else if (t[0]==='"') tree={literal:JSON.parse(t)};
       else if (take("(")) {
-        if (!functions.has(t)) fail("尚不支持 "+t+"()");
+        if (!functions.has(t)&&!scalarCalls.has(t)) fail("尚不支持 "+t+"() 的仿真，网页无需安装库");
         const args=[];
         if (peek()!==")") do { args.push(expression()); } while (take(","));
         need(")");
-        if (![functions.get(t)].flat().includes(args.length)) fail(t+" 的参数数量不匹配");
+        if(scalarCalls.has(t))calls.push({proc:t,args});
+        else if (![functions.get(t)].flat().includes(args.length)) fail(t+" 的参数数量不匹配");
         tree={call:t,args};
       } else {
         declared(t);tree={variable:t};
@@ -249,11 +273,42 @@
       return tree;
     }
     const commands=[], sections={};
-    function statement() {
+    function statement(end=";") {
+      if(take("for")){
+        need("(");if(!take(";"))statement();
+        const start=commands.length,test=peek()===";"?{literal:1}:expression();need(";");
+        const branch={test};commands.push(branch);
+        if(!take(")")){
+          const next=commands.length;
+          statement(")");
+          if(commands.length!==next+1||!commands[next].set)fail("for 更新只支持变量递增、递减或赋值");
+          const increment=commands.pop();
+          statement();commands.push(increment);
+        }else statement();
+        commands.push({to:start});branch.to=commands.length;return;
+      }
+      if(procedures.has(peek())&&!scalarCalls.has(peek())){
+        const proc=identifier(),args=[];need("(");
+        if(peek()!==")")do{args.push(expression())}while(take(","));
+        need(")");need(";");commands.push({proc,args});return;
+      }
+      const prefix=["+","-"].includes(peek())&&peek()===tokens[pos+1]?.[0];
+      if(prefix||(["+","-"].includes(tokens[pos+1]?.[0])&&tokens[pos+1][0]===tokens[pos+2]?.[0])){
+        const op=tokens[pos+(prefix?0:1)][0];
+        if(prefix)pos+=2;
+        const name=identifier();declared(name);
+        if(!prefix)pos+=2;
+        commands.push({set:name,expr:{op,left:{variable:name},right:{literal:1}}});need(end);return;
+      }
+      if(["+","-","*","/","%"].includes(tokens[pos+1]?.[0])&&tokens[pos+2]?.[0]==="="){
+        const name=identifier();declared(name);const op=tokens[pos++][0];need("=");
+        commands.push({set:name,expr:{op,left:{variable:name},right:expression()}});need(end);return;
+      }
       if (take("{")) { while (!take("}")) statement(); return; }
       if(take("return")){
-        if(sections.setup===undefined)fail("return 必须在函数内");
-        need(";");commands.push({endFunction:true});return;
+        if(!scope&&sections.setup===undefined)fail("return 必须在函数内");
+        const result=scope?.scalar?expression():null;
+        need(";");commands.push({endFunction:true,result});return;
       }
       if(take("while")){
         need("(");const test=expression();need(")");
@@ -270,7 +325,10 @@
         } else branch.to=commands.length;
         return;
       }
-      if(Object.hasOwn(ioDrivers,peek())&&peek()!=="WireBus"){
+      if(take("VL53L0X_RangingMeasurementData_t")){
+        const name=identifier();declare(name);declare(name+".RangeMilliMeter");declare(name+".RangeStatus");
+        commands.push({set:name,expr:{measurement:true}});
+      }else if(Object.hasOwn(ioDrivers,peek())&&peek()!=="WireBus"){
         const type=identifier(),name=identifier(),args=[];
         if(take("="))need(type);
         if(take("(")){
@@ -287,24 +345,35 @@
         sensors.set(obj,{pin,type});
         for (const f of ["begin","readTemperature","readHumidity"]) functions.set(obj+"."+f,0);
       } else if (take("Adafruit_SSD1306")) {
-        screen=identifier(); need("("); need("128");need(",");need("64");need(",");need("&");need("Wire");need(",");need("-");need("1");need(")");
-        for (const [key,count] of Object.entries({begin:2,setTextSize:1,setTextColor:1,setCursor:2,clearDisplay:0,print:[1,2],println:[1,2],display:0})) functions.set(screen+"."+key,count);
-      } else if (["const","unsigned","int","long","float","bool","byte","uint32_t","uint8_t","uint16_t","int16_t","String","double"].includes(peek())) {
-        take("const");take("unsigned");
+        screen=identifier();need("(");
+        if(dimension()!==128)fail("OLED 宽度须为 128");need(",");
+        if(dimension()!==64)fail("OLED 高度须为 64");need(",");need("&");need("Wire");
+        if(take(",")){const sign=take("-")?-1:1;if(sign*dimension()!==-1)fail("此 OLED 使用复位参数 -1");}
+        need(")");
+        for (const [key,count] of Object.entries({begin:2,setTextSize:1,setTextColor:[1,2],setCursor:2,getCursorX:0,getCursorY:0,drawLine:5,drawFastHLine:4,drawFastVLine:4,drawCircle:4,drawPixel:3,clearDisplay:0,print:[1,2],println:[1,2],display:0})) functions.set(screen+"."+key,count);
+      } else if (peek()==="const"||peek()==="unsigned"||types.has(peek())) {
+        const fixed=take("const");take("unsigned");
         const type=identifier();
-        if (!["int","long","float","bool","byte","uint32_t","uint8_t","uint16_t","int16_t","String","double"].includes(type)) fail("不支持类型 "+type);
+        if (!types.has(type)) fail("不支持类型 "+type);
         do {
-          const name=identifier(); names.add(name);
+          const name=identifier();declare(name);
           if(take("[")){
-            const count=Number(peek());pos++;need("]");
-            if(!Number.isInteger(count)||count<1||count>64)fail("缓冲区长度应为 1–64");
+            const count=dimension();need("]");
+            if(!Number.isInteger(count)||count<1||count>4096||(allocated+=count)>16384)fail("单个数组支持 1–4096 项，总计最多 16384 项");
             const items=[];
             if(take("=")){
               need("{");if(peek()!=="}")do{items.push(expression());}while(take(","));need("}");
               if(items.length>count)fail("缓冲区初始值过多");
             }
-            commands.push({set:name,expr:{count,items}});
-          }else commands.push({set:name,expr:take("=")?expression():{literal:0}});
+            commands.push({set:name,expr:{count,items,type}});
+          }else {
+            const expr=take("=")?expression():{literal:0};
+            if(fixed&&!scope){
+              const n=expr.unary==="-"?-expr.arg.literal:expr.variable?numbers.get(expr.variable):expr.literal;
+              if(Number.isFinite(n))numbers.set(name,n);
+            }
+            commands.push({set:name,expr});
+          }
         } while (take(","));
       } else if(tokens[pos+1]?.[0]==="["){
         const name=identifier();declared(name);need("[");const index=expression();need("]");need("=");
@@ -312,29 +381,62 @@
       } else if (tokens[pos+1]?.[0]==="=") {
         const name=identifier(); declared(name);need("="); commands.push({set:name,expr:expression()});
       } else {
+        if(/^[a-z_]\w*$/i.test(peek()||"")&&/^[a-z_]\w*$/i.test(tokens[pos+1]?.[0]||""))
+          fail("网页暂未模拟类型 "+peek()+"，安装库仅用于实机");
         const expr=expression();
         if (!expr.call) fail("需要函数调用或赋值");
         commands.push({expr});
       }
-      need(";");
+      need(end);
     }
     while (pos<tokens.length) {
-      if (!take("void")) { if (sections.setup!==undefined) fail("请将全局变量放在 setup 之前"); statement(); continue; }
+      if(types.has(peek())&&scalarCalls.has(tokens[pos+1]?.[0])&&tokens[pos+2]?.[0]==="(")pos++;
+      else if (!take("void")) { if (sections.setup!==undefined) fail("请将全局变量放在 setup 之前"); statement(); continue; }
       const key=identifier();
+      if(procedures.has(key)){
+        if(procedures.get(key)||functions.has(key))fail("重复的函数 "+key);
+        const saved=new Set(names),args=[],locals=new Set();
+        scope={args,locals,scalar:scalarCalls.has(key)};
+        need("(");
+        if(peek()!==")")do{
+          take("const");take("unsigned");
+          if(!types.has(identifier()))fail("辅助函数仅支持基础类型参数");
+          const name=identifier();args.push(name);declare(name);
+        }while(take(","));
+        need(")");
+        if(!take(";")){
+          if(peek()!=="{")fail("需要函数体");
+          const skip={};commands.push(skip);
+          procedures.set(key,{args,locals,start:commands.length,scalar:scope.scalar});
+          statement();commands.push({endFunction:true});skip.to=commands.length;
+        }
+        for(const name of locals)if(!saved.has(name))names.delete(name);
+        scope=null;continue;
+      }
       if (key!==(sections.setup===undefined?"setup":"loop") || sections[key]!==undefined) fail("按顺序定义 setup 和 loop");
       need("(");need(")");
       sections[key]=commands.length;
       if (peek()!=="{") fail("需要函数体");
       statement();
     }
+    for(const cmd of commands.concat(calls))if(cmd.proc){
+      const proc=procedures.get(cmd.proc);
+      if(!proc||cmd.args.length!==proc.args.length)fail(cmd.proc+" 缺少定义或参数数量不匹配");
+    }
     if (sections.loop===undefined) fail("需要 void setup() 和 void loop()");
-    return {source,ide:ide.value,kind:"sketch",running:false,commands,sections,constants,servos,sensors,screen,drivers};
+    return {source,ide:ide.value,kind:"sketch",running:false,commands,sections,procedures,constants,servos,sensors,screen,drivers};
   }
 
   function startSketch(board,config) {
     let virtual=stageClock,epoch=performance.now();
     const now=()=>virtual??performance.now()-epoch;
-    const variables=new Map(Object.entries(config.constants)), modes=new Map(), attached=new Map();
+    const stack=[],variables=new Map(Object.entries(config.constants)), modes=new Map(), attached=new Map();
+    let drawing=[],graphic=false,x=0,y=0,size=1,ink=1;
+    config.graphics=null;
+    function draw(cmd){
+      if(drawing.length>=1024)throw new Error("OLED 单帧绘图过多，请在每帧开始调用 clearDisplay()");
+      drawing.push(cmd);
+    }
     let pc=0,buffer="",serial="",timeUs=0,connected,onRise,moved;
     let loopDelayed=false,polling=false;
     function writeOutput(pin,level){
@@ -418,6 +520,21 @@
     function call(label,...args) {
       const [a,b,c,d,e]=args;
       const [obj,...path]=label.split("."),method=path.join(".");
+      if(config.procedures.has(label))return scalar(label,args);
+      if(label==="F")return a;
+      if(label==="isnan")return Number(Number.isNaN(a));
+      if(label==="Serial.printf"){
+        let i=1;
+        const text=String(a).slice(0,512).replace(/%%|%(?:\.(\d))?l?([dfusxX])/g,(m,d,k)=>{
+          if(m==="%%")return "%";
+          const n=args[i++];
+          if(k==="s")return String(n).slice(0,128);
+          if(k==="f")return Number(n).toFixed(d??6);
+          if(k==="x"||k==="X"){const hex=(n>>>0).toString(16);return k==="X"?hex.toUpperCase():hex;}
+          return String(k==="u"?n>>>0:Math.trunc(n));
+        });
+        call("Serial.print",text);return text.length;
+      }
       if(label==="String")return String(a);
       if(label==="SPI.begin")return 0;
       if(label==="Wire.begin"){config.sda=pinFor(a??21);config.scl=pinFor(b??22);if(config.sda===config.scl)throw new Error("SDA 与 SCL 不能使用同一个 GPIO");return 1;}
@@ -436,10 +553,40 @@
         return find(method==="readHumidity"?"[data-weather-humidity]":"[data-weather-temperature]").valueAsNumber;
       }
       if (obj===config.screen) {
-        if (method==="clearDisplay") buffer="";
-        if (method==="print"||method==="println") buffer=(buffer+ioFormat(a,b)+(method==="println"?"\n":"")).slice(-128);
-        if (method==="display") config.value=buffer.trimEnd();
-        if (method==="begin"&&b!==60) throw new Error("此文字屏支持 0x3C");
+        if(method==="begin"){
+          config.sda??="D21";config.scl??="D22";
+          if(b!==60)throw new Error("此 OLED 仿真使用 0x3C");
+        }
+        if(method==="clearDisplay"){buffer="";drawing=[];graphic=false;}
+        if(method==="setCursor"){x=Number(a);y=Number(b);}
+        if(method==="getCursorX")return x;
+        if(method==="getCursorY")return y;
+        if(method==="setTextSize")size=Math.max(1,Math.min(8,Number(a)));
+        if(method==="setTextColor")ink=Number(a);
+        if(method.startsWith("draw")){
+          graphic=true;
+          const [px,py,k,l]=args.map(Number),color=Number(args.at(-1));
+          if(method==="drawCircle")draw({kind:"circle",x:px,y:py,radius:k,color});
+          else if(method==="drawPixel")draw({kind:"pixel",x:px,y:py,color});
+          else draw({kind:"line",x:px,y:py,color,
+            x2:method==="drawFastHLine"?px+k-1:method==="drawFastVLine"?px:k,
+            y2:method==="drawFastVLine"?py+k-1:method==="drawFastHLine"?py:l});
+        }
+        if(method==="print"||method==="println"){
+          const text=ioFormat(a,b).slice(0,128);
+          buffer=(buffer+text+(method==="println"?"\n":"")).slice(-128);
+          if(drawing.length>=1024&&!graphic)drawing.shift();
+          if(text)draw({kind:"text",x,y,size,text,color:ink});
+          x+=size*6*text.length;
+          if(method==="println"){x=0;y+=8*size;}
+        }
+        if(method==="display"){
+          config.value=buffer.trimEnd();
+          if(graphic||config.graphics){
+            config.graphics=graphic?drawing.slice():null;
+            peripherals.changed=true;
+          }
+        }
         return 1;
       }
       switch(label){
@@ -454,6 +601,7 @@
         case "micros": return timeUs>>>0;
         case "delay":
         case "delayMicroseconds": {
+          if(scalarDepth)throw new Error("含延时的辅助函数请使用 void 返回类型");
           if(!Number.isFinite(a)||a<0)throw new Error(label+" 延时必须为非负数");
           const duration=Math.min(3600000000,Math.trunc(a)*(label==="delay"?1000:1));
           timeUs+=duration;
@@ -473,13 +621,21 @@
       return 0;
     }
     function arrayIndex(buffer,i){
-      if(!(buffer instanceof Uint8Array)||!Number.isInteger(i)||i<0||i>=buffer.length)throw new Error("缓冲区下标越界");
+      if(!ArrayBuffer.isView(buffer)||!Number.isInteger(i)||i<0||i>=buffer.length)throw new Error("缓冲区下标越界");
       return i;
     }
     function value(t) {
       if ("literal" in t) return t.literal;
-      if(t.reference)return {save:n=>variables.set(t.reference,n)};
-      if(t.items){const arr=new Uint8Array(t.count);arr.set(t.items.map(value));return arr;}
+      if(t.reference)return {save:n=>variables.set(t.reference,n),
+        measure:(mm,status)=>{
+          if(!variables.get(t.reference)?.measurement)throw new Error("rangingTest 需要测距结果结构体");
+          variables.set(t.reference+".RangeMilliMeter",mm);variables.set(t.reference+".RangeStatus",status);
+        }};
+      if(t.measurement)return t;
+      if(t.items){
+        const ArrayType=({byte:Uint8Array,uint8_t:Uint8Array,uint16_t:Uint16Array,int16_t:Int16Array,uint32_t:Uint32Array,float:Float32Array,double:Float64Array})[t.type]||Int32Array;
+        const arr=new ArrayType(t.count);arr.set(t.items.map(value));return arr;
+      }
       if(t.variable){
         const v=variables.get(t.variable);
         return t.index?v[arrayIndex(v,value(t.index))]:v;
@@ -496,7 +652,39 @@
       if ((t.op==="/"||t.op==="%")&&!b) throw new Error("除数不能为零");
       return {"+":a+b,"-":a-b,"*":a*b,"/":Math.trunc(a/b),"%":a%b,"==":+(a===b),"!=":+(a!==b),">":+(a>b),"<":+(a<b),">=":+(a>=b),"<=":+(a<=b)}[t.op];
     }
+    // A value-returning helper must finish in the current expression. Share
+    // one instruction budget across all helper invocations in a browser tick.
+    let scalarDepth=0,remaining=0;
+    function scalar(name,args){
+      if(++scalarDepth>16)throw new Error("函数嵌套过深，请检查递归");
+      const fn=config.procedures.get(name),saved=Array.from(fn.locals,k=>[k,variables.get(k)]);
+      fn.args.forEach((key,i)=>variables.set(key,args[i]));
+      let cursor=fn.start;
+      try{
+        while(--remaining>=0){
+          const cmd=config.commands[cursor++];
+          if(cmd.endFunction){
+            if(!cmd.result)throw new Error(name+" 缺少返回值");
+            return value(cmd.result);
+          }
+          if(cmd.proc||cmd.init)throw new Error(name+" 中请勿调用 void 辅助函数或创建外设");
+          if(cmd.to!==undefined){if(!cmd.test||!value(cmd.test))cursor=cmd.to;continue;}
+          assignValue(cmd);
+        }
+        throw new Error("函数执行超出单帧预算，请检查循环");
+      }finally{
+        for(const [key,v] of saved)variables.set(key,v);
+        scalarDepth--;
+      }
+    }
+    function assignValue(cmd){
+      const result=value(cmd.expr);
+      if(cmd.index){
+        const buf=variables.get(cmd.set);buf[arrayIndex(buf,value(cmd.index))]=result;
+      }else if(cmd.set)variables.set(cmd.set,result);
+    }
     const step = () => {
+      remaining=50000;
       // The browser timer only schedules rendering. Keep all delay deadlines
       // on the same integer microsecond clock in the bench and the 3D stage.
       const until=Math.floor(now()*1000);
@@ -516,16 +704,24 @@
             continue;
           }
           if(previousUs!==timeUs){uninterrupted=0;previousUs=timeUs;}
-          if(++uninterrupted>2000)throw new Error("单轮指令过多");
+          if(++uninterrupted>16000)throw new Error("单轮指令过多");
           if(n>=50000)throw new Error("当前脉冲频率或积压指令超过仿真处理能力，请降低频率后重试");
           const cmd=config.commands[pc++];
+          if(cmd.proc){
+            if(stack.length>=16)throw new Error("辅助函数嵌套超过 16 层，请检查递归");
+            const fn=config.procedures.get(cmd.proc),args=cmd.args.map(value);
+            stack.push({pc,saved:Array.from(fn.locals,k=>[k,variables.get(k)])});
+            fn.args.forEach((key,i)=>variables.set(key,args[i]));pc=fn.start;continue;
+          }
+          if(cmd.endFunction&&stack.length){
+            const frame=stack.pop();pc=frame.pc;
+            for(const [name,v] of frame.saved)variables.set(name,v);
+            continue;
+          }
           if(cmd.endFunction){pc=pc<=config.sections.loop?config.sections.loop:config.commands.length;continue;}
           if(cmd.init){peripherals.init(cmd.init);continue;}
           if (cmd.to!==undefined) { if (!cmd.test||!value(cmd.test)) pc=cmd.to; continue; }
-          const result=value(cmd.expr);
-          if(cmd.index){
-            const buf=variables.get(cmd.set);buf[arrayIndex(buf,value(cmd.index))]=result;
-          }else if (cmd.set) variables.set(cmd.set,result);
+          assignValue(cmd);
         }
         if (moved || peripherals.changed || before!==JSON.stringify([config.levels,config.tones,config.angles,config.serial,config.value])) {
           peripherals.changed=false;updateDisplays();

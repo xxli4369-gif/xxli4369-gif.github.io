@@ -2,7 +2,7 @@
     esp:["无线调光","example=wifi"],hm10:["蓝牙舵机","example=ble"],hc12:["无线串口","example=hc12"],zigbee:["双节点透传","example=zigbee"],
     sim7600:["4G 状态","example=sim7600"],pn532:["NFC 读卡","example=pn532"],mcp2515:["CAN 总线","example=mcp2515"],
     max3485:["RS485 总线","example=rs485"],
-    nema17:["步进电机","example=stepper"],water:["水位显示","in=water&out=oled"],soil:["湿度显示","in=soil&out=oled"],
+    vl53l0x:["测距曲线","example=ranging"],nema17:["步进电机","example=stepper"],water:["水位显示","in=water&out=oled"],soil:["湿度显示","in=soil&out=oled"],
     gps:["定位显示","example=gps"],lora:["无线收发","example=lora"],pca9685:["双舵机","example=pca9685"],
     mq2:["烟雾指示","example=mq2"],ky040:["旋转计数","example=ky040"],
     tm1637:["数码管","example=tm1637"],max7219:["点阵","example=max7219"],bme280:["环境采集","example=bme280"],
@@ -108,6 +108,76 @@
       ["tx.sendMsgBuf(0x123, 0, 2, data);","delay(50);","if (rx.checkReceive() == CAN_MSGAVAIL) {","  rx.readMsgBuf(&id, &len, buf);",
         '  Serial.print("ID ");',"  Serial.print(id);",'  Serial.print(" / Data ");',"  Serial.println(buf[0]);","} else {",'  Serial.println("No frame");',"}","data[0] = data[0] + 1;","delay(700);"]),
     stepper:stepperCircuit,
+    ranging:()=>{
+      const preset=stepperCircuit();
+      return {...preset,example:"ranging",name:"测距曲线与步进电机",brand:"ESP32 · VL53L0X · OLED · A4988",
+        note:"烧录运行后，在器件参数中更改目标距离。小于 200 mm 时停止发送步进脉冲。仿真距离为手动输入，不用于实物安全保护。",
+        devices:[...preset.devices.map(([k,x,y])=>[k,x+328,y]),["oled",0,0],["vl53l0x",0,330]],
+        wires:[...preset.wires,...displayWires,...espWires("vl53l0x",[["3V3","VCC"],["GND-L","GND"],["D21","SDA"],["D22","SCL"]])],
+        source:`#include <Wire.h>
+#include <Adafruit_VL53L0X.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+#define OLED_RESET -1
+#define HISTORY_SIZE 128
+const int STEP_PIN = 18;
+const int DIR_PIN = 19;
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+Adafruit_VL53L0X sensor;
+int historyMM[HISTORY_SIZE] = {0};
+int head = 0;
+void setup() {
+  pinMode(STEP_PIN, OUTPUT);
+  pinMode(DIR_PIN, OUTPUT);
+  digitalWrite(STEP_PIN, LOW);
+  digitalWrite(DIR_PIN, HIGH);
+  Serial.begin(115200);
+  Wire.begin(21, 22);
+  if (!sensor.begin() || !display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+    Serial.println("Check I2C");
+    while (true) delay(500);
+  }
+  display.setTextSize(1);
+  display.setTextColor(SSD1306_WHITE);
+}
+void loop() {
+  VL53L0X_RangingMeasurementData_t measure;
+  sensor.rangingTest(&measure, false);
+  if (measure.RangeStatus != 0) {
+    Serial.println("Invalid range");
+    delay(100);
+    return;
+  }
+  int mm = measure.RangeMilliMeter;
+  Serial.println(mm);
+  historyMM[head] = mm;
+  head = (head + 1) % HISTORY_SIZE;
+  drawDistance(mm);
+  if (mm >= 200) {
+    digitalWrite(STEP_PIN, HIGH);
+    delayMicroseconds(10);
+    digitalWrite(STEP_PIN, LOW);
+  }
+  delay(100);
+}
+void drawDistance(int distance) {
+  display.clearDisplay();
+  int lastY = 55;
+  for (int x = 0; x < HISTORY_SIZE; x++) {
+    int sample = historyMM[(head + x) % HISTORY_SIZE];
+    int y = map(constrain(sample, 0, 2000), 0, 2000, 55, 0);
+    if (x > 0) display.drawLine(x - 1, lastY, x, y, SSD1306_WHITE);
+    lastY = y;
+  }
+  display.setCursor(0, 56);
+  display.print(distance);
+  display.print(" mm");
+  display.display();
+}`};
+    },
     gps:()=>ioExample("gps","GPS 定位显示","运行后调整右侧模拟坐标，取消「已定位」可测试失锁。",
       [["esp",22,50],["gps",512,9],["oled",512,306]],
       [...espWires("gps",[["RX2","TX"],["TX2","RX"],["GND-R","GND"],["3V3","VCC"]]),...displayWires],

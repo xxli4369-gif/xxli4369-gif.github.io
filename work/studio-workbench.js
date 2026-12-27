@@ -1036,13 +1036,13 @@
       const configMatch = active.find(([id, config]) => connectsOled(id, part.id, config) &&
         (config.kind !== "weather" || config.frame?.address === weatherAddress()));
       const config = configMatch?.[1];
-      const frame = config?.kind === "weather" ? config.frame.commands : null;
+      const frame = config?.kind === "weather" ? config.frame.commands : config?.graphics;
       const value = frame ? weatherFrameText(frame) : config?.value || "";
       part.stageText=configMatch?value:undefined;
       part.screen.classList.toggle("weather-frame", Boolean(frame));
       if (frame) part.screen.replaceChildren(drawWeatherFrame(frame));
       else part.screen.textContent = value;
-      part.screen.setAttribute("aria-label", value ? "OLED 显示 " + value : "OLED 熄灭");
+      part.screen.setAttribute("aria-label", value ? "OLED 显示 " + value : frame?.length?"OLED 图形":"OLED 熄灭");
       if (configMatch?.[0] === target.value) delivered.push([part.label,value]);
     }
     const config = firmware.get(target.value);
@@ -1198,7 +1198,12 @@
     if (!usesOledDemo()) return;
     let config;
     try { config = parseExample(editor.value); }
-    catch (error) { log("网页仿真未加载。"+(error instanceof SyntaxError ? "请检查显示文字的引号。" : error.message)+" 可从「实机准备」核对依赖并下载源码。"); return; }
+    catch(error){
+      const reason=error instanceof SyntaxError?"请检查显示文字的引号。":error.message;
+      log("网页仿真未加载。"+reason+" 实机用库见「实机准备」。");
+      find("[data-log]").append(adaptationButton(reason));
+      return;
+    }
     stopFirmware(firmware.get(target.value));
     firmware.set(target.value, config);
     renderFirmware();
@@ -1216,6 +1221,10 @@
   runButton.addEventListener("click", () => {
     const config = firmware.get(target.value);
     if (!config) return;
+    if(!config.running&&(config.source!==editor.value||config.ide!==ide.value)){
+      if(flash())runButton.click();
+      return;
+    }
     if (config.running) stopFirmware(config);
     else {
       config.running = true;

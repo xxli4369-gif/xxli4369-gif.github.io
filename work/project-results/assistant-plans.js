@@ -150,7 +150,7 @@
     if(!context)return plan?.name===presets.signals.name?"使用右侧信号发生器，无需烧录。":"先添加并选择主控。ESP32 30 针开发板可选 Arduino IDE。";
     const env=environments[context.environment];
     const live=context.model==="esp"&&["arduino","platformio"].includes(context.environment);
-    return context.board+" · "+env.name+" · "+context.file+"\n"+(live?"网页仅仿真部分 Arduino 功能，实机请在所选环境中编译验证。":"此环境可编辑和下载源文件。编译烧录请使用 "+env.build+"。");
+    return context.board+" · "+env.name+" · "+context.file+"\n"+(live?"网页免装库，按已支持的器件和接口仿真。实机请按清单安装并编译。":"此环境可编辑和下载源文件。编译烧录请使用 "+env.build+"。");
   }
 
   function currentPartsList(){

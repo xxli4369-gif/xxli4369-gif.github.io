@@ -76,7 +76,7 @@
 "max31865","温湿度与气压","MAX31865 热电阻模块","已接入生成图","max31865.webp","仅接线","10","VCC / GND / SCK / MOSI / MISO / CS / F+ / RTD+ / RTD- / F-","",""
 "pt100","温湿度与气压","PT100 铂电阻探头","已接入生成图","pt100.webp","仅接线","2","RTD+ / RTD-","",""
 "ky028","温湿度与气压","KY-028 热敏电阻模块","已接入生成图","ky028.webp","限定行为仿真","4","VCC / GND / AO / DO","","3.3 V 信号演示，数值为相对量。"
-"vl53l0x","距离与视觉","VL53L0X ToF 测距模块","已接入生成图","vl53l0x.webp","仅接线","6","VCC / GND / SCL / SDA / XSHUT / INT","",""
+"vl53l0x","距离与视觉","VL53L0X ToF 测距模块","已接入生成图","vl53l0x.webp","限定行为仿真","6","VCC / GND / SCL / SDA / XSHUT / INT","","I²C 地址 0x29。支持 Adafruit 和 Pololu 基础测距接口，XSHUT 拉低时关闭。距离为手动输入。"
 "vl53l1x","距离与视觉","VL53L1X 激光测距模块","已接入生成图","vl53l1x.webp","仅接线","6","VCC / GND / SCL / SDA / XSHUT / INT","",""
 "vl6180","距离与视觉","VL6180X 距离与光照模块","已接入生成图","vl6180.webp","仅接线","6","VCC / GND / SCL / SDA / XSHUT / INT","",""
 "vl53l5","距离与视觉","VL53L5CX 多区测距模块","已接入生成图","vl53l5.webp","仅接线","6","VCC / GND / SCL / SDA / XSHUT / INT","",""

@@ -3,11 +3,13 @@
     WiFiAP:{params:[0],methods:{softAP:1,softAPgetStationNum:0}},
     WiFiUDP:{params:[0],methods:{begin:1,parsePacket:0,available:0,read:0}},
     HardwareSerial:{params:[1],methods:{begin:[1,2,4],print:[1,2],println:[0,1,2],write:1,available:0,read:0,readString:0,readStringUntil:1,flush:0}},
-    WireBus:{methods:{beginTransmission:1,write:1,endTransmission:[0,1]}},
+    WireBus:{methods:{setClock:1,beginTransmission:1,write:1,endTransmission:[0,1]}},
     Adafruit_PN532:{params:[2],key:"pn532",addr:36,methods:{begin:0,getFirmwareVersion:0,SAMConfig:0,readPassiveTargetID:[3,4]}},
     MCP_CAN:{params:[1],methods:{begin:3,setMode:1,sendMsgBuf:4,checkReceive:0,readMsgBuf:3}},
     TinyGPSPlus:{params:[0],methods:{encode:1,"location.lat":0,"location.lng":0,"location.isValid":0,"location.isUpdated":0,"satellites.value":0,"altitude.meters":0}},
     Adafruit_PWMServoDriver:{params:[0,1],key:"pca9685",addr:64,methods:{begin:0,setPWMFreq:1,setPWM:3,setPin:[2,3],writeMicroseconds:2}},
+    Adafruit_VL53L0X:{params:[0],key:"vl53l0x",addr:41,methods:{begin:[0,1,2],rangingTest:[1,2],getSingleRangingMeasurement:[1,2],readRange:0,readRangeStatus:0}},
+    VL53L0X:{params:[0],key:"vl53l0x",addr:41,methods:{init:[0,1],setTimeout:1,timeoutOccurred:0,startContinuous:[0,1],stopContinuous:0,readRangeContinuousMillimeters:0,readRangeSingleMillimeters:0}},
     Adafruit_BME280:{params:[0],key:"bme280",addr:119,methods:{begin:[0,1],readTemperature:0,readHumidity:0,readPressure:0}},
     Adafruit_BMP280:{params:[0],key:"bmp280",addr:119,methods:{begin:[0,1],readTemperature:0,readPressure:0}},
     Adafruit_SHT31:{params:[0],key:"sht31",addr:68,methods:{begin:[0,1],readTemperature:0,readHumidity:0}},
@@ -68,6 +70,7 @@
   }
   function busMatch(p,board,c,link){
     if(!c.sda||!c.scl||!ioPower(p,link))return false;
+    if(p.model.key==="vl53l0x"&&logicAt(p,"XSHUT","GND",link)===0)return false;
     const pin=n=>n+(p.model.io==="pca"?"-L":"");
     return link(p.id,pin("SDA"),board,c.sda)&&link(p.id,pin("SCL"),board,c.scl)&&link(p.id,pin("GND"),board,"GND-R")
       &&!link(board,c.sda,board,c.scl)&&![c.sda,c.scl].some(k=>link(board,k,board,"GND-R")||link(board,k,board,"3V3"));
@@ -267,6 +270,7 @@
       chip.pwm.set(channel,width);return 0;
     }
     function wire(state,method,a,link){
+      if(method==="setClock")return 1; // Bus timing is idealized.
       if(method==="beginTransmission"){state.target=a;state.data=[];return 0;}
       if(!state.data)throw new Error("请先调用 Wire.beginTransmission()");
       if(method==="write"){if(state.data.length>=128)return 0;state.data.push(a&255);return 1;}
@@ -311,6 +315,28 @@
       if(s.type==="TinyGPSPlus")return tinyGpsCall(s,method,a);
       if(s.type==="HardwareSerial")return serial(s,method,args,link);
       if(s.type==="WireBus")return wire(s,method,a,link);
+      if(s.device==="vl53l0x"){
+        if(method==="setTimeout"){s.timeout=a;return 0;}
+        if(method==="init"||method==="begin"){
+          config.sda??="D21";config.scl??="D22";
+          if(method==="begin")s.address=a??41;
+          s.begun=true;
+        }
+        if(!s.begun)throw new Error("请先初始化 VL53L0X");
+        const sensor=i2cDevice(board,config,s.address,link);
+        if(sensor?.model.key!=="vl53l0x")throw new Error("VL53L0X 无响应，请检查 0x29、3V3、共地、SDA、SCL、XSHUT 和地址冲突");
+        chipFor(sensor);
+        if(method==="init"||method==="begin"){io.changed=true;return 1;}
+        if(method==="startContinuous"||method==="stopContinuous"){s.continuous=method==="startContinuous";return 0;}
+        if(method==="readRangeContinuousMillimeters"&&!s.continuous)throw new Error("请先调用 startContinuous()");
+        if(method==="timeoutOccurred"||method==="readRangeStatus")return 0;
+        const mm=sensor.params.distance;
+        if(method==="rangingTest"||method==="getSingleRangingMeasurement"){
+          if(!a?.measure)throw new Error("测距调用请传入 &measure");
+          a.measure(mm,0);return 0;
+        }
+        return mm;
+      }
       if(s.type==="MCP_CAN")return canCall(board,io,s,method,args,link);
       if(s.pads){
         const p=displayDevice(board,s,link);

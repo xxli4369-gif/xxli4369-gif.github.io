@@ -1949,6 +1949,7 @@ assign("max485 max3485 sp3485 ttl485","rs485","同画布半双工串口。A 对 
 assign("mcp2515","can","MCP_CAN 标准帧，固定 VSPI 引脚。两节点共地，CANH、CANL 同名相连，波特率一致。");
 assign("pn532","nfc","I²C 0x24，模拟 ISO14443A 卡片到场和 4 字节测试 UID。",[["present","卡片在场",true],["tag","测试卡编号",1,1,255,1]],{address:36});
 assign("max7219","matrix","支持 LedControl 的 8×8 单块点阵，含亮度、行、列与单点控制。");
+assign("vl53l0x","i2c","I²C 地址 0x29。支持 Adafruit 和 Pololu 基础测距接口，XSHUT 拉低时关闭。距离为手动输入。",[["distance","目标距离 mm",420,30,2000,1]],{address:41});
 assign("bme280","i2c","Adafruit_BME280 温度、湿度、气压。",[temp,rh,pressure,["address","I²C 地址",118,118,119,1]]);
 assign("bmp280","i2c","Adafruit_BMP280 温度、气压。",[temp,pressure,["address","I²C 地址",118,118,119,1]]);
 assign("bh1750","i2c","BH1750 光照度，默认地址 0x23。",[["lux","照度 lx",320,0,54612,1]],{address:35});
@@ -2287,8 +2288,11 @@ function readSketch(source) {
 const unsupported = msg => { throw new Error(msg + "。完整 C++ 工程需要外部编译工具链。"); };
 if (source.length > 40000) unsupported("程序过长");
 const cleaned = source.replace(/"(?:\\.|[^"\\])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,s=>s.startsWith("/") ? s.replace(/[^\n]/g," ") : s)
-.replace(/^\s*#include\s*[<"](Arduino|WiFi|WiFiUdp|Wire|SPI|mcp_can|Adafruit_PN532|Adafruit_GFX|Adafruit_SSD1306|DHT|ESP32Servo|Servo|TinyGPSPlus|TinyGPS\+\+|HardwareSerial|Adafruit_PWMServoDriver|Adafruit_BME280|Adafruit_BMP280|Adafruit_SHT31|Adafruit_Sensor|BH1750|AHTxx|TM1637Display|LedControl)\.h[>"]/gm, s=>s.replace(/[^\n]/g," "))
-.replace(/^([ \t]*)#define\s+(\w+)[ \t]+(0x[\da-fA-F]+|\d+)[ \t]*$/gm,"$1const int $2 = $3;")
+// Includes are metadata for the hardware guide. Never fetch, execute or
+// install a header. Preserve newlines and check each actual API below.
+.replace(/^[ \t]*#[ \t]*include[ \t]*(?:<[^<>\r\n]+>|"[^"\r\n]+")[ \t]*$/gm,"")
+.replace(/^([ \t]*)#[ \t]*define[ \t]+([a-zA-Z_]\w*)[ \t]+([a-zA-Z_]\w*|"(?:\\.|[^"\\\n])*")[ \t]*$/gm,"$1const int $2 = $3;")
+.replace(/^([ \t]*)#[ \t]*define[ \t]+([a-zA-Z_]\w*)[ \t]+(\(?[ \t]*-?[ \t]*(?:0x[\da-fA-F]+|0b[01]+|\d+(?:\.\d+)?)[uUlL]*[ \t]*\)?)[ \t]*$/gm,(_,indent,name,num)=>indent+"const int "+name+" = "+num.replace(/[uUlL]+(?=\s*\)?$)/,"")+";")
 .replace(/"(?:\\.|[^"\\])*"|'(\\[nrt]|[^'\\])'/g,(s,c)=>c===undefined?s:String(JSON.parse('"'+c.replace('"','\\"')+'"').charCodeAt(0)));
 const tokens = [...cleaned.matchAll(/"(?:\\.|[^"\\])*"|0x[\da-f]+|0b[01]+|\d+(?:\.\d+)?|[a-z_]\w*(?:\.[a-z_]\w*)*|==|!=|>=|<=|&&|\|\||\S/gi)];
 let pos = 0;
@@ -2300,7 +2304,25 @@ function identifier() { if (!/^[a-z_]\w*$/i.test(peek()||"")) fail("需要变量
 const precedence = new Map([["||",1],["&&",2],["==",3],["!=",3],["<",4],[">",4],["<=",4],[">=",4],["+",5],["-",5],["*",6],["/",6],["%",6]]);
 const functions = new Map(Object.entries({digitalRead:1,analogRead:1,millis:0,micros:0,map:5,constrain:3,abs:1,min:2,max:2,
 digitalWrite:2,analogWrite:2,pinMode:2,delay:1,delayMicroseconds:1,tone:2,noTone:1,"Serial.begin":1,"Serial.println":[0,1,2],"Serial.print":[1,2],"Serial.write":1,"Wire.begin":[0,2]}));
-const drivers=new Map();
+const drivers=new Map(),numbers=new Map(),procedures=new Map();
+const types=new Set(["int","long","float","bool","byte","uint32_t","uint8_t","uint16_t","int16_t","String","double","size_t"]);
+const scalarCalls=new Set(),calls=[];
+// Arduino generates prototypes. Discover helpers before parsing setup/loop.
+for(let i=0;i<tokens.length-2;i++){
+const name=tokens[i+1][0];
+const result=tokens[i][0];
+if((result==="void"||types.has(result))&&tokens[i+2][0]==="("&&/^[a-z_]\w*$/i.test(name)&&name!=="loop"&&name!=="setup"){
+procedures.set(name,null);
+if(result!=="void")scalarCalls.add(name);
+}
+}
+let scope=null,allocated=0;
+function declare(name){names.add(name);scope?.locals.add(name)}
+function dimension(){
+const v=numbers.get(peek())??Number(peek());
+if(!Number.isInteger(v))fail("需要整数或已定义的整数常量");
+pos++;return v;
+}
 const register=(type,name,args)=>{
 if(drivers.has(name))fail("重复声明 "+name);
 drivers.set(name,{type,args});
@@ -2310,9 +2332,9 @@ register("HardwareSerial","Serial1",[{literal:1}]);
 register("WiFiAP","WiFi",[]);
 register("HardwareSerial","Serial2",[{literal:2}]);
 register("WireBus","Wire",[]);
-functions.set("String",1);functions.set("SPI.begin",0);
+functions.set("F",1);functions.set("isnan",1);functions.set("Serial.printf",Array.from({length:12},(_,i)=>i+1));functions.set("String",1);functions.set("SPI.begin",0);
 const constants = {HIGH:1,LOW:0,true:1,false:0,OUTPUT:1,INPUT:0,INPUT_PULLUP:2,INPUT_PULLDOWN:3,LED_BUILTIN:2,PI:Math.PI,TWO_PI:2*Math.PI,
-SSD1306_WHITE:1,SSD1306_SWITCHCAPVCC:2,DHT11:11,DHT22:22,DHT21:21,AM2301:21,DHT_TYPE_22:22,
+WHITE:1,BLACK:0,SSD1306_BLACK:0,SSD1306_WHITE:1,SSD1306_SWITCHCAPVCC:2,DHT11:11,DHT22:22,DHT21:21,AM2301:21,DHT_TYPE_22:22,
 SERIAL_8N1:0x800001c,AHTXX_ADDRESS_X38:56,AHT1x_SENSOR:1,AHT2x_SENSOR:2,
 PN532_MIFARE_ISO14443A:0,CAN_OK:0,CAN_MSGAVAIL:3,CAN_NOMSG:4,MCP_ANY:3,MCP_NORMAL:0,
 CAN_125KBPS:125,CAN_250KBPS:250,CAN_500KBPS:500,CAN_1000KBPS:1000,MCP_8MHZ:8,MCP_16MHZ:16};
@@ -2323,6 +2345,8 @@ const declared = key => { if (!names.has(key)) fail("未声明的变量 "+key); 
 function expression(min = 0) {
 const t = peek();
 if (!t) fail("缺少表达式");
+if(t==="#")fail("网页支持标准 #include 和数值 #define，请检查这条预处理指令");
+if(procedures.has(t)&&!scalarCalls.has(t))fail("辅助函数仅支持独立的 void 调用");
 pos++;
 let tree;
 if (t==="(") { tree=expression(); need(")"); }
@@ -2331,11 +2355,12 @@ else if (t==="&"){const name=identifier();declared(name);tree={reference:name};}
 else if (/^\d/.test(t)) tree={literal:Number(t)};
 else if (t[0]==='"') tree={literal:JSON.parse(t)};
 else if (take("(")) {
-if (!functions.has(t)) fail("尚不支持 "+t+"()");
+if (!functions.has(t)&&!scalarCalls.has(t)) fail("尚不支持 "+t+"() 的仿真，网页无需安装库");
 const args=[];
 if (peek()!==")") do { args.push(expression()); } while (take(","));
 need(")");
-if (![functions.get(t)].flat().includes(args.length)) fail(t+" 的参数数量不匹配");
+if(scalarCalls.has(t))calls.push({proc:t,args});
+else if (![functions.get(t)].flat().includes(args.length)) fail(t+" 的参数数量不匹配");
 tree={call:t,args};
 } else {
 declared(t);tree={variable:t};
@@ -2349,11 +2374,42 @@ if (!min && take("?")) {const yes=expression(); need(":"); tree={test:tree,yes,n
 return tree;
 }
 const commands=[], sections={};
-function statement() {
+function statement(end=";") {
+if(take("for")){
+need("(");if(!take(";"))statement();
+const start=commands.length,test=peek()===";"?{literal:1}:expression();need(";");
+const branch={test};commands.push(branch);
+if(!take(")")){
+const next=commands.length;
+statement(")");
+if(commands.length!==next+1||!commands[next].set)fail("for 更新只支持变量递增、递减或赋值");
+const increment=commands.pop();
+statement();commands.push(increment);
+}else statement();
+commands.push({to:start});branch.to=commands.length;return;
+}
+if(procedures.has(peek())&&!scalarCalls.has(peek())){
+const proc=identifier(),args=[];need("(");
+if(peek()!==")")do{args.push(expression())}while(take(","));
+need(")");need(";");commands.push({proc,args});return;
+}
+const prefix=["+","-"].includes(peek())&&peek()===tokens[pos+1]?.[0];
+if(prefix||(["+","-"].includes(tokens[pos+1]?.[0])&&tokens[pos+1][0]===tokens[pos+2]?.[0])){
+const op=tokens[pos+(prefix?0:1)][0];
+if(prefix)pos+=2;
+const name=identifier();declared(name);
+if(!prefix)pos+=2;
+commands.push({set:name,expr:{op,left:{variable:name},right:{literal:1}}});need(end);return;
+}
+if(["+","-","*","/","%"].includes(tokens[pos+1]?.[0])&&tokens[pos+2]?.[0]==="="){
+const name=identifier();declared(name);const op=tokens[pos++][0];need("=");
+commands.push({set:name,expr:{op,left:{variable:name},right:expression()}});need(end);return;
+}
 if (take("{")) { while (!take("}")) statement(); return; }
 if(take("return")){
-if(sections.setup===undefined)fail("return 必须在函数内");
-need(";");commands.push({endFunction:true});return;
+if(!scope&&sections.setup===undefined)fail("return 必须在函数内");
+const result=scope?.scalar?expression():null;
+need(";");commands.push({endFunction:true,result});return;
 }
 if(take("while")){
 need("(");const test=expression();need(")");
@@ -2370,7 +2426,10 @@ statement(); jump.to=commands.length;
 } else branch.to=commands.length;
 return;
 }
-if(Object.hasOwn(ioDrivers,peek())&&peek()!=="WireBus"){
+if(take("VL53L0X_RangingMeasurementData_t")){
+const name=identifier();declare(name);declare(name+".RangeMilliMeter");declare(name+".RangeStatus");
+commands.push({set:name,expr:{measurement:true}});
+}else if(Object.hasOwn(ioDrivers,peek())&&peek()!=="WireBus"){
 const type=identifier(),name=identifier(),args=[];
 if(take("="))need(type);
 if(take("(")){
@@ -2387,24 +2446,35 @@ const obj=identifier(); need("("); const pin=expression(); need(","); const type
 sensors.set(obj,{pin,type});
 for (const f of ["begin","readTemperature","readHumidity"]) functions.set(obj+"."+f,0);
 } else if (take("Adafruit_SSD1306")) {
-screen=identifier(); need("("); need("128");need(",");need("64");need(",");need("&");need("Wire");need(",");need("-");need("1");need(")");
-for (const [key,count] of Object.entries({begin:2,setTextSize:1,setTextColor:1,setCursor:2,clearDisplay:0,print:[1,2],println:[1,2],display:0})) functions.set(screen+"."+key,count);
-} else if (["const","unsigned","int","long","float","bool","byte","uint32_t","uint8_t","uint16_t","int16_t","String","double"].includes(peek())) {
-take("const");take("unsigned");
+screen=identifier();need("(");
+if(dimension()!==128)fail("OLED 宽度须为 128");need(",");
+if(dimension()!==64)fail("OLED 高度须为 64");need(",");need("&");need("Wire");
+if(take(",")){const sign=take("-")?-1:1;if(sign*dimension()!==-1)fail("此 OLED 使用复位参数 -1");}
+need(")");
+for (const [key,count] of Object.entries({begin:2,setTextSize:1,setTextColor:[1,2],setCursor:2,getCursorX:0,getCursorY:0,drawLine:5,drawFastHLine:4,drawFastVLine:4,drawCircle:4,drawPixel:3,clearDisplay:0,print:[1,2],println:[1,2],display:0})) functions.set(screen+"."+key,count);
+} else if (peek()==="const"||peek()==="unsigned"||types.has(peek())) {
+const fixed=take("const");take("unsigned");
 const type=identifier();
-if (!["int","long","float","bool","byte","uint32_t","uint8_t","uint16_t","int16_t","String","double"].includes(type)) fail("不支持类型 "+type);
+if (!types.has(type)) fail("不支持类型 "+type);
 do {
-const name=identifier(); names.add(name);
+const name=identifier();declare(name);
 if(take("[")){
-const count=Number(peek());pos++;need("]");
-if(!Number.isInteger(count)||count<1||count>64)fail("缓冲区长度应为 1–64");
+const count=dimension();need("]");
+if(!Number.isInteger(count)||count<1||count>4096||(allocated+=count)>16384)fail("单个数组支持 1–4096 项，总计最多 16384 项");
 const items=[];
 if(take("=")){
 need("{");if(peek()!=="}")do{items.push(expression());}while(take(","));need("}");
 if(items.length>count)fail("缓冲区初始值过多");
 }
-commands.push({set:name,expr:{count,items}});
-}else commands.push({set:name,expr:take("=")?expression():{literal:0}});
+commands.push({set:name,expr:{count,items,type}});
+}else {
+const expr=take("=")?expression():{literal:0};
+if(fixed&&!scope){
+const n=expr.unary==="-"?-expr.arg.literal:expr.variable?numbers.get(expr.variable):expr.literal;
+if(Number.isFinite(n))numbers.set(name,n);
+}
+commands.push({set:name,expr});
+}
 } while (take(","));
 } else if(tokens[pos+1]?.[0]==="["){
 const name=identifier();declared(name);need("[");const index=expression();need("]");need("=");
@@ -2412,29 +2482,62 @@ commands.push({set:name,index,expr:expression()});
 } else if (tokens[pos+1]?.[0]==="=") {
 const name=identifier(); declared(name);need("="); commands.push({set:name,expr:expression()});
 } else {
+if(/^[a-z_]\w*$/i.test(peek()||"")&&/^[a-z_]\w*$/i.test(tokens[pos+1]?.[0]||""))
+fail("网页暂未模拟类型 "+peek()+"，安装库仅用于实机");
 const expr=expression();
 if (!expr.call) fail("需要函数调用或赋值");
 commands.push({expr});
 }
-need(";");
+need(end);
 }
 while (pos<tokens.length) {
-if (!take("void")) { if (sections.setup!==undefined) fail("请将全局变量放在 setup 之前"); statement(); continue; }
+if(types.has(peek())&&scalarCalls.has(tokens[pos+1]?.[0])&&tokens[pos+2]?.[0]==="(")pos++;
+else if (!take("void")) { if (sections.setup!==undefined) fail("请将全局变量放在 setup 之前"); statement(); continue; }
 const key=identifier();
+if(procedures.has(key)){
+if(procedures.get(key)||functions.has(key))fail("重复的函数 "+key);
+const saved=new Set(names),args=[],locals=new Set();
+scope={args,locals,scalar:scalarCalls.has(key)};
+need("(");
+if(peek()!==")")do{
+take("const");take("unsigned");
+if(!types.has(identifier()))fail("辅助函数仅支持基础类型参数");
+const name=identifier();args.push(name);declare(name);
+}while(take(","));
+need(")");
+if(!take(";")){
+if(peek()!=="{")fail("需要函数体");
+const skip={};commands.push(skip);
+procedures.set(key,{args,locals,start:commands.length,scalar:scope.scalar});
+statement();commands.push({endFunction:true});skip.to=commands.length;
+}
+for(const name of locals)if(!saved.has(name))names.delete(name);
+scope=null;continue;
+}
 if (key!==(sections.setup===undefined?"setup":"loop") || sections[key]!==undefined) fail("按顺序定义 setup 和 loop");
 need("(");need(")");
 sections[key]=commands.length;
 if (peek()!=="{") fail("需要函数体");
 statement();
 }
+for(const cmd of commands.concat(calls))if(cmd.proc){
+const proc=procedures.get(cmd.proc);
+if(!proc||cmd.args.length!==proc.args.length)fail(cmd.proc+" 缺少定义或参数数量不匹配");
+}
 if (sections.loop===undefined) fail("需要 void setup() 和 void loop()");
-return {source,ide:ide.value,kind:"sketch",running:false,commands,sections,constants,servos,sensors,screen,drivers};
+return {source,ide:ide.value,kind:"sketch",running:false,commands,sections,procedures,constants,servos,sensors,screen,drivers};
 }
 
 function startSketch(board,config) {
 let virtual=stageClock,epoch=performance.now();
 const now=()=>virtual??performance.now()-epoch;
-const variables=new Map(Object.entries(config.constants)), modes=new Map(), attached=new Map();
+const stack=[],variables=new Map(Object.entries(config.constants)), modes=new Map(), attached=new Map();
+let drawing=[],graphic=false,x=0,y=0,size=1,ink=1;
+config.graphics=null;
+function draw(cmd){
+if(drawing.length>=1024)throw new Error("OLED 单帧绘图过多，请在每帧开始调用 clearDisplay()");
+drawing.push(cmd);
+}
 let pc=0,buffer="",serial="",timeUs=0,connected,onRise,moved;
 let loopDelayed=false,polling=false;
 function writeOutput(pin,level){
@@ -2518,6 +2621,21 @@ return modes.get(n)===2 ? (analog?4095:1) : 0;
 function call(label,...args) {
 const [a,b,c,d,e]=args;
 const [obj,...path]=label.split("."),method=path.join(".");
+if(config.procedures.has(label))return scalar(label,args);
+if(label==="F")return a;
+if(label==="isnan")return Number(Number.isNaN(a));
+if(label==="Serial.printf"){
+let i=1;
+const text=String(a).slice(0,512).replace(/%%|%(?:\.(\d))?l?([dfusxX])/g,(m,d,k)=>{
+if(m==="%%")return "%";
+const n=args[i++];
+if(k==="s")return String(n).slice(0,128);
+if(k==="f")return Number(n).toFixed(d??6);
+if(k==="x"||k==="X"){const hex=(n>>>0).toString(16);return k==="X"?hex.toUpperCase():hex;}
+return String(k==="u"?n>>>0:Math.trunc(n));
+});
+call("Serial.print",text);return text.length;
+}
 if(label==="String")return String(a);
 if(label==="SPI.begin")return 0;
 if(label==="Wire.begin"){config.sda=pinFor(a??21);config.scl=pinFor(b??22);if(config.sda===config.scl)throw new Error("SDA 与 SCL 不能使用同一个 GPIO");return 1;}
@@ -2536,10 +2654,40 @@ if(ok.params)return method==="readHumidity"?ok.params.rh:ok.params.temp;
 return find(method==="readHumidity"?"[data-weather-humidity]":"[data-weather-temperature]").valueAsNumber;
 }
 if (obj===config.screen) {
-if (method==="clearDisplay") buffer="";
-if (method==="print"||method==="println") buffer=(buffer+ioFormat(a,b)+(method==="println"?"\n":"")).slice(-128);
-if (method==="display") config.value=buffer.trimEnd();
-if (method==="begin"&&b!==60) throw new Error("此文字屏支持 0x3C");
+if(method==="begin"){
+config.sda??="D21";config.scl??="D22";
+if(b!==60)throw new Error("此 OLED 仿真使用 0x3C");
+}
+if(method==="clearDisplay"){buffer="";drawing=[];graphic=false;}
+if(method==="setCursor"){x=Number(a);y=Number(b);}
+if(method==="getCursorX")return x;
+if(method==="getCursorY")return y;
+if(method==="setTextSize")size=Math.max(1,Math.min(8,Number(a)));
+if(method==="setTextColor")ink=Number(a);
+if(method.startsWith("draw")){
+graphic=true;
+const [px,py,k,l]=args.map(Number),color=Number(args.at(-1));
+if(method==="drawCircle")draw({kind:"circle",x:px,y:py,radius:k,color});
+else if(method==="drawPixel")draw({kind:"pixel",x:px,y:py,color});
+else draw({kind:"line",x:px,y:py,color,
+x2:method==="drawFastHLine"?px+k-1:method==="drawFastVLine"?px:k,
+y2:method==="drawFastVLine"?py+k-1:method==="drawFastHLine"?py:l});
+}
+if(method==="print"||method==="println"){
+const text=ioFormat(a,b).slice(0,128);
+buffer=(buffer+text+(method==="println"?"\n":"")).slice(-128);
+if(drawing.length>=1024&&!graphic)drawing.shift();
+if(text)draw({kind:"text",x,y,size,text,color:ink});
+x+=size*6*text.length;
+if(method==="println"){x=0;y+=8*size;}
+}
+if(method==="display"){
+config.value=buffer.trimEnd();
+if(graphic||config.graphics){
+config.graphics=graphic?drawing.slice():null;
+peripherals.changed=true;
+}
+}
 return 1;
 }
 switch(label){
@@ -2554,6 +2702,7 @@ case "millis": return Math.floor(timeUs/1000);
 case "micros": return timeUs>>>0;
 case "delay":
 case "delayMicroseconds": {
+if(scalarDepth)throw new Error("含延时的辅助函数请使用 void 返回类型");
 if(!Number.isFinite(a)||a<0)throw new Error(label+" 延时必须为非负数");
 const duration=Math.min(3600000000,Math.trunc(a)*(label==="delay"?1000:1));
 timeUs+=duration;
@@ -2573,13 +2722,21 @@ if(method==="println"||serial.endsWith("\n")) serial="";break;
 return 0;
 }
 function arrayIndex(buffer,i){
-if(!(buffer instanceof Uint8Array)||!Number.isInteger(i)||i<0||i>=buffer.length)throw new Error("缓冲区下标越界");
+if(!ArrayBuffer.isView(buffer)||!Number.isInteger(i)||i<0||i>=buffer.length)throw new Error("缓冲区下标越界");
 return i;
 }
 function value(t) {
 if ("literal" in t) return t.literal;
-if(t.reference)return {save:n=>variables.set(t.reference,n)};
-if(t.items){const arr=new Uint8Array(t.count);arr.set(t.items.map(value));return arr;}
+if(t.reference)return {save:n=>variables.set(t.reference,n),
+measure:(mm,status)=>{
+if(!variables.get(t.reference)?.measurement)throw new Error("rangingTest 需要测距结果结构体");
+variables.set(t.reference+".RangeMilliMeter",mm);variables.set(t.reference+".RangeStatus",status);
+}};
+if(t.measurement)return t;
+if(t.items){
+const ArrayType=({byte:Uint8Array,uint8_t:Uint8Array,uint16_t:Uint16Array,int16_t:Int16Array,uint32_t:Uint32Array,float:Float32Array,double:Float64Array})[t.type]||Int32Array;
+const arr=new ArrayType(t.count);arr.set(t.items.map(value));return arr;
+}
 if(t.variable){
 const v=variables.get(t.variable);
 return t.index?v[arrayIndex(v,value(t.index))]:v;
@@ -2596,7 +2753,39 @@ if (typeof a!=="number"||typeof b!=="number") throw new Error("运算仅支持�
 if ((t.op==="/"||t.op==="%")&&!b) throw new Error("除数不能为零");
 return {"+":a+b,"-":a-b,"*":a*b,"/":Math.trunc(a/b),"%":a%b,"==":+(a===b),"!=":+(a!==b),">":+(a>b),"<":+(a<b),">=":+(a>=b),"<=":+(a<=b)}[t.op];
 }
+// A value-returning helper must finish in the current expression. Share
+// one instruction budget across all helper invocations in a browser tick.
+let scalarDepth=0,remaining=0;
+function scalar(name,args){
+if(++scalarDepth>16)throw new Error("函数嵌套过深，请检查递归");
+const fn=config.procedures.get(name),saved=Array.from(fn.locals,k=>[k,variables.get(k)]);
+fn.args.forEach((key,i)=>variables.set(key,args[i]));
+let cursor=fn.start;
+try{
+while(--remaining>=0){
+const cmd=config.commands[cursor++];
+if(cmd.endFunction){
+if(!cmd.result)throw new Error(name+" 缺少返回值");
+return value(cmd.result);
+}
+if(cmd.proc||cmd.init)throw new Error(name+" 中请勿调用 void 辅助函数或创建外设");
+if(cmd.to!==undefined){if(!cmd.test||!value(cmd.test))cursor=cmd.to;continue;}
+assignValue(cmd);
+}
+throw new Error("函数执行超出单帧预算，请检查循环");
+}finally{
+for(const [key,v] of saved)variables.set(key,v);
+scalarDepth--;
+}
+}
+function assignValue(cmd){
+const result=value(cmd.expr);
+if(cmd.index){
+const buf=variables.get(cmd.set);buf[arrayIndex(buf,value(cmd.index))]=result;
+}else if(cmd.set)variables.set(cmd.set,result);
+}
 const step = () => {
+remaining=50000;
 // The browser timer only schedules rendering. Keep all delay deadlines
 // on the same integer microsecond clock in the bench and the 3D stage.
 const until=Math.floor(now()*1000);
@@ -2616,16 +2805,24 @@ loopDelayed=false;
 continue;
 }
 if(previousUs!==timeUs){uninterrupted=0;previousUs=timeUs;}
-if(++uninterrupted>2000)throw new Error("单轮指令过多");
+if(++uninterrupted>16000)throw new Error("单轮指令过多");
 if(n>=50000)throw new Error("当前脉冲频率或积压指令超过仿真处理能力，请降低频率后重试");
 const cmd=config.commands[pc++];
+if(cmd.proc){
+if(stack.length>=16)throw new Error("辅助函数嵌套超过 16 层，请检查递归");
+const fn=config.procedures.get(cmd.proc),args=cmd.args.map(value);
+stack.push({pc,saved:Array.from(fn.locals,k=>[k,variables.get(k)])});
+fn.args.forEach((key,i)=>variables.set(key,args[i]));pc=fn.start;continue;
+}
+if(cmd.endFunction&&stack.length){
+const frame=stack.pop();pc=frame.pc;
+for(const [name,v] of frame.saved)variables.set(name,v);
+continue;
+}
 if(cmd.endFunction){pc=pc<=config.sections.loop?config.sections.loop:config.commands.length;continue;}
 if(cmd.init){peripherals.init(cmd.init);continue;}
 if (cmd.to!==undefined) { if (!cmd.test||!value(cmd.test)) pc=cmd.to; continue; }
-const result=value(cmd.expr);
-if(cmd.index){
-const buf=variables.get(cmd.set);buf[arrayIndex(buf,value(cmd.index))]=result;
-}else if (cmd.set) variables.set(cmd.set,result);
+assignValue(cmd);
 }
 if (moved || peripherals.changed || before!==JSON.stringify([config.levels,config.tones,config.angles,config.serial,config.value])) {
 peripherals.changed=false;updateDisplays();
@@ -2648,11 +2845,13 @@ const ioDrivers={
 WiFiAP:{params:[0],methods:{softAP:1,softAPgetStationNum:0}},
 WiFiUDP:{params:[0],methods:{begin:1,parsePacket:0,available:0,read:0}},
 HardwareSerial:{params:[1],methods:{begin:[1,2,4],print:[1,2],println:[0,1,2],write:1,available:0,read:0,readString:0,readStringUntil:1,flush:0}},
-WireBus:{methods:{beginTransmission:1,write:1,endTransmission:[0,1]}},
+WireBus:{methods:{setClock:1,beginTransmission:1,write:1,endTransmission:[0,1]}},
 Adafruit_PN532:{params:[2],key:"pn532",addr:36,methods:{begin:0,getFirmwareVersion:0,SAMConfig:0,readPassiveTargetID:[3,4]}},
 MCP_CAN:{params:[1],methods:{begin:3,setMode:1,sendMsgBuf:4,checkReceive:0,readMsgBuf:3}},
 TinyGPSPlus:{params:[0],methods:{encode:1,"location.lat":0,"location.lng":0,"location.isValid":0,"location.isUpdated":0,"satellites.value":0,"altitude.meters":0}},
 Adafruit_PWMServoDriver:{params:[0,1],key:"pca9685",addr:64,methods:{begin:0,setPWMFreq:1,setPWM:3,setPin:[2,3],writeMicroseconds:2}},
+Adafruit_VL53L0X:{params:[0],key:"vl53l0x",addr:41,methods:{begin:[0,1,2],rangingTest:[1,2],getSingleRangingMeasurement:[1,2],readRange:0,readRangeStatus:0}},
+VL53L0X:{params:[0],key:"vl53l0x",addr:41,methods:{init:[0,1],setTimeout:1,timeoutOccurred:0,startContinuous:[0,1],stopContinuous:0,readRangeContinuousMillimeters:0,readRangeSingleMillimeters:0}},
 Adafruit_BME280:{params:[0],key:"bme280",addr:119,methods:{begin:[0,1],readTemperature:0,readHumidity:0,readPressure:0}},
 Adafruit_BMP280:{params:[0],key:"bmp280",addr:119,methods:{begin:[0,1],readTemperature:0,readPressure:0}},
 Adafruit_SHT31:{params:[0],key:"sht31",addr:68,methods:{begin:[0,1],readTemperature:0,readHumidity:0}},
@@ -2713,6 +2912,7 @@ return volts>=(spec?.vmin??3)&&volts<=(spec?.vmax??5.5);
 }
 function busMatch(p,board,c,link){
 if(!c.sda||!c.scl||!ioPower(p,link))return false;
+if(p.model.key==="vl53l0x"&&logicAt(p,"XSHUT","GND",link)===0)return false;
 const pin=n=>n+(p.model.io==="pca"?"-L":"");
 return link(p.id,pin("SDA"),board,c.sda)&&link(p.id,pin("SCL"),board,c.scl)&&link(p.id,pin("GND"),board,"GND-R")
 &&!link(board,c.sda,board,c.scl)&&![c.sda,c.scl].some(k=>link(board,k,board,"GND-R")||link(board,k,board,"3V3"));
@@ -2912,6 +3112,7 @@ width=off?4095-ticks:ticks;
 chip.pwm.set(channel,width);return 0;
 }
 function wire(state,method,a,link){
+if(method==="setClock")return 1; // Bus timing is idealized.
 if(method==="beginTransmission"){state.target=a;state.data=[];return 0;}
 if(!state.data)throw new Error("请先调用 Wire.beginTransmission()");
 if(method==="write"){if(state.data.length>=128)return 0;state.data.push(a&255);return 1;}
@@ -2956,6 +3157,28 @@ return method==="read"?(w.buffer.shift()??-1):Number(w.buffer.length>0);
 if(s.type==="TinyGPSPlus")return tinyGpsCall(s,method,a);
 if(s.type==="HardwareSerial")return serial(s,method,args,link);
 if(s.type==="WireBus")return wire(s,method,a,link);
+if(s.device==="vl53l0x"){
+if(method==="setTimeout"){s.timeout=a;return 0;}
+if(method==="init"||method==="begin"){
+config.sda??="D21";config.scl??="D22";
+if(method==="begin")s.address=a??41;
+s.begun=true;
+}
+if(!s.begun)throw new Error("请先初始化 VL53L0X");
+const sensor=i2cDevice(board,config,s.address,link);
+if(sensor?.model.key!=="vl53l0x")throw new Error("VL53L0X 无响应，请检查 0x29、3V3、共地、SDA、SCL、XSHUT 和地址冲突");
+chipFor(sensor);
+if(method==="init"||method==="begin"){io.changed=true;return 1;}
+if(method==="startContinuous"||method==="stopContinuous"){s.continuous=method==="startContinuous";return 0;}
+if(method==="readRangeContinuousMillimeters"&&!s.continuous)throw new Error("请先调用 startContinuous()");
+if(method==="timeoutOccurred"||method==="readRangeStatus")return 0;
+const mm=sensor.params.distance;
+if(method==="rangingTest"||method==="getSingleRangingMeasurement"){
+if(!a?.measure)throw new Error("测距调用请传入 &measure");
+a.measure(mm,0);return 0;
+}
+return mm;
+}
 if(s.type==="MCP_CAN")return canCall(board,io,s,method,args,link);
 if(s.pads){
 const p=displayDevice(board,s,link);
@@ -3404,7 +3627,7 @@ const demoLinks={
 esp:["无线调光","example=wifi"],hm10:["蓝牙舵机","example=ble"],hc12:["无线串口","example=hc12"],zigbee:["双节点透传","example=zigbee"],
 sim7600:["4G 状态","example=sim7600"],pn532:["NFC 读卡","example=pn532"],mcp2515:["CAN 总线","example=mcp2515"],
 max3485:["RS485 总线","example=rs485"],
-nema17:["步进电机","example=stepper"],water:["水位显示","in=water&out=oled"],soil:["湿度显示","in=soil&out=oled"],
+vl53l0x:["测距曲线","example=ranging"],nema17:["步进电机","example=stepper"],water:["水位显示","in=water&out=oled"],soil:["湿度显示","in=soil&out=oled"],
 gps:["定位显示","example=gps"],lora:["无线收发","example=lora"],pca9685:["双舵机","example=pca9685"],
 mq2:["烟雾指示","example=mq2"],ky040:["旋转计数","example=ky040"],
 tm1637:["数码管","example=tm1637"],max7219:["点阵","example=max7219"],bme280:["环境采集","example=bme280"],
@@ -3510,6 +3733,76 @@ mcp2515:()=>ioExample("mcp2515","CAN 双节点收发","两个控制器共用 VSP
 ["tx.sendMsgBuf(0x123, 0, 2, data);","delay(50);","if (rx.checkReceive() == CAN_MSGAVAIL) {","  rx.readMsgBuf(&id, &len, buf);",
 '  Serial.print("ID ");',"  Serial.print(id);",'  Serial.print(" / Data ");',"  Serial.println(buf[0]);","} else {",'  Serial.println("No frame");',"}","data[0] = data[0] + 1;","delay(700);"]),
 stepper:stepperCircuit,
+ranging:()=>{
+const preset=stepperCircuit();
+return {...preset,example:"ranging",name:"测距曲线与步进电机",brand:"ESP32 · VL53L0X · OLED · A4988",
+note:"烧录运行后，在器件参数中更改目标距离。小于 200 mm 时停止发送步进脉冲。仿真距离为手动输入，不用于实物安全保护。",
+devices:[...preset.devices.map(([k,x,y])=>[k,x+328,y]),["oled",0,0],["vl53l0x",0,330]],
+wires:[...preset.wires,...displayWires,...espWires("vl53l0x",[["3V3","VCC"],["GND-L","GND"],["D21","SDA"],["D22","SCL"]])],
+source:`#include <Wire.h>
+#include <Adafruit_VL53L0X.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+#define OLED_RESET -1
+#define HISTORY_SIZE 128
+const int STEP_PIN = 18;
+const int DIR_PIN = 19;
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+Adafruit_VL53L0X sensor;
+int historyMM[HISTORY_SIZE] = {0};
+int head = 0;
+void setup() {
+pinMode(STEP_PIN, OUTPUT);
+pinMode(DIR_PIN, OUTPUT);
+digitalWrite(STEP_PIN, LOW);
+digitalWrite(DIR_PIN, HIGH);
+Serial.begin(115200);
+Wire.begin(21, 22);
+if (!sensor.begin() || !display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+Serial.println("Check I2C");
+while (true) delay(500);
+}
+display.setTextSize(1);
+display.setTextColor(SSD1306_WHITE);
+}
+void loop() {
+VL53L0X_RangingMeasurementData_t measure;
+sensor.rangingTest(&measure, false);
+if (measure.RangeStatus != 0) {
+Serial.println("Invalid range");
+delay(100);
+return;
+}
+int mm = measure.RangeMilliMeter;
+Serial.println(mm);
+historyMM[head] = mm;
+head = (head + 1) % HISTORY_SIZE;
+drawDistance(mm);
+if (mm >= 200) {
+digitalWrite(STEP_PIN, HIGH);
+delayMicroseconds(10);
+digitalWrite(STEP_PIN, LOW);
+}
+delay(100);
+}
+void drawDistance(int distance) {
+display.clearDisplay();
+int lastY = 55;
+for (int x = 0; x < HISTORY_SIZE; x++) {
+int sample = historyMM[(head + x) % HISTORY_SIZE];
+int y = map(constrain(sample, 0, 2000), 0, 2000, 55, 0);
+if (x > 0) display.drawLine(x - 1, lastY, x, y, SSD1306_WHITE);
+lastY = y;
+}
+display.setCursor(0, 56);
+display.print(distance);
+display.print(" mm");
+display.display();
+}`};
+},
 gps:()=>ioExample("gps","GPS 定位显示","运行后调整右侧模拟坐标，取消「已定位」可测试失锁。",
 [["esp",22,50],["gps",512,9],["oled",512,306]],
 [...espWires("gps",[["RX2","TX"],["TX2","RX"],["GND-R","GND"],["3V3","VCC"]]),...displayWires],
@@ -3987,13 +4280,15 @@ function asmFunc(imports) {
     svg.setAttribute("viewBox","0 0 128 64");
     svg.setAttribute("preserveAspectRatio","none");
     svg.setAttribute("aria-hidden","true");
-    for (const { kind, x, y, size, text, width, radius } of commands) {
-      const shape = document.createElementNS(ns,kind);
+    for (const { kind, x, y, size, text, width, radius, x2, y2, color } of commands) {
+      const shape = document.createElementNS(ns,kind==="pixel"?"rect":kind);
+      const paint=color===0?"black":"currentColor";
       const attributes = kind === "text" ? {
-        x, y: y + size * 7, "font-size": size * 8, "font-family":"monospace", fill:"currentColor",
+        x, y: y + size * 7, "font-size": size * 8, "font-family":"monospace", fill:paint,
         textLength: size * 6 * text.length, lengthAdjust:"spacingAndGlyphs", "xml:space":"preserve",
-      } : kind === "line" ? { x1:x, y1:y, x2:x + width, y2:y, stroke:"currentColor" } :
-        { cx:x, cy:y, r:radius, fill:"none", stroke:"currentColor" };
+      } : kind === "line" ? { x1:x, y1:y, x2:x2??(x + width), y2:y2??y, stroke:paint } :
+        kind==="pixel"?{x,y,width:1,height:1,fill:paint}:
+        { cx:x, cy:y, r:radius, fill:"none", stroke:paint };
       for (const [key,value] of Object.entries(attributes)) shape.setAttribute(key,value);
       if (kind === "text") shape.textContent = text;
       svg.append(shape);
@@ -4922,7 +5217,7 @@ const knownHeaders={
 "Adafruit_MPU6050.h":"Adafruit MPU6050","Adafruit_NeoPixel.h":"Adafruit NeoPixel",
 "Adafruit_PWMServoDriver.h":"Adafruit PWM Servo Driver Library","Adafruit_PN532.h":"Adafruit PN532",
 "Adafruit_ST7735.h":"Adafruit ST7735 and ST7789 Library","Adafruit_ST7789.h":"Adafruit ST7735 and ST7789 Library",
-"Adafruit_ILI9341.h":"Adafruit ILI9341","Adafruit_VL53L0X.h":"Adafruit VL53L0X",
+"Adafruit_ILI9341.h":"Adafruit ILI9341","Adafruit_VL53L0X.h":"Adafruit_VL53L0X","VL53L0X.h":"VL53L0X",
 "TinyGPS++.h":"TinyGPSPlus","TinyGPSPlus.h":"TinyGPSPlus","ArduCAM.h":"ArduCAM",
 "mcp_can.h":"mcp_can","ESP32Servo.h":"ESP32Servo","ArduinoJson.h":"ArduinoJson",
 "LedControl.h":"LedControl","TM1637Display.h":"TM1637","PubSubClient.h":"PubSubClient",
@@ -4931,6 +5226,7 @@ const knownHeaders={
 "Servo.h":"Servo","LiquidCrystal.h":"LiquidCrystal","IRremote.hpp":"IRremote","SD.h":"SD"
 };
 const commonDeps={
+"Adafruit_VL53L0X":["Adafruit SSD1306","Adafruit GFX Library"],
 "Adafruit SSD1306":["Adafruit GFX Library"],"Adafruit GFX Library":["Adafruit BusIO"],
 "DHT sensor library":["Adafruit Unified Sensor"],"Adafruit BME280 Library":["Adafruit Unified Sensor","Adafruit BusIO"]
 };
@@ -5007,6 +5303,17 @@ add("included",h,"由 SDK 或工程生成，请检查组件启用与链接配置
 }
 if(["espidf","pioEspidf"].includes(id)&&h==="esp_camera.h")install("espressif/esp32-camera","ESP-IDF 组件管理器 · "+h);
 else add("verify",h,m[1]==='"'?"请检查项目本地头文件或驱动包":"未确定提供该头文件的库，请核对厂商示例");
+}
+}
+if(arduino){
+// Header-free sketches still need a useful shopping list on real hardware.
+const declarations=syntax.replace(/^[ \t]*#[^\n]*|"(?:\\.|[^"\\])*"/gm,"");
+for(const [,type] of declarations.matchAll(/\b([A-Za-z_]\w*)\s+[A-Za-z_]\w*\s*[(;=]/g)){
+const header=({Servo:esp32?"ESP32Servo.h":"Servo.h",TinyGPSPlus:"TinyGPS++.h",MCP_CAN:"mcp_can.h",TM1637Display:"TM1637Display.h"})[type]||type+".h";
+const name=hwGet(knownHeaders,header);
+if(!name||list.install.has(name))continue;
+install(name,type+" 声明");
+add("verify",header,"按声明推断。实机源码请确认包含 #include <"+header+">");
 }
 }
 if(Array.isArray(code.dependencies))for(const d of code.dependencies.slice(0,24)){
@@ -5156,6 +5463,7 @@ return rows;
 }
 function libraryCard(code){
 const summary=node("div","","library-summary");
+if(["arduino","platformio"].includes(code.environment))summary.append(node("p","网页免装库 · 以下清单仅供实机使用"));
 for(const line of librarySummary(code))summary.append(node("p",line));
 const show=button("查看实机准备 ›",()=>showHardwareGuide(code));
 show.dataset.hwDetails="";
@@ -5355,13 +5663,14 @@ oled:"Adafruit SSD1306",dht11:"DHT sensor library",dht22:"DHT sensor library",am
 arducam:"ArduCAM",bme280:"Adafruit BME280 Library",pca9685:"Adafruit PWM Servo Driver Library",
 gps:"TinyGPSPlus",neo7:"TinyGPSPlus",ds18b20:"DallasTemperature",mcp2515:"mcp_can",tm1637:"TM1637",
 max7219:"LedControl",maxseg:"LedControl",pn532:"Adafruit PN532",rc522:"MFRC522",ads1115:"Adafruit ADS1X15",
-ws2812:"Adafruit NeoPixel",ring:"Adafruit NeoPixel",strip:"Adafruit NeoPixel",vl53l0x:"Adafruit VL53L0X",
+ws2812:"Adafruit NeoPixel",ring:"Adafruit NeoPixel",strip:"Adafruit NeoPixel",vl53l0x:"Adafruit_VL53L0X",
 servo:esp?"ESP32Servo":"Servo"
 }:code.environment==="micropython"?{oled:"ssd1306.py",dht11:"dht",dht22:"dht"}:
 code.environment==="circuitpython"?{oled:"adafruit_ssd1306",dht11:"adafruit_dht",dht22:"adafruit_dht"}:{};
 const hints=new Set();
 for(const p of parts.values()){
 const name=hwGet(choices,p.model.key);
+if(p.model.key==="vl53l0x"&&libs.install.has("VL53L0X"))continue;
 if(name&&!libs.install.has(name)&&!libs.included.has(name)&&!libs.suggested.has(name))
 hints.add(p.label+"　·　"+name+(name==="dht"?"（请先检查固件）":""));
 }
@@ -5623,7 +5932,7 @@ function describeEnvironment(context,plan){
 if(!context)return plan?.name===presets.signals.name?"使用右侧信号发生器，无需烧录。":"先添加并选择主控。ESP32 30 针开发板可选 Arduino IDE。";
 const env=environments[context.environment];
 const live=context.model==="esp"&&["arduino","platformio"].includes(context.environment);
-return context.board+" · "+env.name+" · "+context.file+"\n"+(live?"网页仅仿真部分 Arduino 功能，实机请在所选环境中编译验证。":"此环境可编辑和下载源文件。编译烧录请使用 "+env.build+"。");
+return context.board+" · "+env.name+" · "+context.file+"\n"+(live?"网页免装库，按已支持的器件和接口仿真。实机请按清单安装并编译。":"此环境可编辑和下载源文件。编译烧录请使用 "+env.build+"。");
 }
 
 function currentPartsList(){
@@ -6078,7 +6387,8 @@ editor.value = content;
 editor.dispatchEvent(new Event("input",{bubbles:true}));
 }
 assistantStatus("已填入 " + current.file + "。");
-log("已填入 " + current.file + "。点击「实机准备」查看所需库和接线提醒。");
+log("已填入 " + current.file + "。"+(code.incompatible?"网页预检未通过。"+code.incompatible:"点击「实机准备」查看所需库和接线提醒。"));
+if(typeof code.incompatible==="string")find("[data-log]").append(adaptationButton(code.incompatible));
 if (!assistantPanel.hidden) {
 toggleAssistant(false,false);
 if (hosted&&matchMedia("(max-width:750px)").matches) $("show-code").click();
@@ -6115,6 +6425,18 @@ warning.textContent=fileButton.disabled?fileButton.title:code.warning||"填入�
 fileViewer.showModal();
 fileViewer.querySelector("pre").scrollTop=0;
 }
+function adaptationButton(reason){
+const retry=button("请小芯适配网页",()=>{
+toggleAssistant(true);
+const goal=assistantQuestion.value.trim();
+const hint="请按当前画布接线和原需求生成可在网页运行的 Arduino 代码，保留实机头文件和功能，先预览。上次检查提示："+reason.slice(0,200)+"。若模型缺失请指出，不能编造输出。项目需求：";
+assistantQuestion.value=hint+goal.slice(0,1600-hint.length);
+assistantQuestion.focus();assistantQuestion.setSelectionRange(assistantQuestion.value.length,assistantQuestion.value.length);
+assistantStatus("请补充项目需求后发送。不会自动上传编辑区源码。");
+});
+retry.dataset.adaptSketch="";
+return retry;
+}
 function programCard(code){
 const card=node("div","","assistant-file");
 const open=button("",()=>openProgram(code),"打开 "+code.file);
@@ -6126,6 +6448,7 @@ const apply=button("一键填入烧录区",()=>writeAssistantCode(code));
 apply.className="primary";apply.dataset.assistantInsert="";bindProgram(apply,code);
 card.append(open,libraryCard(code),apply);
 if(code.warning)card.append(node("small",code.warning,"assistant-warning"));
+if(typeof code.incompatible==="string")card.append(adaptationButton(code.incompatible));
 return card;
 }
 function updateInventory(list){
@@ -6234,6 +6557,9 @@ function resolveAssistantReply(question,context){
 const flags=assistantIntent(question);
 const plan=requestPlan(question,flags);
 const current=[...parts.values()];
+if(question.startsWith("请按当前画布接线和原需求生成可在网页运行的 Arduino 代码")){
+return {flags:{...flags,code:true,wiring:false,check:false},plan:null,fallback:()=>({text:"在线服务暂时不可用，保留原始代码。请稍后重试。"})};
+}
 const onlyCanvas=flags.inspect||/接了哪些|现有导线|列出.{0,4}(?:导线|接线)/.test(question);
 const remote=assistantPlan?.remote&&(!plan||plan===assistantPlan||flags.current);
 const wantsPlan=flags.inventory||flags.wiring||flags.env||flags.code||flags.check;
@@ -6317,6 +6643,12 @@ reference??={name:"当前画布",matched:false,parts:[],connections:[]};
 reference.connections.push("NEMA 17 仿真为 1.8° 整步，每圈 200 个 STEP 上升沿。ESP32 Arduino 工作台支持 delayMicroseconds 和 micros，按画布实际 STEP、DIR 接线编程。"+
 (motion?"整步直驱时 "+motion.speed+" 对应 "+motion.hz.toFixed(3)+" Hz，高低电平合计一个周期。":""));
 }
+if(flags.code&&context?.model==="esp"&&["arduino","platformio"].includes(context.environment)){
+reference??={name:"当前画布",matched:false,parts:[],connections:[]};
+reference.connections.push("网页免装库，保留实机 #include 并列出实机安装项。优先用数字常量、setup / loop、if、有限循环、基础类型数组、Arduino GPIO、millis、micros、delayMicroseconds。避免模板和复杂类型。仅在有对应行为模型时说明可仿真。");
+if([...parts.values()].some(p=>p.model.key==="vl53l0x"))
+reference.connections.push("VL53L0X 可用 Adafruit_VL53L0X 的 begin、readRange 或 rangingTest(&measure,false)，SSD1306 支持 128×64、drawLine、setCursor、print、display。");
+}
 const limits=question.match(/\d+(?:\.\d+)?\s*[%％]/g);
 if(verified?.irrigation&&flags.code&&limits?.length===1&&/低于|小于/.test(question)&&/达到|恢复|否则|关泵|停止/.test(question)){
 const {raw,operator}=soilThreshold(parseFloat(limits[0]));
@@ -6365,7 +6697,7 @@ if(context.model==="esp"&&["arduino","platformio"].includes(context.environment)
 if(code.label===code.file)code.label=plan?.name||"烧录程序";
 if(verified)pinWarning=verifiedPinWarning(code.content,verified);
 code.warning=pinWarning;
-try{parseExample(code.content);}catch{code.warning=[pinWarning,"当前网页无法完整仿真此文件，可填入并下载到实机环境验证。"].filter(Boolean).join(" ");}
+try{parseExample(code.content);}catch(error){code.incompatible=error.message;code.warning=[pinWarning,"网页预检未通过。"+error.message].filter(Boolean).join(" ");}
 }else code.warning="请下载后在对应的开发环境验证，网页不运行此语言或板型。";
 if(code.identity===activeDraft&&!changed){
 const warning=hwChecks(code).issues[0];
@@ -8080,13 +8412,13 @@ $("library").open=true;renderLibrary();
       const configMatch = active.find(([id, config]) => connectsOled(id, part.id, config) &&
         (config.kind !== "weather" || config.frame?.address === weatherAddress()));
       const config = configMatch?.[1];
-      const frame = config?.kind === "weather" ? config.frame.commands : null;
+      const frame = config?.kind === "weather" ? config.frame.commands : config?.graphics;
       const value = frame ? weatherFrameText(frame) : config?.value || "";
       part.stageText=configMatch?value:undefined;
       part.screen.classList.toggle("weather-frame", Boolean(frame));
       if (frame) part.screen.replaceChildren(drawWeatherFrame(frame));
       else part.screen.textContent = value;
-      part.screen.setAttribute("aria-label", value ? "OLED 显示 " + value : "OLED 熄灭");
+      part.screen.setAttribute("aria-label", value ? "OLED 显示 " + value : frame?.length?"OLED 图形":"OLED 熄灭");
       if (configMatch?.[0] === target.value) delivered.push([part.label,value]);
     }
     const config = firmware.get(target.value);
@@ -8242,7 +8574,12 @@ $("library").open=true;renderLibrary();
     if (!usesOledDemo()) return;
     let config;
     try { config = parseExample(editor.value); }
-    catch (error) { log("网页仿真未加载。"+(error instanceof SyntaxError ? "请检查显示文字的引号。" : error.message)+" 可从「实机准备」核对依赖并下载源码。"); return; }
+    catch(error){
+      const reason=error instanceof SyntaxError?"请检查显示文字的引号。":error.message;
+      log("网页仿真未加载。"+reason+" 实机用库见「实机准备」。");
+      find("[data-log]").append(adaptationButton(reason));
+      return;
+    }
     stopFirmware(firmware.get(target.value));
     firmware.set(target.value, config);
     renderFirmware();
@@ -8260,6 +8597,10 @@ $("library").open=true;renderLibrary();
   runButton.addEventListener("click", () => {
     const config = firmware.get(target.value);
     if (!config) return;
+    if(!config.running&&(config.source!==editor.value||config.ide!==ide.value)){
+      if(flash())runButton.click();
+      return;
+    }
     if (config.running) stopFirmware(config);
     else {
       config.running = true;
