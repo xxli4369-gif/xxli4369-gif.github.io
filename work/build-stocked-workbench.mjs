@@ -108,6 +108,7 @@ const examples=await readFile(join(work,"peripheral-examples.js"),"utf8");
 const leads=JSON.parse(await readFile(join(work,"component-leads.json"),"utf8"));
 const stageBridge=await readFile(join(work,"stage-bridge.js"),"utf8");
 const hardwareGuide=await readFile(join(work,"hardware-guide.js"),"utf8");
+const assistantProgram=await readFile(join(work,"project-results","assistant-program.js"),"utf8");
 const assistantPlans=await readFile(join(work,"project-results","assistant-plans.js"),"utf8");
 const [star,petRuntime,petCss]=await Promise.all(["star.svg","pet.js","pet.css"].map(file=>readFile(join(work,"assistant",file),"utf8")));
 const inputRows=records.concat(st.map(name=>[name,"STM32","ST 封装配置"]),packedDevices.flatMap(([vendor,list])=>list.map(n=>[n,vendor,"芯片"])));
@@ -134,7 +135,7 @@ const script = source
   .replace("__WEATHER_RUNTIME__",()=>weatherEngine.replace("function instantiate(", "function instantiateWeather(") + "\n" + weatherAdapter)
   .replace("__INTERACTIVE_PARTS__",()=>interactiveRuntime)
   .replace("__RESULTS_VIEW__",()=>resultsView)
-  .replace("__WORKBENCH_ASSISTANT__",()=>[hardwareGuide,assistantPlans,assistantRuntime,petRuntime].map(c=>c.replace(/^ +/gm,"")).join("\n"))
+  .replace("__WORKBENCH_ASSISTANT__",()=>[hardwareGuide,assistantPlans,assistantProgram,assistantRuntime,petRuntime].map(c=>c.replace(/^ +/gm,"")).join("\n"))
   .replace("__PART_INDEX__",()=>index).replace("__FRONT_MODELS__",()=>JSON.stringify(forBrowser)+".concat(("+createPeripherals.toString().replace(/^ +/gm,"")+")(__PHOTO_MAP__))")
   .replace("__ENVIRONMENTS__",()=>JSON.stringify(environments))
   .replace("__BOARD_ENVS__",()=>JSON.stringify(boardEnvironments));

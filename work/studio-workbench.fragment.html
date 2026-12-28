@@ -264,13 +264,14 @@
       <button type="button" class="quiet assistant-close" data-assistant-close aria-label="关闭小芯">×</button>
     </header>
     <button type="button" class="assistant-context" data-assistant-context title="查看画布上的器件和导线"></button>
+    <label class="assistant-source-option"><input type="checkbox" data-assistant-share checked>改程序时将当前源码发给 DeepSeek <span data-source-size></span></label>
     <ol class="assistant-messages" data-assistant-messages role="log" aria-label="助手对话" aria-live="polite">
       <li class="assistant-message assistant-welcome" data-role="assistant"><strong>你好，我是小芯</strong><p>告诉我你想做的项目，我会从器件库里列出所需器件。也可以根据画布上的接线写程序。</p><button type="button" data-assistant-prompt="我想做一个自动浇水系统，帮我列出器件清单。">试试「自动浇水需要哪些器件？」</button></li>
     </ol>
     <div class="assistant-suggestions" data-assistant-suggestions aria-label="常用问题">
       <button type="button" data-assistant-prompt="这个项目需要哪些器件？">器件清单</button>
       <button type="button" data-assistant-prompt="根据当前画布告诉我怎么接线，用什么烧录环境？">接线与环境</button>
-      <button type="button" data-assistant-prompt="根据当前画布和刚才的需求生成代码文件，先预览。">生成代码</button>
+      <button type="button" data-assistant-prompt="根据当前画布和刚才的需求，在原程序基础上生成代码文件，保留其他功能，先预览。">生成代码</button>
     </div>
     <form class="assistant-form" data-assistant-form>
       <textarea data-assistant-question rows="2" maxlength="1600" aria-label="向小芯提问" placeholder="描述项目，或询问画布上的器件…"></textarea>
@@ -517,6 +518,12 @@
 #studio-workbench .assistant-context {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 6px; border-bottom: 1px solid var(--line);
 }
+#studio-workbench .assistant-changes{font-size:12px;min-width:0;max-width:100%;color:#40577b}
+#studio-workbench .assistant-changes summary{color:#0561cc;cursor:pointer;padding:5px 0}
+#studio-workbench .assistant-changes pre{font:12px/1.55 monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 8px;border-radius:7px;background:#f4f7fb;padding:8px;max-height:145px;overflow:auto;color:#142644}
+#studio-workbench .assistant-source-option{display:flex;align-items:center;gap:5px;color:#456084;font-size:12px;flex-wrap:wrap}
+#studio-workbench .assistant-source-option input{width:15px;height:15px;min-height:0;accent-color:#0866ef;margin:0}
+#studio-workbench .assistant-source-option span{margin-left:auto}
 #studio-workbench .assistant-messages {
   display: flex; flex: 1 1 auto; flex-direction: column; gap: 8px; list-style: none;
   margin: 0; padding: 0 3px 2px 0; min-height: 68px; overflow: auto; overscroll-behavior: contain;

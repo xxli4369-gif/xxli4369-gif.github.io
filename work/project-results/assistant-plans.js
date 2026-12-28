@@ -202,9 +202,13 @@
         "  display.setCursor(46, 56);","  display.print(distance);",'  display.print(" mm");',
         "  display.display();","}"].join("\n");
     const keep=preset.includes(routine)&&(original===preset||["笑脸","哭脸","平静脸"].some(m=>original===render(m)));
-    const content=keep?render(expression):oledFaceExample(sda,scl,expression).source;
-    return {text:"已根据当前 OLED 接线（SDA → GPIO"+sda+"，SCL → GPIO"+scl+"）在本机生成"+expression+"程序。"+
-      (keep?"保留测距和电机控制，屏幕上方显示"+expression+"，下方显示距离。":"这是独立的显示示例，填入会替换编辑区程序，可撤销。")+
+    const graphic=m=>faceCommands("screen",m).map(line=>"  "+line).join("\n");
+    const prior=["笑脸","哭脸","平静脸"].map(graphic).find(block=>original.includes(block)&&original.indexOf(block)===original.lastIndexOf(block));
+    const standalone=prior&&original.replace(prior,()=>graphic(expression))
+      .replace(/Wire\.begin\(\d+, \d+\);/,"Wire.begin("+sda+", "+scl+");");
+    const content=keep?render(expression):standalone||oledFaceExample(sda,scl,expression).source;
+    return {preserves:keep||!!prior,text:"已根据当前 OLED 接线（SDA → GPIO"+sda+"，SCL → GPIO"+scl+"）在本机生成"+expression+"程序。"+
+      (keep?"保留测距和电机控制，屏幕上方显示"+expression+"，下方显示距离。":prior?"已在独立的显示示例中更新绘图，保留其他代码。":"这是独立的显示示例，填入会替换编辑区程序，可撤销。")+
       "点击「一键填入烧录区」，再点「烧录并运行」。",environment:describeEnvironment(context),code:{label,content}};
   }
   function stepperTarget(question){
@@ -258,7 +262,7 @@
       "  digitalWrite(STEP_PIN, LOW);",...pulse(lo),"}"
     ].join("\n");
     return {text:label+"。按 1.8° 整步计算，目标 STEP 频率 "+hz.toFixed(2)+" Hz。GPIO"+step+" 高电平 "+hi+" µs、低电平 "+lo+" µs，GPIO"+dir+" 控制方向。实机方向取决于线圈接法，带载启动请从低速加速。",
-      environment:describeEnvironment(context),code:{label,content}};
+      environment:describeEnvironment(context),code:{label,content,constantStepper:true}};
   }
   function requestPlan(q,flags){
     const onCanvas=planFromCanvas();
@@ -323,7 +327,7 @@
         content=answer.code.content;
       }
       if(context.environment==="platformio"&&!content.includes("<Arduino.h>"))content="#include <Arduino.h>\n"+content;
-      result.code={label:p.name,content};
+      result.code={label:p.name,content,localTemplate:p.name};
       result.text="已生成「"+p.name+"」代码文件。"+(outstanding.length?"运行前还需核对 "+outstanding.length+" 项连接。":"");
       if(!wiring&&outstanding.length)result.connections=outstanding;
     }

@@ -64,8 +64,13 @@ try{
  await q(lang).selectOption("C++");assert.equal(await value(src),changed);
  await click(pet);assert.ok(await q("[data-assistant-insert]").first().isDisabled());
  source='#include <SPI.h>\n#include <ArduCAM.h>\nvoid setup(){SPI.begin();}\nvoid loop(){for(int i=0;i<3;i++){SPI.transfer(i);}}';
- await ask("生成代码并直接填入");assert.equal(ctx.language,"C++");assert.equal(await value(src),source);
- await click(hw);assert.match(await text(body),/ArduCAM/);await click(close);
+ await ask("生成代码并直接填入");assert.equal(ctx.language,"C++");assert.equal(await value(src),changed);
+ assert.ok(await q(article+" [data-assistant-insert]").isDisabled());
+ assert.match(await text(article),/ArduCAM/);
+ await click(article+" [data-assistant-open]");
+ assert.equal(await text("[data-code-body]"),source);
+ assert.ok(await q("[data-file-insert]").isDisabled());
+ await click("[data-file-dismiss]");await click(pet);
  await q(lang).selectOption("MicroPython");assert.match(await value(src),/bus.scan/);
  await p.waitForTimeout(950);await p.reload();await q(hw).waitFor();
  assert.equal(await value(lang),"MicroPython");await click(hw);

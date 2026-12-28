@@ -52,12 +52,14 @@
   function syncAssistantEditor() {
     const current = assistantEditorContext();
     const backup = current && assistantBackups.get(current.identity);
+    find("[data-source-size]").textContent=current&&editor.value?editor.value.split("\n").length+" 行":"";
+    find("[data-assistant-share]").disabled=!current;
     assistantUndo.hidden = !backup || backup.inserted !== editor.value;
     const context=find("[data-assistant-context]");
     context.textContent=parts.size+" 个器件 · "+wires.length+" 条导线"+(current?"　"+current.board+" · "+(environments[current.environment].name.includes(current.language)?environments[current.environment].name:current.language+" · "+environments[current.environment].name):"　查看画布");
     for(const control of root.querySelectorAll("[data-assistant-insert],[data-file-insert],[data-hw-details]")){
-      control.disabled=!current||control.dataset.draft!==current.identity||control.dataset.modelKey!==current.model||control.dataset.project!==currentKey;
-      control.title=control.disabled?"请切回生成文件时的主控和开发环境":control.hasAttribute("data-hw-details")?"查看实机准备":"替换烧录区的内容，可撤销";
+      control.disabled=control.hasAttribute("data-blocked")||!current||control.dataset.draft!==current.identity||control.dataset.modelKey!==current.model||control.dataset.project!==currentKey;
+      control.title=control.hasAttribute("data-blocked")?"网页试运行未通过，请先修正":control.disabled?"请切回生成文件时的主控和开发环境":control.hasAttribute("data-hw-details")?"查看实机准备":"替换烧录区的内容，可撤销";
     }
     for(const list of assistantMessages.querySelectorAll("[data-assistant-parts]"))updateInventory(list);
   }
@@ -241,15 +243,19 @@
   }
 
   function assistantProviderContext(context) {
+    const refs=new Map([...parts.keys()].map((key,i)=>[key,"#"+(i+1)]));
+    const endpoint=p=>refs.get(p.part)+"."+p.id;
     return {
+      target:refs.get(target.value),
       project:$("title").value||presets[projectType].name,
       model:context?.model||"",language:context?.language||"",oledAddress:oledSetting(),
       board:context?.board||"",environment:context?environments[context.environment].name:"",file:context?.file||"",
       totals:{parts:parts.size,wires:wires.length},plan:assistantPlan?planDevices(assistantPlan):[],
-      parts:[...parts.values()].map(({model,label,hardwareNote,calibration,measuredAddress,params})=>({key:model.key,label,variant:[model.spec,hardwareNote].filter(Boolean).join(" · "),
+      parts:[...parts.values()].map(({id,model,label,hardwareNote,calibration,measuredAddress,params})=>({key:model.key,label,ref:refs.get(id),
+        settings:params?JSON.stringify(Object.fromEntries(Object.entries(params).filter(([,v])=>["boolean","number"].includes(typeof v)))):undefined,variant:[model.spec,hardwareNote].filter(Boolean).join(" · "),
         calibration,measuredAddress:measuredAddress!=null?ioHex(measuredAddress):undefined,busAddress:params?.address!=null?ioHex(params.address):undefined,
         ...(model.custom||model.terminalNames?{pins:model.contacts.map(([name])=>name)}:{})})),
-      wires:wires.slice(0,350).map(([a,b])=>compactLabel(a)+" → "+compactLabel(b)),
+      wires:wires.map(([a,b])=>endpoint(a)+" → "+endpoint(b)),
     };
   }
 
@@ -269,6 +275,11 @@
   function writeAssistantCode(code) {
     const current = assistantEditorContext();
     if (!current || current.identity !== code.identity || current.model!==code.model || current.project!==code.project) return false;
+    const origin=programOrigins.get(code);
+    if(code.incompatible||code.signature&&code.signature!==hwSignature()||origin!==undefined&&editor.value!==origin&&editor.value!==code.content){
+      assistantStatus(code.incompatible?"该草稿未通过网页检查，请先修正。":"程序或接线已经改变，请按当前项目重新生成，避免覆盖新改动。");
+      return false;
+    }
     const content = code.content.replace(/\r\n?/g,"\n");
     if (editor.value !== content) {
       assistantBackups.set(current.identity,{previous:editor.value,inserted:content});
@@ -300,6 +311,8 @@
     if(hosted&&owner)scheduleSave();
   }
   function bindProgram(button,code){
+    button.toggleAttribute("data-blocked",!!code.incompatible);
+    button.disabled=!!code.incompatible;
     button.dataset.draft=code.identity;button.dataset.modelKey=code.model;button.dataset.project=code.project;
   }
   function openProgram(code){
@@ -321,7 +334,7 @@
       const hint="请按当前画布接线和原需求生成可在网页运行的 Arduino 代码，保留实机头文件和功能，先预览。上次检查提示："+reason.slice(0,200)+"。若模型缺失请指出，不能编造输出。项目需求：";
       assistantQuestion.value=hint+goal.slice(0,1600-hint.length);
       assistantQuestion.focus();assistantQuestion.setSelectionRange(assistantQuestion.value.length,assistantQuestion.value.length);
-      assistantStatus("请补充项目需求后发送。不会自动上传编辑区源码。");
+      assistantStatus("请补充需求后发送。可在面板上方控制是否共享当前程序。");
     });
     retry.dataset.adaptSketch="";
     return retry;
@@ -333,9 +346,13 @@
     const info=node("span");
     info.append(node("strong",code.file),node("small",code.label+" · "+code.content.split("\n").length+" 行"));
     open.append(node("b","</>"),info,node("span","打开"));
-    const apply=button("一键填入烧录区",()=>writeAssistantCode(code));
+    const apply=button(code.incompatible?"未通过网页检查 · 仅可预览或下载":"一键填入烧录区",()=>writeAssistantCode(code));
     apply.className="primary";apply.dataset.assistantInsert="";bindProgram(apply,code);
-    card.append(open,libraryCard(code),apply);
+    card.append(open);
+    if(code.review)card.append(node("p",code.review,"assistant-env"));
+    const changes=programChanges(code);
+    if(changes)card.append(changes);
+    card.append(libraryCard(code),apply);
     if(code.warning)card.append(node("small",code.warning,"assistant-warning"));
     if(typeof code.incompatible==="string")card.append(adaptationButton(code.incompatible));
     return card;
@@ -477,10 +494,12 @@
       return direct({text:"已检查"+(useLast?"上次生成的 ":"编辑区的 ")+context.file+"。点击「实机准备」可核对库来源和实物接线。",items:[...librarySummary(code),...hints.map(s=>"按器件推荐，可选　"+s)]});
     }
     if(onlyCanvas)return direct(canvasSummary());
+    const literal=tryLocalEdit(question,context);
+    if(literal)return direct(literal);
     const face=oledFaceReply(question,context);
-    if(face)return direct(localCheck()||face);
+    if(face&&(!face.code||face.preserves||starterSource()||/独立示例/.test(question)))return direct(localCheck()||face);
     const motion=constantStepperReply(question,context);
-    if(motion)return direct(localCheck()||motion);
+    if(motion&&(!motion.code||starterSource()||editor.value.trim()===stepperCircuit().source.trim()||lastAssistantCode?.content===editor.value&&lastAssistantCode?.constantStepper||/独立示例/.test(question)))return direct(localCheck()||motion);
     if(flags.check||flags.wiring){
       const problem=localCheck();
       if(problem)return direct(problem);
@@ -488,7 +507,7 @@
     if(codeWrite.test(question)&&/刚才|上一个|上条|上一条|那段|这段/.test(question)&&lastAssistantCode){
       return direct({text:"这是上次生成的文件。",code:lastAssistantCode});
     }
-    if(/报错|不能烧录|烧录失败|无法烧录|烧录不了|如何烧录|怎么烧录/.test(question)&&!flags.code)return direct(localAssistantAnswer(question,context));
+    if(/报错|不能烧录|烧录失败|无法烧录|烧录不了|如何烧录|怎么烧录/.test(question)&&!flags.code&&!assistantProvider)return direct(localAssistantAnswer(question,context));
     const named=planFromQuestion(question);
     const isOtherProject=/我想|我要|设计|制作|做个|搭建|开发|项目/.test(question)&&!flags.current&&!named;
     const inScope=plan&&(!context||plan.devices.some(([k])=>k===context.model));
@@ -496,7 +515,9 @@
     const specific=/加上|另外|增加|新增|同时|再加|换成|改成|自定义|报警|定时|联网|远程|避免|避障|倒计时|闪两|周期|颜色|手机|蓝牙.*车|Wi.?Fi.*车|巡线车|阈值|自动关|倒转|实时上传|转速|\d+\s*(?:ms|毫秒|秒|度|%|％|次)|显示[“"「]|GPIO\s*\d+/i.test(question);
     const known=!!(plan&&plan.source&&inScope&&!remote&&!isOtherProject&&(!extra||named||projectType!=="create")&&(!specific||plan.irrigation&&/浇|灌|湿度/.test(question)));
     if(!assistantProvider&&flags.env&&!flags.wiring&&!flags.code&&!flags.inventory&&context)return direct({text:"当前选择的开发环境如下。",environment:describeEnvironment(context,plan)});
-    if(!assistantProvider&&known&&wantsPlan&&!codeWrite.test(question)){
+    const knownDraft=starterSource()||editor.value===presets[projectType]?.source||
+      (lastAssistantCode?.content===editor.value&&lastAssistantCode.localTemplate===plan?.name);
+    if(!assistantProvider&&known&&wantsPlan&&!codeWrite.test(question)&&(knownDraft||programIntent(question,context)!=="edit")){
       assistantPlan=plan;
       return direct(local());
     }
@@ -525,6 +546,10 @@
     const context=assistantEditorContext(),previousCode=editor.value,signature=hwSignature();
     const shouldWrite=codeWrite.test(question)&&!codePreviewOnly.test(question);
     const original=JSON.stringify(assistantProviderContext(context));
+    const share=find("[data-assistant-share]");
+    const action=programIntent(question,context);
+    const currentRequest=()=>previousCode===editor.value&&context?.identity===assistantEditorContext()?.identity&&
+      original===JSON.stringify(assistantProviderContext(assistantEditorContext()));
     appendAssistantMessage("user",{text:question});
     assistantMessages.querySelector(".assistant-welcome")?.remove();
     assistantQuestion.value="";
@@ -537,6 +562,14 @@
       const {flags,plan}=request;
       const verified=useVerifiedWiring(plan,context,question)?followCanvasPins(plan):null;
       let offline=false;
+      if(!answer&&action){
+        flags.code=action!=="inspect";
+        if(action!=="create"&&previousCode.trim()&&!share.checked)
+          answer={text:"源码共享已关闭。若需按原程序修改，请勾选上方选项后重新发送。也可在本机直接输入「把“原文”改成“新内容”」。"};
+        else if(action!=="create"&&(privateSource(previousCode)||previousCode.length>40000))
+          answer={text:"当前源码可能包含密码或密钥，或超过 40000 字符。未上传程序，请移除敏感信息或缩短文件。"};
+      }
+      if(answer&&!request.answer)request.answer=answer;
       if(!answer&&assistantProvider){
         try{
           assistantStatus("小芯正在分析项目…");
@@ -559,11 +592,15 @@
             const {raw,operator}=soilThreshold(parseFloat(limits[0]));
             reference.connections.push("程序条件：仅采用用户指定的一个开关阈值。用 12 位 analogRead 的原始值 "+operator+" "+raw+" 时开泵，否则立即关泵，禁止添加另一个阈值或迟滞。");
           }
-          answer=await assistantProvider({question,context:JSON.parse(original),reference,history:assistantHistory.slice(-6)});
+          const program=action?{action,source:action==="create"?"":previousCode,simulate:usesOledDemo()&&action!=="inspect"}:undefined;
+          const payload={question,context:JSON.parse(original),reference,history:assistantHistory.slice(-6),program};
+          if(new TextEncoder().encode(JSON.stringify(payload)).length>384*1024){
+            answer={text:"完整项目超出单次请求大小，未上传或截断。请先拆分子电路。"};
+          }else answer=await requestProgram(payload,context,verified,()=>currentRequest()&&(share.checked||!program?.source));
         }catch{offline=true;}
       }
-      const changed=original!==JSON.stringify(assistantProviderContext(assistantEditorContext()))&&!request.answer;
-      if(!answer)answer=request.fallback();
+      const changed=!currentRequest()&&!request.answer;
+      if(!answer)answer=action==="edit"&&previousCode.trim()&&!(lastAssistantCode?.localTemplate&&lastAssistantCode.content===previousCode&&lastAssistantCode.localTemplate===plan?.name)?{text:"未能按原程序完成修改，原稿已保留。可以重新提问，或在本机指定唯一内容，例如「把“delay(500);”改成“delay(200);”」。"}:request.fallback();
       else if(!request.answer){
         if(!answer.inventory?.length&&flags.inventory&&plan)answer.inventory=planDevices(plan);
         if(answer.inventory?.length){
@@ -580,17 +617,11 @@
           }
         }else if(!changed&&flags.wiring&&!answer.connections?.length&&plan?.wires?.length&&!flags.code)answer.connections=planWiring(followCanvasPins(plan));
         if(flags.env||flags.wiring||flags.code)answer.environment=describeEnvironment(context,plan);
-        if(flags.code&&context&&!answer.code?.content&&plan?.source&&usesOledDemo()){
-          const sample=localPlanReply(question,flags,plan,context);
-          if(sample?.code){answer.code=sample.code;answer.text+=" 附上本地参考程序。";}
-        }
+        if(action==="inspect")answer.code=null;
       }
       if(!answer)throw Error("Empty reply");
-      if(offline){
-        answer.text="在线服务暂时不可用，以下为本地指引。\n"+answer.text;
-      }
-      if(wires.length>350&&!request.answer)answer.text+=" 在线分析只包含前 350 条导线。";
-      if(changed)answer.text+=" 提问后画布或目标已改变，请按当前接线重新核对。";
+      if(offline)answer.text="在线请求未完成。"+answer.text;
+      if(changed){answer.text="等待期间程序或画布发生变化，已保留最新内容。请按当前项目重新提问。";answer.code=null;}
       let code=answer.code?.content&&context?{...context,signature,...answer.code}:null;
       if(code&&wrongFileType(code)){
         answer.text="返回的代码与 "+context.file+" 的语言不匹配，保留了原有草稿。请确认语言后重新生成。";
@@ -600,14 +631,21 @@
       if(code){
         if(context.model==="esp"&&["arduino","platformio"].includes(context.environment)){
           if(code.label===code.file)code.label=plan?.name||"烧录程序";
-          if(verified)pinWarning=verifiedPinWarning(code.content,verified);
-          code.warning=pinWarning;
-          try{parseExample(code.content);}catch(error){code.incompatible=error.message;code.warning=[pinWarning,"网页预检未通过。"+error.message].filter(Boolean).join(" ");}
+          const error=validateCandidate(code,verified);
+          if(error){
+            code.incompatible=error;
+            code.warning="网页预检未通过。"+error;
+            answer.text="这份草稿未通过网页检查，原程序已保留。"+error;
+          }else{
+            code.review=(answer.repaired?"已自动修正一次 · ":"")+(parseExample(code.content).kind==="sketch"?"网页短时试运行通过":"内置程序预检通过")+
+              (previousCode.trim()?" · "+sourceChangeSummary(previousCode,code.content):"");
+          }
         }else code.warning="请下载后在对应的开发环境验证，网页不运行此语言或板型。";
         if(code.identity===activeDraft&&!changed){
           const warning=hwChecks(code).issues[0];
           if(warning){pinWarning=warning;code.warning=[warning,code.warning].filter(Boolean).join(" ");}
         }
+        programOrigins.set(code,previousCode);
         saveProgram(code);
       }
       appendAssistantMessage("assistant",{...answer,code,retryQuestion:offline?question:null});
@@ -617,7 +655,7 @@
       if(!offline)assistantHistory.push({role:"user",content:question},{role:"assistant",content:brief.slice(0,1600)});
       if(assistantHistory.length>12)assistantHistory.splice(0,2);
       assistantStatus("");
-      if(code&&shouldWrite&&!offline&&!pinWarning&&!changed&&editor.value===previousCode&&activeDraft===context.identity)writeAssistantCode(code);
+      if(code&&!code.incompatible&&shouldWrite&&!offline&&!pinWarning&&!changed&&editor.value===previousCode&&activeDraft===context.identity)writeAssistantCode(code);
     }catch(e){
       assistantStatus("没能整理出完整方案，请补充主控型号和期望的效果后重试。");
     }finally{
@@ -643,7 +681,14 @@
     });
     assistantForm.onsubmit=event=>{event.preventDefault();askAssistant(assistantQuestion.value.trim());};
     for(const prompt of assistantPanel.querySelectorAll("[data-assistant-prompt]")){
-      prompt.onclick=()=>askAssistant(prompt.dataset.assistantPrompt);
+      prompt.onclick=()=>{
+        const goal=assistantQuestion.value.trim();
+        const text=prompt.dataset.assistantPrompt;
+        if(!goal||!text.includes("生成代码文件"))return askAssistant(text);
+        const request="请按当前接线和原程序修改代码，保留其他功能，先预览。"+goal;
+        if(request.length>1600)return assistantStatus("需求较长，请精简后再发送。");
+        askAssistant(request);
+      };
     }
     assistantUndo.onclick=()=>{
       const backup=assistantBackups.get(activeDraft);

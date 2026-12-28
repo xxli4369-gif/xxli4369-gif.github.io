@@ -202,7 +202,7 @@
   }
   function setupPeripheralIO(board,config,pinFor,value){
     const states=new Map(),ports=new Map(),chips=new Map(),screens=new Map();
-    const io=config.io={ports,chips,screens,states,can:new Map(),changed:false};
+    const io=config.io={ports,chips,screens,states,can:new Map(),changed:false,trial:config.trial};
     function init(name){
       const descriptor=config.drivers.get(name),{type}=descriptor;
       const args=descriptor.args.map(value),[a,b,c,d]=args;
@@ -237,6 +237,7 @@
       if(["print","println","write"].includes(method)){
         const bytes=method==="write"&&typeof a==="number"?Uint8Array.of(a):
           new TextEncoder().encode(ioFormat(a,b)+(method==="println"?"\r\n":""));
+        if(config.trial)return bytes.length;
         deliverRadio(board,port,bytes.slice(0,512),link);
         deliverSerial(board,port,bytes.slice(0,512),link);
         io.changed=true;return bytes.length;
@@ -633,6 +634,7 @@
     if(!Number.isInteger(a)||a<0||a>2047||b!==0||!Number.isInteger(c)||c<0||c>8)throw new Error("CAN 仅支持 11 位标准 ID 和 0–8 个数据字节");
     checkBuffer(d,c);
     let count=0;
+    if(io.trial)return 1;
     const packet={id:a,bytes:d.slice(0,c)};
     for(const [id,receiver] of ioActiveBoards())for(const [peerId,state] of receiver.io.can){
       const peer=parts.get(peerId);

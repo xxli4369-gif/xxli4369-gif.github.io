@@ -18,6 +18,7 @@ if (hosted)
   }
 const notices = {
   disabled: "在线问答尚未配置。",
+  patch: "未能准确匹配原程序，已保留草稿。请缩小改动范围后再试。",
   input: "请精简问题或项目后重试。",
   busy: "当前请求较多，请稍等一分钟再试。",
   balance: "模型服务余额不足，请联系团队负责人。",
@@ -137,7 +138,7 @@ if (root) {
     const welcome = root.querySelector(".assistant-welcome p");
     if (welcome) {
       const privacy = document.createElement("small");
-      privacy.textContent = "在线提问会将问题、近期对话和相关电路信息发给 DeepSeek。请勿输入密钥。";
+      privacy.textContent = "在线提问会发送问题、近期对话和电路信息。勾选源码共享后，改程序时也会发送编辑区内容。请先移除密码与密钥。";
       welcome.after(privacy);
     }
   } else if (!pages) {

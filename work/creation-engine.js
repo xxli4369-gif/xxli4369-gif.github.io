@@ -428,8 +428,9 @@
     return {source,ide:ide.value,kind:"sketch",running:false,commands,sections,procedures,constants,servos,sensors,screen,drivers};
   }
 
-  function startSketch(board,config) {
-    let virtual=stageClock,epoch=performance.now();
+  function startSketch(board,config,trial=false) {
+    config.trial=trial;
+    let virtual=trial?0:stageClock,epoch=performance.now();
     const now=()=>virtual??performance.now()-epoch;
     const stack=[],variables=new Map(Object.entries(config.constants)), modes=new Map(), attached=new Map();
     let drawing=[],graphic=false,x=0,y=0,size=1,ink=1;
@@ -557,6 +558,8 @@
         if(method==="begin"){
           config.sda??="D21";config.scl??="D22";
           if(b!==60)throw new Error("此 OLED 仿真使用 0x3C");
+          if(trial&&![...parts.values()].some(p=>p.screen&&connectsOled(board,p.id,config)))
+            throw new Error("OLED 无响应，请按画布核对 3V3、GND、SDA → "+config.sda+"、SCL → "+config.scl);
         }
         if(method==="clearDisplay"){buffer="";drawing=[];graphic=false;}
         if(method==="setCursor"){x=Number(a);y=Number(b);}
@@ -686,6 +689,7 @@
         const buf=variables.get(cmd.set);buf[arrayIndex(buf,value(cmd.index))]=result;
       }else if(cmd.set)variables.set(cmd.set,result);
     }
+    let trialCount=0,passes=0;
     const step = () => {
       remaining=50000;
       // The browser timer only schedules rendering. Keep all delay deadlines
@@ -695,12 +699,14 @@
       if(polling){timeUs=until;polling=false;}
       try {
         connected=circuitGraph();
-        onRise=stepperOutputs(board,connected);
+        onRise=trial?null:stepperOutputs(board,connected);
         moved=false;
         const before=JSON.stringify([config.levels,config.tones,config.angles,config.serial,config.value]);
         let uninterrupted=0,previousUs=timeUs;
         for (let n=0;timeUs<=until;n++) {
+          if(trial&&++trialCount>40000)throw new Error("试运行超过指令预算，请缩短初始化或拆分循环");
           if(pc===config.commands.length){
+            if(trial&&++passes>=2)return;
             pc=config.sections.loop;
             if(!loopDelayed){polling=true;break;}
             loopDelayed=false;
@@ -726,13 +732,23 @@
           if (cmd.to!==undefined) { if (!cmd.test||!value(cmd.test)) pc=cmd.to; continue; }
           assignValue(cmd);
         }
+        if(trial)return;
         if (moved || peripherals.changed || before!==JSON.stringify([config.levels,config.tones,config.angles,config.serial,config.value])) {
           peripherals.changed=false;updateDisplays();
         }
       } catch(error) {
+        if(trial)throw error;
         stopFirmware(config);renderFirmware();updateDisplays();log(error.message);
       }
     };
+    // Step directly between delay deadlines. No timer, display, motor or peer effects.
+    if(trial){
+      for(let i=0;i<96&&passes<2;i++){
+        step();
+        virtual=Math.max(virtual+0.001,Math.ceil(timeUs)/1000);
+      }
+      return;
+    }
     config.physicsTick=ms=>{virtual=ms;step();};
     config.transferClock=sync=>{
       if(sync){clearInterval(config.timer);return virtual=Math.floor(now());}
