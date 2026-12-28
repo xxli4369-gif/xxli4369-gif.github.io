@@ -4,6 +4,7 @@ const pages = document.documentElement.hasAttribute("data-pages");
 const hosted = pages && location.origin === "https://xxli4369-gif.github.io";
 const api = (hosted ? "https://xinchuang-xiaoxin-4369.xxli4369.chatgpt.site" : "") + "/api/assistant/";
 let lastFailure = "",
+  recovery = null,
   checking = false,
   delayed,
   attempt = 0;
@@ -24,12 +25,25 @@ const notices = {
   provider_denied: "模型服务拒绝了请求，请联系团队负责人。",
   upstream: "模型暂时没有返回有效回答，请稍后重试。",
   timeout: "回答超时，请缩短问题后重试。",
-  network: "网络连接中断，请检查网络后重试。",
+  network: "暂时连不上小芯在线服务。本地功能仍可用。",
+  blocked: "在线服务拒绝了连接，请检查网络或站点访问设置。",
 };
-function note(message) {
+function note(message, retry = false) {
+  clearTimeout(delayed);
+  recovery = null;
+  attempt = 0;
   lastFailure = message;
   hint.textContent = message;
   hint.hidden = !message;
+  if (retry && root) {
+    const check = document.createElement("button");
+    check.type = "button";
+    check.textContent = "重新检测";
+    check.onclick = probe;
+    hint.append(" ", check);
+    recovery = check;
+    delayed = setTimeout(probe, 3000);
+  }
 }
 async function query(path, body) {
   const options = {
@@ -53,7 +67,7 @@ async function query(path, body) {
   const data = await response.json().catch(() => null);
   if (!response.ok || !data)
     throw new Error(
-      Object.hasOwn(notices, data?.error) ? data.error : response.status === 429 ? "busy" : "upstream",
+      Object.hasOwn(notices, data?.error) ? data.error : response.status === 429 ? "busy" : response.status === 403 ? "blocked" : "upstream",
     );
   return data;
 }
@@ -69,9 +83,8 @@ async function askDeepSeek(payload) {
     if (typeof answer.text !== "string" || !answer.text.trim()) throw new Error("upstream");
     return answer;
   } catch (e) {
-    note(notices[e.message] || notices.upstream);
     // Never replay a paid request automatically. Only re-check service reachability.
-    if (!pages) probe();
+    note(notices[e.message] || notices.upstream, ["network", "timeout", "blocked"].includes(e.message));
     throw e;
   }
 }
@@ -84,17 +97,34 @@ export async function askOnline(payload) {
   }
 }
 async function probe() {
-  if (!root || pages || checking) return;
+  if (!root || (pages && !recovery) || checking) return;
   clearTimeout(delayed);
+  const check = recovery;
   checking = true;
+  if (check) {
+    check.disabled = true;
+    check.textContent = "检测中…";
+  }
   try {
     const data = await query("status");
-    use(data.enabled === true);
+    if (check !== recovery) return;
+    if (!pages) use(data.enabled === true);
+    if (check) {
+      note(data.enabled === true ? "服务已响应。如需在线回答，请重新提问。" : notices.disabled);
+      if (data.enabled === true) delayed = setTimeout(() => note(""), 7000);
+    }
     attempt = 0;
   } catch {
-    delayed = setTimeout(probe, Math.min(60000, 2000 * 2 ** Math.min(5, attempt++)));
+    if (check !== recovery) return;
+    if (check) {
+      check.disabled = false;
+      check.textContent = "仍无法连接，重新检测";
+    }
+    if (!pages || attempt < 5)
+      delayed = setTimeout(probe, Math.min(60000, 2000 * 2 ** Math.min(5, attempt++)));
   } finally {
     checking = false;
+    if (recovery && recovery !== check) delayed = setTimeout(probe, 3000);
   }
 }
 if (root) {
@@ -112,6 +142,8 @@ if (root) {
     }
   } else if (!pages) {
     probe();
+  }
+  if (hosted || !pages) {
     addEventListener("online", probe);
     root.querySelector("[data-assistant-toggle]")?.addEventListener("click", probe);
     document.addEventListener("visibilitychange", () => {

@@ -2375,6 +2375,7 @@ return tree;
 }
 const commands=[], sections={};
 function statement(end=";") {
+if(end===";"&&take(";"))return; // Empty statement, including while (true);
 if(take("for")){
 need("(");if(!take(";"))statement();
 const start=commands.length,test=peek()===";"?{literal:1}:expression();need(";");
@@ -2451,7 +2452,7 @@ if(dimension()!==128)fail("OLED 宽度须为 128");need(",");
 if(dimension()!==64)fail("OLED 高度须为 64");need(",");need("&");need("Wire");
 if(take(",")){const sign=take("-")?-1:1;if(sign*dimension()!==-1)fail("此 OLED 使用复位参数 -1");}
 need(")");
-for (const [key,count] of Object.entries({begin:2,setTextSize:1,setTextColor:[1,2],setCursor:2,getCursorX:0,getCursorY:0,drawLine:5,drawFastHLine:4,drawFastVLine:4,drawCircle:4,drawPixel:3,clearDisplay:0,print:[1,2],println:[1,2],display:0})) functions.set(screen+"."+key,count);
+for (const [key,count] of Object.entries({begin:2,setTextSize:1,setTextColor:[1,2],setCursor:2,getCursorX:0,getCursorY:0,drawLine:5,drawFastHLine:4,drawFastVLine:4,drawCircle:4,fillCircle:4,drawRect:5,fillRect:5,drawRoundRect:6,fillRoundRect:6,drawPixel:3,clearDisplay:0,print:[1,2],println:[1,2],display:0})) functions.set(screen+"."+key,count);
 } else if (peek()==="const"||peek()==="unsigned"||types.has(peek())) {
 const fixed=take("const");take("unsigned");
 const type=identifier();
@@ -2664,10 +2665,12 @@ if(method==="getCursorX")return x;
 if(method==="getCursorY")return y;
 if(method==="setTextSize")size=Math.max(1,Math.min(8,Number(a)));
 if(method==="setTextColor")ink=Number(a);
-if(method.startsWith("draw")){
+if(method.startsWith("draw")||method.startsWith("fill")){
 graphic=true;
 const [px,py,k,l]=args.map(Number),color=Number(args.at(-1));
-if(method==="drawCircle")draw({kind:"circle",x:px,y:py,radius:k,color});
+const filled=method.startsWith("fill");
+if(method.endsWith("Circle"))draw({kind:"circle",x:px,y:py,radius:Math.max(0,k),color,filled});
+else if(method.endsWith("Rect"))draw({kind:"rect",x:px,y:py,width:Math.max(0,k),height:Math.max(0,l),radius:args.length===6?Math.max(0,Number(e)):0,color,filled});
 else if(method==="drawPixel")draw({kind:"pixel",x:px,y:py,color});
 else draw({kind:"line",x:px,y:py,color,
 x2:method==="drawFastHLine"?px+k-1:method==="drawFastVLine"?px:k,
@@ -3651,7 +3654,29 @@ return ioExample(key,title+" 双节点","两块模块的频道必须相同。试
 ['Serial1.println("'+title+' #" + String(packet));',"packet = packet + 1;","delay(200);","if (Serial2.available()) {",
 "  Serial.println(Serial2.readString());","} else {",'  Serial.println("No packet");',"}","delay(800);"]);
 }
+// Emit ordinary Adafruit GFX calls so the on-screen image also works on the board.
+function faceCommands(display,expression,cy=31){
+const lines=[],draw=(method,...args)=>lines.push(display+"."+method+"("+args.join(", ")+", SSD1306_WHITE);");
+draw("drawCircle",64,cy,25);
+draw("drawCircle",64,cy,24);
+for(const x of [55,73])draw("fillRoundRect",x-2,cy-9,5,8,2);
+const mouth=[[-13,4],[-10,8],[-6,11],[0,12],[6,11],[10,8],[13,4]];
+const y=v=>cy+(expression==="哭脸"?16-v:expression==="平静脸"?8:v);
+for(let i=1;i<mouth.length;i++){
+const [a,b]=mouth[i-1],[x,v]=mouth[i];
+for(const off of [0,1])draw("drawLine",64+a,y(b)+off,64+x,y(v)+off);
+}
+return lines;
+}
+function oledFaceExample(sda=21,scl=22,expression="笑脸"){
+return ioExample("smile","OLED "+expression,"点击「烧录并运行」，观察 OLED 屏上的表情。修改绘图坐标后可重新烧录。",
+[["esp",0,0],["oled",462,147]],
+espWires("oled",[[getGpio(sda),"SDA"],[getGpio(scl),"SCL"],["3V3","VCC"],["GND-R","GND"]]),
+displayHeaders,["Wire.begin("+sda+", "+scl+");",...displayInit.slice(1),"screen.clearDisplay();",
+...faceCommands("screen",expression),"screen.display();"],["delay(100);"]);
+}
 const peripheralExamples={
+smile:()=>oledFaceExample(),
 dyno:()=>ioExample("dyno","电机与齿轮试验台","转动旋钮改变电机转速。可在自由场景试验负载与堵转。",
 [["esp",225,68],["pot10k",-110,50],["drv8833",575,90],["aa4",567,405],["tt",844,42],["resistor220",871,425]],
 [...espWires("pot10k",[["3V3","VCC"],["GND-L","GND"],["D34","SIG"]]),...espWires("drv8833",[["D25","AIN1"],["GND-R","AIN2"],["GND-R","GND"]]),
@@ -4267,9 +4292,9 @@ function asmFunc(imports) {
 
   function weatherFrameText(commands) {
     const rows = new Map();
-    for (const {kind,y,text} of commands) {
+    for (const {kind,y,text,radius} of commands) {
       if (kind === "text") rows.set(y,(rows.get(y) || "") + text);
-      if (kind === "circle" && rows.has(y - 5)) rows.set(y - 5,rows.get(y - 5) + " °");
+      if (kind === "circle" && radius===3 && rows.has(y - 5)) rows.set(y - 5,rows.get(y - 5) + " °");
     }
     return [...rows.values()].join("\n");
   }
@@ -4280,7 +4305,7 @@ function asmFunc(imports) {
     svg.setAttribute("viewBox","0 0 128 64");
     svg.setAttribute("preserveAspectRatio","none");
     svg.setAttribute("aria-hidden","true");
-    for (const { kind, x, y, size, text, width, radius, x2, y2, color } of commands) {
+    for (const { kind, x, y, size, text, width, height, radius, x2, y2, color, filled } of commands) {
       const shape = document.createElementNS(ns,kind==="pixel"?"rect":kind);
       const paint=color===0?"black":"currentColor";
       const attributes = kind === "text" ? {
@@ -4288,7 +4313,8 @@ function asmFunc(imports) {
         textLength: size * 6 * text.length, lengthAdjust:"spacingAndGlyphs", "xml:space":"preserve",
       } : kind === "line" ? { x1:x, y1:y, x2:x2??(x + width), y2:y2??y, stroke:paint } :
         kind==="pixel"?{x,y,width:1,height:1,fill:paint}:
-        { cx:x, cy:y, r:radius, fill:"none", stroke:paint };
+        kind==="rect"?{x,y,width,height,rx:radius,fill:filled?paint:"none",stroke:paint}:
+        { cx:x, cy:y, r:radius, fill:filled?paint:"none", stroke:paint };
       for (const [key,value] of Object.entries(attributes)) shape.setAttribute(key,value);
       if (kind === "text") shape.textContent = text;
       svg.append(shape);
@@ -5954,6 +5980,41 @@ const inspect=/(?:画布|现在|当前|已经|已添加|已加入|现有).*(?:�
 const check=/检查|核对|接对|接错|少接|缺线|接好/.test(q);
 return {inventory,code,wiring,env,current,inspect,check};
 }
+// Only simple requests use the local renderer. Conditions, animations and
+// requests about other modules still go to the general assistant.
+function oledFaceReply(question,context){
+const normalized=question.toLowerCase().replace(/[\s，。！!、,：:~～]/g,"");
+const face=normalized.match(/微笑表情|微笑的?脸|笑脸|笑容|哭脸|平静脸|🙂|😊|😃|☹️?/u)?.[0];
+if(!face)return;
+const remaining=normalized.replace(face,"").replace(/ssd1306|oled|显示屏|屏幕|显示器|小屏|液晶屏|esp32|arduino|创作工作台|工作台|小芯|代码|程序|画布|表情|出现|显示|绘制|生成|添加|改成|变成|换成|直接|填入|写入|烧录|输出|看到|看见|让|帮|请|希望|需要|一个|一张|这块|当前|上面|[我想要给在能把的到上有个张画出写做放加来一下吧点]/g,"");
+if(remaining)return;
+const expression=/哭|☹/.test(face)?"哭脸":face==="平静脸"?face:"笑脸";
+if(!context||context.model!=="esp"||!["arduino","platformio"].includes(context.environment))return;
+const screens=[...parts.values()].filter(p=>p.model.key==="oled");
+if(screens.length!==1)return;
+const board=target.value,screen=screens[0].id,link=circuitGraph();
+const pins=pad=>Array.from({length:34},(_,n)=>n).filter(n=>getGpio(n)&&link(board,getGpio(n),screen,pad));
+const data=pins("SDA"),clock=pins("SCL"),sda=data[0],scl=clock[0];
+if(data.length!==1||clock.length!==1||sda===scl||
+!busMatch(parts.get(screen),board,{sda:getGpio(sda),scl:getGpio(scl)},link)){
+return {text:"找到 OLED，但没有确认两条独立的信号线和供电。请核对 VCC → 3V3、GND → GND，SDA 和 SCL 分别接两个可输出的 GPIO，例如 D21 和 D22。接好后再让我画"+expression+"。"};
+}
+const label="OLED "+expression;
+const original=editor.value.replace(/\r\n?/g,"\n").trim();
+const preset=peripheralExamples.ranging().source.trim().replace("Wire.begin(21, 22);","Wire.begin("+sda+", "+scl+");");
+// Touch only the stock example or a prior face version of it.
+const routine="void drawDistance(int distance) {";
+const render=mood=>preset.slice(0,preset.indexOf(routine))+
+[routine,"  display.clearDisplay();",
+...faceCommands("display",mood,26).map(s=>"  "+s),
+"  display.setCursor(46, 56);","  display.print(distance);",'  display.print(" mm");',
+"  display.display();","}"].join("\n");
+const keep=preset.includes(routine)&&(original===preset||["笑脸","哭脸","平静脸"].some(m=>original===render(m)));
+const content=keep?render(expression):oledFaceExample(sda,scl,expression).source;
+return {text:"已根据当前 OLED 接线（SDA → GPIO"+sda+"，SCL → GPIO"+scl+"）在本机生成"+expression+"程序。"+
+(keep?"保留测距和电机控制，屏幕上方显示"+expression+"，下方显示距离。":"这是独立的显示示例，填入会替换编辑区程序，可撤销。")+
+"点击「一键填入烧录区」，再点「烧录并运行」。",environment:describeEnvironment(context),code:{label,content}};
+}
 function stepperTarget(question){
 const normalized=question.toLowerCase().replace(/\s+/g,"");
 const speeds=[...normalized.matchAll(/(\d+(?:\.\d+)?)(rad[\/／]s|弧度[\/／每]秒|rpm|转[\/／每]分(?:钟)?)/g)];
@@ -6348,7 +6409,7 @@ if(weight>score){score=weight;known=model;}
 if (known) return {text:known.name + " · " + grades(known) + (known.note ? "\n" + known.note : ""),
 items:known.contacts.length <= 20 ? known.contacts.map(([name]) => assistantPin(known.key,name)) : []};
 if (/滚轮|缩放|适应画布/.test(question)) return {text:"鼠标放在接线画布内，上滚放大、下滚缩小。拖空白处平移，点「适应画布」看全。"};
-return {text:"告诉我项目或器件型号，例如「TB6612FNG 怎么接」。本地指引覆盖小车、天气站、OLED 和信号实验。"};
+return {text:"本地暂时无法完成这个请求。可以先让我「检查接线」或「查看当前画布」。接好 ESP32 和 OLED 后，也可以试试「在屏幕上画一个笑脸」。"};
 }
 
 function assistantProviderContext(context) {
@@ -6519,6 +6580,20 @@ function appendAssistantMessage(role,reply) {
 const message=node("li","","assistant-message");
 message.dataset.role=role;
 message.append(node("p",reply.text));
+if(reply.retryQuestion){
+const retry=node("button","重新提问","assistant-retry");
+retry.type="button";
+retry.onclick=()=>{
+if(assistantQuestion.value.trim()&&assistantQuestion.value!==reply.retryQuestion){
+assistantStatus("输入框已有草稿，请先发送或清空后再重新提问。");
+return;
+}
+assistantQuestion.value=reply.retryQuestion;
+assistantQuestion.focus();
+assistantStatus("已恢复原问题，点击发送重试。");
+};
+message.append(retry);
+}
 if(reply.inventory?.length)message.append(materialList(reply));
 if(reply.items?.length){
 const list=node("ul");
@@ -6574,6 +6649,8 @@ const hints=moduleHints(code,scanLibraries(code));
 return direct({text:"已检查"+(useLast?"上次生成的 ":"编辑区的 ")+context.file+"。点击「实机准备」可核对库来源和实物接线。",items:[...librarySummary(code),...hints.map(s=>"按器件推荐，可选　"+s)]});
 }
 if(onlyCanvas)return direct(canvasSummary());
+const face=oledFaceReply(question,context);
+if(face)return direct(localCheck()||face);
 const motion=constantStepperReply(question,context);
 if(motion)return direct(localCheck()||motion);
 if(flags.check||flags.wiring){
@@ -6705,11 +6782,11 @@ if(warning){pinWarning=warning;code.warning=[warning,code.warning].filter(Boolea
 }
 saveProgram(code);
 }
-appendAssistantMessage("assistant",{...answer,code});
+appendAssistantMessage("assistant",{...answer,code,retryQuestion:offline?question:null});
 if(assistantPanel.hidden)assistantToggle.dataset.newReply="";
 const brief=answer.text+(answer.inventory?.length?"\n"+answer.inventory.map(p=>p.key+" × "+p.qty).join(", "):"")+
 (answer.connections?.length?"\n"+answer.connections.map(l=>l.text||l).join("\n"):"");
-assistantHistory.push({role:"user",content:question},{role:"assistant",content:brief.slice(0,1600)});
+if(!offline)assistantHistory.push({role:"user",content:question},{role:"assistant",content:brief.slice(0,1600)});
 if(assistantHistory.length>12)assistantHistory.splice(0,2);
 assistantStatus("");
 if(code&&shouldWrite&&!offline&&!pinWarning&&!changed&&editor.value===previousCode&&activeDraft===context.identity)writeAssistantCode(code);

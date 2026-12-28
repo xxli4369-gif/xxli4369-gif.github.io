@@ -172,6 +172,41 @@
     const check=/检查|核对|接对|接错|少接|缺线|接好/.test(q);
     return {inventory,code,wiring,env,current,inspect,check};
   }
+  // Only simple requests use the local renderer. Conditions, animations and
+  // requests about other modules still go to the general assistant.
+  function oledFaceReply(question,context){
+    const normalized=question.toLowerCase().replace(/[\s，。！!、,：:~～]/g,"");
+    const face=normalized.match(/微笑表情|微笑的?脸|笑脸|笑容|哭脸|平静脸|🙂|😊|😃|☹️?/u)?.[0];
+    if(!face)return;
+    const remaining=normalized.replace(face,"").replace(/ssd1306|oled|显示屏|屏幕|显示器|小屏|液晶屏|esp32|arduino|创作工作台|工作台|小芯|代码|程序|画布|表情|出现|显示|绘制|生成|添加|改成|变成|换成|直接|填入|写入|烧录|输出|看到|看见|让|帮|请|希望|需要|一个|一张|这块|当前|上面|[我想要给在能把的到上有个张画出写做放加来一下吧点]/g,"");
+    if(remaining)return;
+    const expression=/哭|☹/.test(face)?"哭脸":face==="平静脸"?face:"笑脸";
+    if(!context||context.model!=="esp"||!["arduino","platformio"].includes(context.environment))return;
+    const screens=[...parts.values()].filter(p=>p.model.key==="oled");
+    if(screens.length!==1)return;
+    const board=target.value,screen=screens[0].id,link=circuitGraph();
+    const pins=pad=>Array.from({length:34},(_,n)=>n).filter(n=>getGpio(n)&&link(board,getGpio(n),screen,pad));
+    const data=pins("SDA"),clock=pins("SCL"),sda=data[0],scl=clock[0];
+    if(data.length!==1||clock.length!==1||sda===scl||
+        !busMatch(parts.get(screen),board,{sda:getGpio(sda),scl:getGpio(scl)},link)){
+      return {text:"找到 OLED，但没有确认两条独立的信号线和供电。请核对 VCC → 3V3、GND → GND，SDA 和 SCL 分别接两个可输出的 GPIO，例如 D21 和 D22。接好后再让我画"+expression+"。"};
+    }
+    const label="OLED "+expression;
+    const original=editor.value.replace(/\r\n?/g,"\n").trim();
+    const preset=peripheralExamples.ranging().source.trim().replace("Wire.begin(21, 22);","Wire.begin("+sda+", "+scl+");");
+    // Touch only the stock example or a prior face version of it.
+    const routine="void drawDistance(int distance) {";
+    const render=mood=>preset.slice(0,preset.indexOf(routine))+
+      [routine,"  display.clearDisplay();",
+        ...faceCommands("display",mood,26).map(s=>"  "+s),
+        "  display.setCursor(46, 56);","  display.print(distance);",'  display.print(" mm");',
+        "  display.display();","}"].join("\n");
+    const keep=preset.includes(routine)&&(original===preset||["笑脸","哭脸","平静脸"].some(m=>original===render(m)));
+    const content=keep?render(expression):oledFaceExample(sda,scl,expression).source;
+    return {text:"已根据当前 OLED 接线（SDA → GPIO"+sda+"，SCL → GPIO"+scl+"）在本机生成"+expression+"程序。"+
+      (keep?"保留测距和电机控制，屏幕上方显示"+expression+"，下方显示距离。":"这是独立的显示示例，填入会替换编辑区程序，可撤销。")+
+      "点击「一键填入烧录区」，再点「烧录并运行」。",environment:describeEnvironment(context),code:{label,content}};
+  }
   function stepperTarget(question){
     const normalized=question.toLowerCase().replace(/\s+/g,"");
     const speeds=[...normalized.matchAll(/(\d+(?:\.\d+)?)(rad[\/／]s|弧度[\/／每]秒|rpm|转[\/／每]分(?:钟)?)/g)];

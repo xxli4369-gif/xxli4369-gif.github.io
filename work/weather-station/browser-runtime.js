@@ -28,9 +28,9 @@
 
   function weatherFrameText(commands) {
     const rows = new Map();
-    for (const {kind,y,text} of commands) {
+    for (const {kind,y,text,radius} of commands) {
       if (kind === "text") rows.set(y,(rows.get(y) || "") + text);
-      if (kind === "circle" && rows.has(y - 5)) rows.set(y - 5,rows.get(y - 5) + " °");
+      if (kind === "circle" && radius===3 && rows.has(y - 5)) rows.set(y - 5,rows.get(y - 5) + " °");
     }
     return [...rows.values()].join("\n");
   }
@@ -41,7 +41,7 @@
     svg.setAttribute("viewBox","0 0 128 64");
     svg.setAttribute("preserveAspectRatio","none");
     svg.setAttribute("aria-hidden","true");
-    for (const { kind, x, y, size, text, width, radius, x2, y2, color } of commands) {
+    for (const { kind, x, y, size, text, width, height, radius, x2, y2, color, filled } of commands) {
       const shape = document.createElementNS(ns,kind==="pixel"?"rect":kind);
       const paint=color===0?"black":"currentColor";
       const attributes = kind === "text" ? {
@@ -49,7 +49,8 @@
         textLength: size * 6 * text.length, lengthAdjust:"spacingAndGlyphs", "xml:space":"preserve",
       } : kind === "line" ? { x1:x, y1:y, x2:x2??(x + width), y2:y2??y, stroke:paint } :
         kind==="pixel"?{x,y,width:1,height:1,fill:paint}:
-        { cx:x, cy:y, r:radius, fill:"none", stroke:paint };
+        kind==="rect"?{x,y,width,height,rx:radius,fill:filled?paint:"none",stroke:paint}:
+        { cx:x, cy:y, r:radius, fill:filled?paint:"none", stroke:paint };
       for (const [key,value] of Object.entries(attributes)) shape.setAttribute(key,value);
       if (kind === "text") shape.textContent = text;
       svg.append(shape);

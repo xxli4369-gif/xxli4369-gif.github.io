@@ -29,5 +29,7 @@ body { margin: 0; color: #162235; background: white; font: 15px/1.5 -apple-syste
 .device-spec b{display:block;margin-top:6px}.device-spec p{margin:4px 0}.device-spec a{display:inline-block;color:#0868ce;margin-right:10px}
 .components .component .spec-grade{color:#22629c;font-size:12px}
 
+#studio-workbench :is(.xiaoxin-network button,.assistant-retry){font:inherit;font-weight:600;color:#065dc1;background:transparent;padding:3px 0;border:0;cursor:pointer}
+#studio-workbench :is(.xiaoxin-network button,.assistant-retry):hover{text-decoration:underline}
 #studio-workbench .xiaoxin-network{color:#8a470c;background:#fff6e6;border-radius:8px;padding:8px 10px;margin:0;font-size:13px}
 #studio-workbench .assistant-welcome small{display:block;color:#526784;font-size:12px;line-height:1.55;margin:6px 0}

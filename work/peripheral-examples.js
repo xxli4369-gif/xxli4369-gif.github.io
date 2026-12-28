@@ -26,7 +26,29 @@
       ['Serial1.println("'+title+' #" + String(packet));',"packet = packet + 1;","delay(200);","if (Serial2.available()) {",
        "  Serial.println(Serial2.readString());","} else {",'  Serial.println("No packet");',"}","delay(800);"]);
   }
+  // Emit ordinary Adafruit GFX calls so the on-screen image also works on the board.
+  function faceCommands(display,expression,cy=31){
+    const lines=[],draw=(method,...args)=>lines.push(display+"."+method+"("+args.join(", ")+", SSD1306_WHITE);");
+    draw("drawCircle",64,cy,25);
+    draw("drawCircle",64,cy,24);
+    for(const x of [55,73])draw("fillRoundRect",x-2,cy-9,5,8,2);
+    const mouth=[[-13,4],[-10,8],[-6,11],[0,12],[6,11],[10,8],[13,4]];
+    const y=v=>cy+(expression==="哭脸"?16-v:expression==="平静脸"?8:v);
+    for(let i=1;i<mouth.length;i++){
+      const [a,b]=mouth[i-1],[x,v]=mouth[i];
+      for(const off of [0,1])draw("drawLine",64+a,y(b)+off,64+x,y(v)+off);
+    }
+    return lines;
+  }
+  function oledFaceExample(sda=21,scl=22,expression="笑脸"){
+    return ioExample("smile","OLED "+expression,"点击「烧录并运行」，观察 OLED 屏上的表情。修改绘图坐标后可重新烧录。",
+      [["esp",0,0],["oled",462,147]],
+      espWires("oled",[[getGpio(sda),"SDA"],[getGpio(scl),"SCL"],["3V3","VCC"],["GND-R","GND"]]),
+      displayHeaders,["Wire.begin("+sda+", "+scl+");",...displayInit.slice(1),"screen.clearDisplay();",
+        ...faceCommands("screen",expression),"screen.display();"],["delay(100);"]);
+  }
   const peripheralExamples={
+    smile:()=>oledFaceExample(),
     dyno:()=>ioExample("dyno","电机与齿轮试验台","转动旋钮改变电机转速。可在自由场景试验负载与堵转。",
       [["esp",225,68],["pot10k",-110,50],["drv8833",575,90],["aa4",567,405],["tt",844,42],["resistor220",871,425]],
       [...espWires("pot10k",[["3V3","VCC"],["GND-L","GND"],["D34","SIG"]]),...espWires("drv8833",[["D25","AIN1"],["GND-R","AIN2"],["GND-R","GND"]]),

@@ -274,6 +274,7 @@
     }
     const commands=[], sections={};
     function statement(end=";") {
+      if(end===";"&&take(";"))return; // Empty statement, including while (true);
       if(take("for")){
         need("(");if(!take(";"))statement();
         const start=commands.length,test=peek()===";"?{literal:1}:expression();need(";");
@@ -350,7 +351,7 @@
         if(dimension()!==64)fail("OLED 高度须为 64");need(",");need("&");need("Wire");
         if(take(",")){const sign=take("-")?-1:1;if(sign*dimension()!==-1)fail("此 OLED 使用复位参数 -1");}
         need(")");
-        for (const [key,count] of Object.entries({begin:2,setTextSize:1,setTextColor:[1,2],setCursor:2,getCursorX:0,getCursorY:0,drawLine:5,drawFastHLine:4,drawFastVLine:4,drawCircle:4,drawPixel:3,clearDisplay:0,print:[1,2],println:[1,2],display:0})) functions.set(screen+"."+key,count);
+        for (const [key,count] of Object.entries({begin:2,setTextSize:1,setTextColor:[1,2],setCursor:2,getCursorX:0,getCursorY:0,drawLine:5,drawFastHLine:4,drawFastVLine:4,drawCircle:4,fillCircle:4,drawRect:5,fillRect:5,drawRoundRect:6,fillRoundRect:6,drawPixel:3,clearDisplay:0,print:[1,2],println:[1,2],display:0})) functions.set(screen+"."+key,count);
       } else if (peek()==="const"||peek()==="unsigned"||types.has(peek())) {
         const fixed=take("const");take("unsigned");
         const type=identifier();
@@ -563,10 +564,12 @@
         if(method==="getCursorY")return y;
         if(method==="setTextSize")size=Math.max(1,Math.min(8,Number(a)));
         if(method==="setTextColor")ink=Number(a);
-        if(method.startsWith("draw")){
+        if(method.startsWith("draw")||method.startsWith("fill")){
           graphic=true;
           const [px,py,k,l]=args.map(Number),color=Number(args.at(-1));
-          if(method==="drawCircle")draw({kind:"circle",x:px,y:py,radius:k,color});
+          const filled=method.startsWith("fill");
+          if(method.endsWith("Circle"))draw({kind:"circle",x:px,y:py,radius:Math.max(0,k),color,filled});
+          else if(method.endsWith("Rect"))draw({kind:"rect",x:px,y:py,width:Math.max(0,k),height:Math.max(0,l),radius:args.length===6?Math.max(0,Number(e)):0,color,filled});
           else if(method==="drawPixel")draw({kind:"pixel",x:px,y:py,color});
           else draw({kind:"line",x:px,y:py,color,
             x2:method==="drawFastHLine"?px+k-1:method==="drawFastVLine"?px:k,

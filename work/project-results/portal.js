@@ -226,6 +226,8 @@ if(page==="explore"){
  ["双舵机联动","PCA9685 · 旋钮调角","/create?example=pca9685","pca9685","servo","运动控制"],
  ["无线电机","Wi-Fi · 调速驱动","/create?in=wifi&out=tt","esp","tt","运动控制"],
  ["蓝牙显示屏","BLE · OLED 数值回显","/create?in=ble&out=oled","esp","oled","无线通信"],
+ ["OLED 笑脸","ESP32 · 屏幕绘图","/create?example=smile","esp","oled","基础实验"],
+ ["测距与步进电机","VL53L0X · OLED 距离曲线","/create?example=ranging","vl53l0x","nema17","运动控制"],
  ["步进电机","A4988 · 周期换向","/create?example=stepper","esp","nema17","运动控制"]];
  let category="全部";
  const area=$(".examples"),search=$("#explore input");

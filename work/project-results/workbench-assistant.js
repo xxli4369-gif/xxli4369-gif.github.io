@@ -237,7 +237,7 @@
     if (known) return {text:known.name + " · " + grades(known) + (known.note ? "\n" + known.note : ""),
       items:known.contacts.length <= 20 ? known.contacts.map(([name]) => assistantPin(known.key,name)) : []};
     if (/滚轮|缩放|适应画布/.test(question)) return {text:"鼠标放在接线画布内，上滚放大、下滚缩小。拖空白处平移，点「适应画布」看全。"};
-    return {text:"告诉我项目或器件型号，例如「TB6612FNG 怎么接」。本地指引覆盖小车、天气站、OLED 和信号实验。"};
+    return {text:"本地暂时无法完成这个请求。可以先让我「检查接线」或「查看当前画布」。接好 ESP32 和 OLED 后，也可以试试「在屏幕上画一个笑脸」。"};
   }
 
   function assistantProviderContext(context) {
@@ -408,6 +408,20 @@
     const message=node("li","","assistant-message");
     message.dataset.role=role;
     message.append(node("p",reply.text));
+    if(reply.retryQuestion){
+      const retry=node("button","重新提问","assistant-retry");
+      retry.type="button";
+      retry.onclick=()=>{
+        if(assistantQuestion.value.trim()&&assistantQuestion.value!==reply.retryQuestion){
+          assistantStatus("输入框已有草稿，请先发送或清空后再重新提问。");
+          return;
+        }
+        assistantQuestion.value=reply.retryQuestion;
+        assistantQuestion.focus();
+        assistantStatus("已恢复原问题，点击发送重试。");
+      };
+      message.append(retry);
+    }
     if(reply.inventory?.length)message.append(materialList(reply));
     if(reply.items?.length){
       const list=node("ul");
@@ -463,6 +477,8 @@
       return direct({text:"已检查"+(useLast?"上次生成的 ":"编辑区的 ")+context.file+"。点击「实机准备」可核对库来源和实物接线。",items:[...librarySummary(code),...hints.map(s=>"按器件推荐，可选　"+s)]});
     }
     if(onlyCanvas)return direct(canvasSummary());
+    const face=oledFaceReply(question,context);
+    if(face)return direct(localCheck()||face);
     const motion=constantStepperReply(question,context);
     if(motion)return direct(localCheck()||motion);
     if(flags.check||flags.wiring){
@@ -594,11 +610,11 @@
         }
         saveProgram(code);
       }
-      appendAssistantMessage("assistant",{...answer,code});
+      appendAssistantMessage("assistant",{...answer,code,retryQuestion:offline?question:null});
       if(assistantPanel.hidden)assistantToggle.dataset.newReply="";
       const brief=answer.text+(answer.inventory?.length?"\n"+answer.inventory.map(p=>p.key+" × "+p.qty).join(", "):"")+
         (answer.connections?.length?"\n"+answer.connections.map(l=>l.text||l).join("\n"):"");
-      assistantHistory.push({role:"user",content:question},{role:"assistant",content:brief.slice(0,1600)});
+      if(!offline)assistantHistory.push({role:"user",content:question},{role:"assistant",content:brief.slice(0,1600)});
       if(assistantHistory.length>12)assistantHistory.splice(0,2);
       assistantStatus("");
       if(code&&shouldWrite&&!offline&&!pinWarning&&!changed&&editor.value===previousCode&&activeDraft===context.identity)writeAssistantCode(code);
