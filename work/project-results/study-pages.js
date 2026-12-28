@@ -68,7 +68,7 @@
     const title=lab?"虚拟实验室":"AI 学习中心";
     const noun=lab?"实验":"课程";
     const stage=stageOf(next),family=!lab&&selectedTrack,focused=family&&family.id!=="esp32",feature=next.track&&trackFor(next);
-    area.innerHTML=intro(title,lab?"先观察完整电路，再挑战独立补线。每项实验都能在工作台修改和运行。":family?family.name+" · "+family.model+"　从第一盏灯到综合项目，按顺序学习或直接选择实验。":"选择单片机系列，从看懂引脚、写出第一段程序，到独立完成控制项目。",'<a class="study-progress" href="/profile"><strong>'+count+' / '+pool.length+'</strong> '+(lab?"实验已记录":"自测已通过")+'<progress max="'+pool.length+'" value="'+count+'"></progress></a>')+
+    area.innerHTML=intro(title,lab?"先观察完整电路，再挑战独立补线。每项实验都能在工作台修改和运行。":family?family.name+" · "+family.model+"　从第一盏灯到综合项目，按顺序学习或直接选择实验。":"从 GPIO、定时器和中断学起，逐步掌握嵌入式编程与系统控制。",'<a class="study-progress" href="/profile"><strong>'+count+' / '+pool.length+'</strong> '+(lab?"实验已记录":"自测已通过")+'<progress max="'+pool.length+'" value="'+count+'"></progress></a>')+
     (lab?"":trackBar())+`<section class="study-feature ${lab?"lab-feature":""}">
       <div><span class="kicker">${count===pool.length?"温故知新":state(next).updated?"继续"+noun:count?"下一步":"推荐起点"}　/　${lab?"":feature?feature.name+" · ":stage?"阶段 "+(stage.index+1)+" · ":"拓展 · "}第 ${num(next)} 课</span>
       <h2>${lab?next.lab:next.title}</h2><p>${lab?next.task:next.concept}</p>
@@ -136,7 +136,7 @@
         const active=!selected&&t.textContent===group;
         t.classList.toggle("active",active);t.setAttribute("aria-pressed",active);
       }
-      const haystack=u=>[trackFor(u)?.name,trackFor(u)?.model,u.group,u.title,u.lab,u.concept,u.photo,u.principle,u.hint,u.route,u.formula,stageOf(u)?.title,core.includes(u)?"单片机 MCU":"",u.experiment!==false||u.program?"ESP32 Arduino":"",...(u.objectives||[]),...(u.terms||[]).flat(),...(u.deep||[]).flat()].join(" ").toLowerCase().replaceAll("²","2");
+      const haystack=u=>[trackFor(u)?.name,trackFor(u)?.model,u.group,u.title,u.lab,u.concept,u.photo,u.principle,u.hint,u.route,u.formula,stageOf(u)?.title,core.includes(u)?"单片机 MCU":"",!u.trainer&&(u.experiment!==false||u.program)?"ESP32 Arduino":"",...(u.objectives||[]),...(u.terms||[]).flat(),...(u.deep||[]).flat()].join(" ").toLowerCase().replaceAll("²","2");
       const shown=pool.filter(u=>(selected?selected.lessons.includes(u):group==="全部"||group===u.group||group==="单片机主线"&&core.includes(u)||group==="拓展专题"&&!u.track&&!core.includes(u))
         &&(!subject.value||subject.value===u.group)
         &&(f==="全部难度"||u.level===f||f==="未完成"&&!done(u,lab)||f==="已完成"&&done(u,lab)||f==="已收藏"&&state(u).star||f==="待复习"&&state(u).wrong&&!done(u,false))
@@ -164,6 +164,7 @@
       area.querySelector(".tabs").append(b);
     }
     search.oninput=filter.onchange=render;render();
+    if(!lab)window.studyCoach?.mount({track:family||null,next,account});
   }
   function lesson(u){
     const series=trackFor(u),scope=series?.lessons||ordered.filter(v=>!trackFor(v));
@@ -208,10 +209,10 @@
      <div class="answers">${u.options.map((o,i)=>'<button data-answer="'+i+'"><b>'+"ABC"[i]+'</b>'+o+'</button>').join("")}</div>
      <p class="feedback" role="status">${record.mastered?"上次已通过。"+u.why:""}</p>
      ${(u.quiz||[]).map((x,qi)=>`<section class="study-quiz"><p class="kicker">进阶自测　${qi+1}</p><p>${x.question}</p><div class="answers" data-quiz="${qi}">${x.options.map((o,i)=>'<button type="button" data-extra-answer="'+i+'" data-quiz="'+qi+'"><b>'+"ABC"[i]+'</b>'+o+'</button>').join("")}</div><p class="feedback" data-extra-feedback="${qi}" role="status"></p></section>`).join("")}
-     <div class="tutor"><h2>小芯答疑</h2>
+     <div class="tutor"><h2>课程资料检索</h2>
       <p data-tutor-mode>本机指引 · 按问题检索课程和接线提示</p>
       <form><input aria-label="输入课程问题" placeholder="例如，为什么要串联电阻？" maxlength="500" required><button class="secondary">查找解答</button></form>
-      <label class="online-opt" hidden><input type="checkbox"> 使用在线 AI，发送问题和本课原理</label>
+      <button type="button" data-ask-lesson>向小芯提问 →</button>
       <div class="tutor-reply" role="status"></div></div>
      <div class="tile-actions">${previous?'<a href="'+course(previous)+'">← 上一课</a>':""}<a href="${next?course(next):"/profile"}">${next?"下一课 · "+next.title:"查看学习记录"} →</a></div>
     </article><aside class="study-side">
@@ -261,32 +262,13 @@
     const renderStar=()=>{star.textContent=state(u).star?"★ 已收藏":"☆ 收藏";star.setAttribute("aria-pressed",!!state(u).star)};
     star.onclick=()=>{save(u,{star:!state(u).star});renderStar()};renderStar();
     tutor(u);
+    window.studyCoach?.mount({lesson:u,track:series,next,account});
   }
   function tutor(u){
-    const form=$(".tutor form"),reply=$(".tutor-reply"),online=$(".online-opt input");
-    if(pages)import("/assistant-provider.js?v=public2").then(m=>{
-      if(m.onlineAvailable)$(".online-opt").hidden=false;
-    }).catch(()=>{});
-    else vault.request("/api/assistant/status").then(r=>{
-      if(r.enabled)$(".online-opt").hidden=false;
-    }).catch(()=>{});
-    online.onchange=()=>{
-      form.querySelector("button").textContent=online.checked?"提问":"查找解答";
-      $("[data-tutor-mode]").textContent=online.checked?"在线回答请结合数据手册核对，勿输入个人信息。":"本机指引 · 按问题检索课程和接线提示";
-    };
-    form.onsubmit=async e=>{
+    const form=$(".tutor form"),reply=$(".tutor-reply");
+    form.onsubmit=e=>{
       e.preventDefault();const q=form.querySelector("input").value.trim();if(!q)return;
-      const submit=form.querySelector("button");
-      let fallback="";
-      if(online.checked){
-        submit.disabled=true;reply.textContent="正在查询…";
-        try{
-          const board=u.trainer?trackFor(u).model:"ESP32";
-          const data={question:"学生正在学习《"+u.title+"》。请按"+u.level+"程度讲解，给出一个可验证的小练习，区分网页演示和实物操作。"+u.principle+" 学生提问 "+q,context:{project:u.title,environment:board==="ESP32"?"Arduino IDE":"",model:board==="ESP32"?"esp":"",board}};
-          const result=pages?await (await import("/assistant-provider.js?v=public2")).askOnline(data):await vault.request("/api/assistant/chat","POST",data);
-          if(result.text){reply.textContent=result.text;return}
-        }catch(e){fallback=pages?e.message:"在线服务暂不可用。"}finally{submit.disabled=false}
-      }
+      const fallback="";
       if(/^(?:请问|这里|这个实验|本课|请教我)?(?:怎么接线|如何接线|怎么接|接线|接法)[？?。]*$/.test(q)){
         const wiring=lookup(u.related)||u;
         reply.textContent=fallback+"本机参考 · "+wiring.lab+"\n"+(wiring.hint||wiring.task);

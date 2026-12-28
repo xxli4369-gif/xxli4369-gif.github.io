@@ -90,7 +90,7 @@ async function askDeepSeek(payload) {
   }
 }
 export async function askOnline(payload) {
-  if (!hosted) throw new Error("此站点未配置在线问答。");
+  if (pages && !hosted) throw new Error("此站点未配置在线问答。");
   try {
     return await askDeepSeek(payload);
   } catch {

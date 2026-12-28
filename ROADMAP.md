@@ -4,6 +4,8 @@
 
 ## 已完成基线（2026-12-28）
 
+- [x] AI 学习中心常驻小芯，支持课堂参数、自测讲解、跨页面追问和本机资料检索。15 条路线共享 GPIO 对照实验。使用 `node work/.asset-tools/check-study-coach.mjs` 验证上下文、隐私开关、代码片段、手机布局及课程跳转。
+
 - [x] 小芯按画布实例、当前连线和编辑区程序修改单文件代码，支持对照改动、有限试运行、一次针对错误的在线修正及旧草稿保护。测试 `node work/.asset-tools/check-program-edit.mjs` 使用模拟模型返回，覆盖 3000 条导线、测距、步进控制、上传开关、失败保护和撤销。
 
 - [x] 小芯支持在线连接复检与手动重提，断线时本地生成 ESP32 OLED 简单表情。新增 `/create?example=smile`。回归测试 `node work/.asset-tools/check-oled-face.mjs` 模拟断线与恢复，并检查测距、步进控制、漏接和改接引脚。

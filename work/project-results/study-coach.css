@@ -1,0 +1,90 @@
+/* Interactive GPIO comparison, shared by the family directories. */
+#learn .chip-hero{grid-template-columns:minmax(0,1.05fr) minmax(395px,1fr);gap:clamp(24px,4vw,58px);padding-block:28px}
+.chip-compare{background:#fff;border:1px solid #d8e6f9;border-radius:19px;padding:16px 19px 12px;box-shadow:0 8px 30px #356da10b;min-width:0}
+.chip-compare header,.chip-compare footer,.chip-compare [role=group]{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.chip-compare header strong{font-size:16px}
+.chip-compare [role=group]{background:#f0f4fb;padding:3px;border-radius:10px;gap:0}
+.chip-compare [aria-pressed]{color:#4e627e;border-radius:8px;padding:4px 13px;font-size:13px;font-weight:600}
+.chip-compare [aria-pressed=true]{background:var(--blue);color:white;box-shadow:0 1px 4px #09398426}
+.chip-pair{display:grid;grid-template-columns:1fr 1fr;margin:14px -8px 10px}
+.chip-side{padding:0 12px;min-width:0;text-align:center}
+.chip-side+.chip-side{border-left:1px solid var(--line)}
+.chip-side select{max-width:100%;background:white;font-size:14px;border:0;color:#1f3756;cursor:pointer;font-weight:600;padding:1px}
+.chip-diagram svg{width:100%;height:auto;display:block;color:#6182aa;margin:2px auto;max-width:225px}
+.chip-diagram text{font:14px ui-monospace,monospace;fill:#526884}
+.chip-diagram text:first-of-type{text-anchor:middle}
+.chip-diagram .bulb{stroke:#a2afbf;fill:#d6dfe9;stroke-width:1.5}
+.chip-diagram[data-on=true] .bulb{fill:#ff404c;stroke:#f02437;filter:drop-shadow(0 0 5px #ff445595)}
+.chip-side a,.chip-compare footer button,.coach-explain,.tutor [data-ask-lesson],#learn .feedback button{color:#075fc9;font-weight:550;font-size:13px}
+.chip-registers{border-top:1px solid var(--line);margin-top:9px;padding-top:7px;font-size:13px}
+.chip-registers summary{color:#155bb3;cursor:pointer;font-weight:550}
+.chip-registers section{padding:12px 0;border-bottom:1px solid var(--line)}
+.chip-registers section p{font-size:13px;line-height:1.7;margin-top:5px}
+.chip-registers pre{background:#f6f9fd;border-radius:9px;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;font:12px/1.6 ui-monospace,monospace;margin:8px 0}
+.chip-registers a{color:#065ec9}
+.chip-registers small{display:block;font-size:12px;color:#51657e;margin-top:10px}
+.chip-compare footer{min-height:0;padding-bottom:0;border-top:1px solid var(--line);padding-top:9px;color:#62748c;font-size:12px}
+.chip-side a:hover,.chip-compare footer button:hover,.coach-explain:hover,#learn .feedback button:hover,.coach-answer a:hover{text-decoration:underline}
+#learn .feedback button{margin-left:10px}
+#learn .coach-explain{display:block;margin-top:10px}
+.learning-coach{color:var(--ink);line-height:1.6}
+.learning-pet{position:fixed;z-index:18;display:flex;flex-direction:column;align-items:center;width:70px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;filter:drop-shadow(0 3px 8px #12365518)}
+.learning-pet:active{cursor:grabbing}
+.learning-pet .star-art{background:radial-gradient(ellipse at center,#fff 0%,#ffffffce 40%,transparent 71%)}
+.learning-pet .star-art{height:auto;display:block;width:62px;pointer-events:none;filter:drop-shadow(0 0 3px white);animation:learn-float 4.3s ease-in-out infinite;transform-origin:50% 70%}
+.learning-pet .star-blink{transform-origin:627px 598px;animation:learn-blink 4.9s infinite}
+.learning-pet .star-gaze{transform:translate(var(--dx,0),var(--dy,0));transition:transform .15s}
+.learning-pet span{background:#fff;border:1px solid #d6e4f8;font-size:12px;color:#1856a5;padding:3px 11px;border-radius:18px;font-weight:600}
+.learning-pet:hover span,.learning-pet[data-thinking] span{background:#eff6ff}
+.learning-pet[data-news]:after{content:"";width:9px;height:9px;background:#0971ff;border-radius:50%;position:absolute;top:9px;right:6px}
+@keyframes learn-float{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-5px) rotate(5deg)}}
+@keyframes learn-blink{0%,46%,50%,100%{transform:scaleY(1)}48%{transform:scaleY(.07)}}
+@media(prefers-reduced-motion:reduce){.learning-pet *{animation:none!important}}
+#learning-chat{display:flex;flex-direction:column;position:fixed;z-index:21;left:var(--coach-x);top:var(--coach-y);width:min(416px,100vw - 24px);height:min(636px,100dvh - 28px);padding:16px;background:white;box-shadow:0 15px 70px #112b5024,0 2px 6px #104a9c0b;border:1px solid #dbe6f5;border-radius:22px;font-size:14px}
+#learning-chat header{display:flex;gap:9px;align-items:center}
+#learning-chat header .star-art{width:35px;height:35px}
+#learning-chat header strong{font-size:19px}
+#learning-chat header span{font-size:12px;color:#0b63c8;background:#edf5ff;border-radius:7px;padding:2px 7px}
+#learning-chat header button{font-size:12px;color:#5c6b80;margin-left:auto}
+#learning-chat header [data-close]{font-size:22px;border-radius:50%;background:#f0f4fa;line-height:32px;width:32px;margin-left:2px}
+.coach-context{margin-top:12px;padding:9px 12px;font-size:13px;color:#1558aa;background:#f0f6ff;border-radius:10px;overflow-wrap:anywhere;max-height:22%;overflow:auto}
+.coach-log{scrollbar-gutter:stable;flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:14px 4px 0 1px;min-height:0;overflow-wrap:anywhere}
+.coach-log article{margin:0 0 18px}
+.coach-log p{margin:0;white-space:pre-wrap;line-height:1.85}
+.coach-log .coach-user{width:fit-content;max-width:91%;margin-left:auto;padding:8px 13px;background:#eaf3ff;border-radius:14px 14px 3px 14px}
+.coach-answer small,.coach-pending{color:#627794;font-size:12px}
+.coach-answer a,.coach-answer button,.coach-answer summary{display:block;cursor:pointer;color:#0861ce;font-size:13px;margin-top:8px}
+.coach-answer pre{overflow:auto;max-height:215px;font-size:12px;padding:10px;background:#f5f8fd}
+.coach-warning{font-size:12px;background:#fff6e7;color:#8d490a;padding:7px;border-radius:9px;margin-bottom:8px}
+.coach-warning button{display:inline;margin:0 0 0 6px}
+.coach-tools{display:flex;flex-wrap:wrap;gap:7px;padding:10px 0;border-top:1px solid #e6eef9}
+.coach-tools button{background:#eff5ff;border-radius:9px;color:#065bb8;padding:7px 10px;font-size:13px}
+#learning-chat form{display:flex;align-items:flex-end;border:1px solid #cfdef1;padding:8px;gap:6px;border-radius:14px}
+#learning-chat form:focus-within{border-color:#4795ff;box-shadow:0 0 0 3px #e5f1ff}
+#learning-chat textarea{min-width:0;flex:1;border:none;padding:4px;line-height:1.6;resize:none;outline:0;background:transparent}
+#learning-chat form button{font-size:14px;padding:8px 14px;background:#0667ee;color:#fff;border-radius:10px;font-weight:600}
+.coach-privacy{display:flex;align-items:center;gap:7px;flex-wrap:wrap;color:#526780;font-size:12px;margin-top:8px}
+.coach-privacy small{font-size:11px}
+.coach-privacy label{display:flex;align-items:center;gap:4px;cursor:pointer}
+.coach-privacy input{margin:0;accent-color:#0667ee}
+@media(max-width:870px){
+ #learn .chip-hero{display:grid;grid-template-columns:minmax(0,1fr);gap:22px;padding:22px}
+ #learn .chip-hero h2,#learn .chip-hero p{max-width:100%}
+}
+@media(max-width:650px){
+ #learn .chip-hero{padding:18px;gap:18px}
+ .chip-compare{margin:0 -7px;padding:12px}
+ .chip-side{padding:0 7px}
+ .chip-compare header strong{font-size:14px}
+ .chip-compare [aria-pressed]{padding:5px 11px}
+ .chip-compare footer,.chip-compare footer button,.chip-side a{font-size:12px}
+ .chip-diagram text{font-size:17px}
+ .learning-pet{width:60px}
+ .learning-pet .star-art{width:50px}
+ .learning-pet[aria-expanded=true]{visibility:hidden}
+ #learning-chat{top:calc(var(--coach-top,0px) + 7px);height:calc(var(--coach-height,100dvh) - 14px);left:7px;width:calc(100vw - 14px);padding:12px;overscroll-behavior:contain}
+ #learning-chat textarea{font-size:16px}
+ .coach-tools button{font-size:12px;padding:7px}
+ .coach-privacy{gap:3px 8px}
+}
+@media(max-height:490px){.coach-tools,.coach-privacy small{display:none}.coach-context{padding:4px 8px;margin-top:5px}#learning-chat{padding:9px}#learning-chat textarea{height:35px}}

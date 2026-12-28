@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import {chromium} from "playwright-core";
+import {createDeepSeekAssistant} from "../project-results/deepseek-assistant.mjs";
+const base=process.env.TEST_BASE||"http://127.0.0.1:8789";
+const browser=await chromium.launch({executablePath:process.env.EDGE_PATH||"C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  args:["--disable-gpu"],...(process.env.TEST_PROXY?{proxy:{server:process.env.TEST_PROXY}}:{})});
+const requests=[],messages=[],errors=[];
+const provider=createDeepSeekAssistant({apiKey:"mock",model:"test",request:async(_,opts)=>{
+  const turns=JSON.parse(opts.body).messages;
+  messages.push(turns);
+  const answer={text:"课堂讨论 "+messages.length+" · <img src=x onerror=alert()>",code:{content:"int count = 42;"}};
+  return Response.json({choices:[{message:{content:JSON.stringify(answer)}}]});
+}});
+try{
+  const p=await browser.newPage({viewport:{width:1380,height:880}});
+  const q=s=>p.locator(s),open=async param=>{
+    await p.goto(base+"/learn"+(base.includes("github.io")?"/":"")+param,{waitUntil:"domcontentloaded"});
+    await q(".learning-pet").waitFor();
+  };
+  const answer=q(".coach-answer").last(),close=q("#learning-chat [data-close]"),local=q(".coach-privacy input");
+  const ask=async s=>{
+    await q("#learning-chat textarea").fill(s);await q("#learning-chat form button").click();
+    await q("#learning-chat form button:enabled").waitFor({state:"attached"});
+  };
+  p.setDefaultTimeout(base.includes("github.io")?40000:7000);
+  let broken=false;
+  p.on("pageerror",e=>errors.push(e.message));
+  await p.route("**/api/assistant/chat",async r=>{
+    const data=r.request().postDataJSON();
+    requests.push(data);
+    if(broken)return r.abort();
+    return r.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json:await provider.ask(data,"study")});
+  });
+  await open("");
+  const chips=q(".chip-side select");
+  assert.equal(await chips.first().locator("option").count(),15);
+  assert.match(await q(".chip-side a").first().textContent(),/亮.*1.30/);
+  await q(".chip-registers summary").click();
+  assert.match(await q(".chip-registers pre").last().textContent(),/LED = 1/);
+  await q(".chip-compare [aria-pressed]").first().click();
+  assert.match(await q(".chip-registers pre").last().textContent(),/LED = 0/);
+  await q(".chip-registers summary").click();
+  assert.match(await q(".chip-side a").nth(1).textContent(),/亮.*1.36/);
+  for(const value of await chips.first().locator("option").evaluateAll(nodes=>nodes.map(n=>n.value))){
+    await chips.first().selectOption(value);
+    assert.notEqual(await chips.first().inputValue(),await chips.last().inputValue());
+    assert.doesNotMatch(await q(".chip-pair").innerText(),/undefined|NaN/);
+    assert.equal(await q(".chip-side a[href*='lesson=']").count(),2);
+  }
+  const pet=q(".learning-pet");
+  const drag=await pet.boundingBox();
+  await p.mouse.move(drag.x+25,drag.y+25);await p.mouse.down();
+  await p.mouse.move(115,344,{steps:7});await p.mouse.up();
+  assert.ok((await pet.boundingBox()).x<130);
+  assert.ok(await q("#learning-chat").isHidden());
+  await pet.click();await local.uncheck();await close.click();
+  await q(".chip-compare footer button").click();
+  assert.match(await answer.textContent(),/正向压差/);
+  assert.equal(requests.length,0);
+  await open("?lesson=chip-8051");
+  assert.match(await q(".coach-context").textContent(),/AT89S52/);
+  await q("#learn .dial-box input").fill("20");
+  await q(".side-note textarea").fill("PRIVATE_NOTE");
+  await q(".coach-explain").click();
+  assert.match(await answer.innerText(),/45536/);
+  assert.match(await answer.locator("a").last().getAttribute("href"),/value=20/);
+  await q(".coach-tools button").last().click();
+  assert.ok(await answer.locator("details").count());
+  await local.check();
+  await ask("为什么要除以12？");
+  assert.equal(messages.length,1);
+  const details=JSON.parse(messages[0].at(-1).content);
+  assert.equal(details.study.board,"AT89S52");
+  assert.match(JSON.stringify(details.study),/45536/);
+  assert.ok(!JSON.stringify(requests).includes("PRIVATE_NOTE"));
+  assert.match(messages[0][0].content,/学习中心/);
+  assert.equal(await answer.locator("img").count(),0);
+  assert.match(await answer.locator("pre").textContent(),/count/);
+  await close.click();
+  await q("[data-answer='1']").click();
+  await q("#learn .feedback button").first().click();
+  await q("#learning-chat form button:enabled").waitFor();
+  assert.match(JSON.stringify(requests.at(-1).study),/学生选择12 µs/);
+  assert.equal(requests.at(-1).history.length,2);
+  await p.setViewportSize({width:375,height:812});
+  await open("?track=stm32");
+  await pet.click();
+  assert.match(await q(".coach-log").innerText(),/为什么要除以12/);
+  assert.match(await q(".coach-context").innerText(),/STM32F103/);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.ok(await q("#learning-chat").evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+  broken=true;
+  await ask("STM32 入门先学什么");
+  assert.match(await answer.innerText(),/本机课程参考/);
+  await answer.locator(".coach-warning button").click();
+  assert.equal(await q("#learning-chat textarea").inputValue(),"STM32 入门先学什么");
+  await q("#learning-chat [data-clear]").click();
+  await open("?lesson=stm32-dma");
+  await pet.click();
+  assert.equal(await q(".coach-user").count(),0);
+  await p.keyboard.press("Escape");
+  assert.ok(await q("#learning-chat").isHidden());
+  await p.goto(base+"/",{waitUntil:"domcontentloaded"});
+  assert.equal(await pet.count(),0);
+  assert.deepEqual(errors,[]);
+  console.log("OK: 15 GPIO pairs, pet, class parameters, quiz, contextual chat, private notes, offline mode, history, mobile and home");
+}finally{await browser.close()}
