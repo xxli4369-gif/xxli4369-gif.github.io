@@ -324,6 +324,7 @@
       if(m.lab){
         const u=lookup(m.lab),url=u&&taskUrl(u,m.value);
         if(url)item.append(link("带当前参数做配套实验 →",url));
+        if(u?.trainer)item.append(link("去工作台自主接线编程 →",practice(u,m.value).exercise));
       }
       log.append(item);
       while(log.children.length>20)log.firstElementChild.remove();

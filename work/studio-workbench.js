@@ -451,6 +451,7 @@
     const capability=find("[data-capability]");
     const appearance=find("[data-appearance]");
     const entries=[...models.values()].filter(m=>{
+      if((m.key.startsWith("edu-")||m.key.startsWith("course-"))&&!chipLab)return false;
       const board=!!(m.controller||supportedEnvironments[m.key]);
       if(familyFilter==="主控"&&!board)return false;
       const label=m.category+" "+m.name;
@@ -943,7 +944,7 @@
     const id = target.value && ide.value ? target.value + ":" + ide.value : null;
     if (id === activeDraft) return;
     activeDraft = id;
-    const sample = usesOledDemo() ?
+    const sample = chipLab?.active() ? chipLab.starter : usesOledDemo() ?
       ((target.value === "part-1" && presets[projectType]?.source) || (projectType==="create" ? environments[ide.value].source : sketch)) : environments[ide.value]?.source;
     editor.value = id ? (drafts.get(id) ?? sample) : "";
   }
@@ -987,8 +988,11 @@
     find("[data-programming]").hidden = standAlone;
     find("[data-program-title]").textContent = standAlone ? "信号与声音" : "程序和烧录";
     find("[data-editor-label]").textContent = environment?.file || "工程程序";
-    const demo = usesOledDemo();
-    find("[data-build-tool]").textContent = demo ? "ESP32 仿真 · Arduino 语法子集" : environment?.build || "";
+    const demo = usesOledDemo()||chipLab?.active();
+    const build=find("[data-build-tool]");
+    build.hidden=!environment;
+    build.textContent=usesOledDemo()?"网页仿真 · ESP32 Arduino 语法子集":chipLab?.active()?
+      "网页仿真 · 本课 C 子集，实机需另建工程":environment?"源码模板 · 实机需配置 "+environment.build:"";
     find("[data-weather-settings]").hidden = !demo || !([...parts.values()].some(p=>p.model.key==="dht11") || config?.kind === "weather" || matchesWeather(editor.value));
     find("[data-weather-address]").parentElement.hidden=!(config?.kind === "weather" || matchesWeather(editor.value));
     find("[data-flash]").disabled = !demo;
@@ -1048,6 +1052,7 @@
     const config = firmware.get(target.value);
     if (config?.running && config.readings) delivered.push(...config.readings);
     monitorOutput = delivered.concat(instruments).slice(0,12);
+    chipLab?.update();
     if (config?.running) {
       const status = delivered.length ? "运行中 · OLED 已收到 I²C 显示数据。" :
         "运行中 · 请检查 OLED 的供电、SDA 和 SCL。";
@@ -1195,6 +1200,7 @@
     updateDisplays();
   });
   function flash() {
+    if(chipLab?.active())return chipLab.flash();
     if (!usesOledDemo()) return;
     let config;
     try { config = parseExample(editor.value); }
@@ -1236,6 +1242,11 @@
     updateDisplays();
     if (!config.running) log("运行已停止。");
   });
+  __CHIP_PRACTICE__
+  if(hosted&&window.Academy?.tracks){
+    installCourseModels();
+    if([...query.keys()].every(k=>["exercise","value"].includes(k)))selectCourse(query.get("exercise"),query.get("value"));
+  }
   setupStudio();
   initializeProject();
   setupHardwareGuide();
@@ -1246,6 +1257,7 @@
   resizeCanvas();
   new ResizeObserver(resizeCanvas).observe(scene);
   finishStudio();
+  if(chipLab)fitView();
   restoreProgram();
   setupStage();
   if(hosted)import("/studio-kit.js").then(({mount})=>mount({

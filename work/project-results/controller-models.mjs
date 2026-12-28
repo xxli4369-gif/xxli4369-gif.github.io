@@ -1,6 +1,6 @@
 // Shared by the site builder, the assistant and the workspace. No DOM dependencies.
 export function controllerModels({rows,tables},env={}){
- const compatible={stm:["cube","keil","iar","arm"],pi:["linux","linuxC","linuxCpp"],pico:["pico","micropython","arduino","arm"],
+ const compatible={stm:["cube","keil","iar","arm","cubeclt"],pi:["linux","linuxC","linuxCpp"],pico:["pico","micropython","arduino","arm"],
    esp:["arduino","platformio","espidf","pioEspidf","micropython"],esp8266:["arduino","platformio","micropython"],
    arduino:["arduino","platformio"],nrf:["nrf","zephyr","arm"],arm:["arm","keil","iar"]};
  const layouts=new Map();
@@ -37,7 +37,7 @@ export function controllerModels({rows,tables},env={}){
       const [x,y,edge]=[[4,advance,"left"],[advance,96,"bottom"],[96,100-advance,"right"],[100-advance,4,"top"],[50,50,"right"]][side];
       pin(i,x,y,edge);
     }
-  }else if(count&&/^(TSSOP|SO)/.test(pkg)){
+  }else if(count&&/^(TSSOP|SO|DIP)/.test(pkg)){
     kind="dip";width=168;height=Math.max(134,20*count/2+20);
     pairs.sort((a,b)=>Number(a[0])-Number(b[0]));
     for(let i=0;i<count;i++)pin(i,i<count/2?5:95,9+82*(i<count/2?i:count-i-1)/(count/2-1),i<count/2?"left":"right");
@@ -58,9 +58,20 @@ export function controllerModels({rows,tables},env={}){
   layouts.set(cacheKey,layout);return layout;
  }
  const all=rows.map(([key,name,category,pkg,index,alias,tool,photo,controller,source,variants])=>{
-  if(tool&&!env[key])env[key]=compatible[tool];
+  if(!env[key]){
+    if(/^MSP430/i.test(name))env[key]=["ccs","ew430"];
+    else if(/^PIC32M/i.test(name))env[key]=["xc32"];
+    else if(/^FE310/i.test(name))env[key]=["rv"];
+    else if(/^(RK35|T153|i\.MX (8M Nano|93)|STM32MP)/i.test(name))env[key]=["bsp"];
+    else if(controller&&category.startsWith("RP2040")&&!tool)env[key]=["pico","arm"];
+    else if(/^gd32vf103/i.test(name))env[key]=["nuclei","rv"];
+    else if(/^mimxrt1/.test(key)||/^i\.MX RT1/i.test(name))env[key]=["mcux",...compatible.arm];
+    else if(category.startsWith("Renesas RA")||/^ra[02468]/.test(key)||/^R7FA/i.test(key))env[key]=["fsp",...compatible.arm];
+    else if(key==="stm32f103c8t6")env[key]=[...compatible.stm,"stmduino","platformio"];
+    else if(tool)env[key]=compatible[tool];
+  }
   const layout=makeLayout(index,pkg,key),kind=layout.kind;
-  const note=kind==="cm"?"双连接器逻辑图 · 以官方脚号 1–200 接线":variants?.length?"选择具体封装可直接接线，也可以添加系列卡片":category.startsWith("Renesas RA · ")&&index>=0?"瑞萨数据手册 · 按脚号接线":category.startsWith("GD32 · ")&&index>=0?"兆易创新数据手册 · 按脚号接线":category.includes("KiCad · ")?
+  const note=key==="at89s52"?"Microchip · 40 引脚 PDIP 顶视图":kind==="cm"?"双连接器逻辑图 · 以官方脚号 1–200 接线":variants?.length?"选择具体封装可直接接线，也可以添加系列卡片":category.startsWith("Renesas RA · ")&&index>=0?"瑞萨数据手册 · 按脚号接线":category.startsWith("GD32 · ")&&index>=0?"兆易创新数据手册 · 按脚号接线":category.includes("KiCad · ")?
     (kind==="matrix"||kind==="balls"?"KiCad 端子表 · 按位号接线，布局为示意":"KiCad 封装引脚图"):category.includes("引脚参照")?"参考引脚 · 存储占用与保留脚请核对具体版本":pkg==="QFN"?"乐鑫 QFN 引脚图":kind==="pending"?"引脚待核对 · 可自定义端子":kind==="logical"?"逻辑接线图 · 不表示实物顺序":kind==="matrix"?"逻辑焊盘图 · 依位号接线":kind==="balls"?"焊球坐标图 · 按位号接线":kind==="pi"?"GPIO 排针 · 按物理编号接线":kind==="pico"?"40 针排针图":"ST 封装引脚图";
   return {key,name,category,tags:alias?alias.split(" "):[],...layout,controller:!!controller,extended:true,source,variants,
     diagram:!photo,generated:!!photo,photoSet:photo?"controllers":"",layout:"wide",note,

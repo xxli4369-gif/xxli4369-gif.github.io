@@ -684,9 +684,10 @@
 
   function initializeProject() {
     const preset = presets[projectType] || presets.oled;
-    const installed = new Map(preset.devices.map(([key,x,y,slot]) => [slot||key,addPart(models.get(key),{x,y})]));
+    const installed = new Map(preset.devices.map(([key,x,y,slot,spec]) => [slot||key,addPart(spec?withSpec(models.get(key),spec):models.get(key),{x,y})]));
     preset.slots=installed;
-    for (const [a,ap,b,bp] of preset.wires) {
+    const selfWire=hosted&&!pendingFile&&query.get("solo")==="1"&&!query.has("challenge")&&window.Academy?.lookup(query.get("lab"))?.route;
+    for (const [a,ap,b,bp] of selfWire?[]:preset.wires) {
       wires.push([pins.get(portKey(installed.get(a).id,ap)),pins.get(portKey(installed.get(b).id,bp))]);
     }
     find(".studio-brand small").textContent = preset.brand;

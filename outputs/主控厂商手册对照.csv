@@ -162,3 +162,4 @@
 "RA6M1 QFN64","64","数据手册 · PDF 第 19 页","https://www.renesas.com/en/document/dst/ra6m1-group-datasheet#page=19","http://localhost:8765/create?part=part-9593f88f0e61b5f3"
 "RA8M1 LQFP144","144","数据手册 · PDF 第 21 页","https://www.renesas.com/en/document/dst/ra8m1-group-datasheet#page=21","http://localhost:8765/create?part=part-8aff5d6c7adaeac2"
 "RA8M1 LQFP100","100","数据手册 · PDF 第 22 页","https://www.renesas.com/en/document/dst/ra8m1-group-datasheet#page=22","http://localhost:8765/create?part=part-a1db3618a1601b3d"
+"AT89S52","40","Microchip · AT89S52 PDIP 引脚图","https://ww1.microchip.com/downloads/en/DeviceDoc/doc1919.pdf","http://localhost:8765/create?part=at89s52"

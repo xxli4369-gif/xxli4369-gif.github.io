@@ -557,3 +557,5 @@ body.workbench-page {margin:0;max-width:none;padding:0;background:#fff;}
 #studio-workbench [data-hardware-body] .hw-measure label {margin-block:3px}
 #studio-workbench .hw-measure [aria-live]:empty {display:none}
 
+
+#studio-workbench .hardware-tools [data-build-tool]{grid-column:1/-1;line-height:1.45;overflow-wrap:anywhere;margin-top:-4px}

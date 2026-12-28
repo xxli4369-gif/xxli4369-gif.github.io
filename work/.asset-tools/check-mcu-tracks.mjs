@@ -64,7 +64,7 @@ try{
     await go("learn","?lesson="+id);
     await q(".lesson").waitFor();await fits("html");
     await q(".dial-box input").fill(String(u.dial[2]));
-    await q(".mcu-code a").click();
+    await q(".mcu-code [data-practice]").click();
     await q("dialog.trainer[open]").waitFor();
     await fits(".trainer");
     assert.equal(await q("#tr-value").inputValue(),String(u.dial[2]));

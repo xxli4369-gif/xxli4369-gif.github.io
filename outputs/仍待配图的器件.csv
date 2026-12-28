@@ -5732,3 +5732,4 @@
 "stm32l552zetxq","STM32L552ZETxQ","STM32 · STM32L5 · LQFP144","示意图","144","供电检查","http://localhost:8765/create?library=stm32l552zetxq"
 "stm32wb35ccuxa","STM32WB35CCUxA","STM32 · STM32WB · UFQFPN48","示意图","48","资料参考","http://localhost:8765/create?library=stm32wb35ccuxa"
 "stm32wb35ceuxa","STM32WB35CEUxA","STM32 · STM32WB · UFQFPN48","示意图","48","资料参考","http://localhost:8765/create?library=stm32wb35ceuxa"
+"at89s52","AT89S52","Microchip · 51 单片机","示意图","40","待核实","http://localhost:8765/create?library=at89s52"

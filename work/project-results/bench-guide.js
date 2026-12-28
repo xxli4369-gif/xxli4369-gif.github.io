@@ -45,7 +45,7 @@ window.attachBenchGuide=function({root,query,serialize,owner,monitorSnapshot,tog
 
   if(fresh&&query.has("trainer")&&serialize().type==="create"&&
     [...query.keys()].every(k=>["trainer","value"].includes(k))){
-    import("/mcu-tracks.js").then(()=>{
+    Promise.resolve().then(()=>{
       const lesson=lookup(query.get("trainer"));
       if(lesson?.trainer)openPeripheralLab(lesson,query.get("value"),header,owner);
     }).catch(()=>header.after(mount("div","experiment-strip","外设实验加载失败，请刷新重试。")));
@@ -62,9 +62,15 @@ window.attachBenchGuide=function({root,query,serialize,owner,monitorSnapshot,tog
   const useTask=fresh&&!challenge&&task?.program&&task.related===base.id&&
     !["cloud","handoff","project","rules"].some(k=>query.has(k))&&initial.ide==="arduino";
   const u=useTask?{...task,watch:task.task,task:task.concept,hint:base.hint}:base;
-  if(useTask){
+  const solo=fresh&&!challenge&&query.get("solo")==="1"&&initial.ide==="arduino";
+  if(useTask&&!solo){
     const editor=q("[data-sketch]");
     editor.value=Academy.practice(task,query.get("value")).code;
+    editor.dispatchEvent(new Event("input",{bubbles:true}));
+  }
+  if(solo){
+    const editor=q("[data-sketch]");
+    editor.value="void setup() {\n  // 初始化引脚和外设\n}\n\nvoid loop() {\n  // 读取输入并控制输出\n}";
     editor.dispatchEvent(new Event("input",{bubbles:true}));
   }
   if(challenge){
@@ -75,7 +81,7 @@ window.attachBenchGuide=function({root,query,serialize,owner,monitorSnapshot,tog
   header.after(strip);const status=strip.querySelector("span");
   const dialog=mount("dialog","experiment-manual",`<header><a href="${course(u)}" target="_blank" rel="noopener">第 ${Academy.ordered.findIndex(v=>v.id===u.id)+1} 课 · 查看原理 ↗</a><button aria-label="关闭实验手册" data-back>×</button></header>
     <h2>${u.lab}</h2><p>${u.task}</p>
-    <section><h3>01　${challenge?"补上缺失的导线":"核对接线"}</h3>
+    <section><h3>01　${solo?"自行连接器件":challenge?"补上缺失的导线":"核对接线"}</h3>
     <p data-circuit></p><details><summary>查看排查提示</summary><p>${u.hint}</p><ul></ul></details></section>
     <section><h3>02　烧录并运行</h3><p data-runtime></p><p>${u.watch}</p></section>
     <section><h3>03　记录观察</h3><p class="lab-readings"></p>

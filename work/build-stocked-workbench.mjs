@@ -102,6 +102,7 @@ const forBrowser = originalModels.map((model) => ({
   contacts:model.contacts.map(([name,x,y,...rest]) => [name,Number(x.toFixed(2)),Number(y.toFixed(2)),...rest]),
 }));
 const [logic,projectsUI,studioCss] = await Promise.all(["creation-engine.js","creation-studio.js","creation.css"].map(file=>readFile(join(work,file),"utf8")));
+const chipPractice=await readFile(join(work,"chip-practice.js"),"utf8");
 const runtime=await readFile(join(work,"peripheral-runtime.js"),"utf8");
 const remote=await readFile(join(work,"remote-inputs.js"),"utf8");
 const examples=await readFile(join(work,"peripheral-examples.js"),"utf8");
@@ -113,8 +114,16 @@ const assistantPlans=await readFile(join(work,"project-results","assistant-plans
 const [star,petRuntime,petCss]=await Promise.all(["star.svg","pet.js","pet.css"].map(file=>readFile(join(work,"assistant",file),"utf8")));
 const inputRows=records.concat(st.map(name=>[name,"STM32","ST 封装配置"]),packedDevices.flatMap(([vendor,list])=>list.map(n=>[n,vendor,"芯片"])));
 const {rows,tables,coverage}=await compileControllers(frontModels,inputRows,leads);
+// AT89S52, Microchip datasheet, 40-pin PDIP (top view).
+if(!rows.some(([key])=>key==="at89s52")){
+  const port=n=>Array.from({length:8},(_,i)=>"P"+n+"."+i);
+  const pins=[...port(1),"RST",...port(3),"XTAL2","XTAL1","GND",...port(2),"PSEN","ALE","EA",...port(0).reverse(),"VCC"];
+  const index=tables.push(pins.map((pin,i)=>(i+1)+"="+pin).join("|"))-1;
+  rows.push(["at89s52","AT89S52","Microchip · 51 单片机","DIP40",index,"8051 MCS-51 89S52","",false,true,["https://ww1.microchip.com/downloads/en/DeviceDoc/doc1919.pdf","Microchip · AT89S52 PDIP 引脚图"]]);
+}
 const pack={rows,tables};
-const extraModels=controllerModels(pack);
+const profileMap={...boardEnvironments};
+const extraModels=controllerModels(pack,profileMap);
 const allParts=[...frontModels,...extraModels];
 if(new Set(allParts.map(m=>m.key)).size!==allParts.length)throw Error("Controller key collision");
 for(const m of extraModels){
@@ -128,6 +137,7 @@ await writeFile(join(targetDir,"controllers.js"),"window.chipControllers="+JSON.
 const script = source
   .replace("__CONTROLLER_FACTORY__",()=>controllerModels.toString())
   .replace("__CREATION_ENGINE__",()=>[stageBridge.replace(/^ +/gm,""),logic.replace(/^ +/gm,""),runtime.replace(/^ +/gm,""),remote,examples.replace(/^ +/gm,"")].join("\n"))
+  .replace("__CHIP_PRACTICE__",()=>chipPractice)
   .replace("__CREATION_STUDIO__",()=>projectsUI.replace(/^ +/gm,""))
   .replace("__SKETCH__",()=>oledSketch)
   .replace("__WEATHER_SKETCH__",()=>JSON.stringify(weatherSketch))
@@ -173,7 +183,7 @@ await Promise.all(projects.map(async ([kind,preview,siteFile]) => {
   const fragment = output.replace('data-default-project="oled"', 'data-default-project="' + kind + '"');
   const hosted = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1"><title>芯创工坊 · 电子仿真工作台</title>' +
-    '<link rel="icon" type="image/svg+xml" href="/brand.svg"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/stage.css"><link rel="stylesheet" href="/world.css"><link rel="stylesheet" href="/academy.css"><link rel="stylesheet" href="/studio-kit.css"></head><body class="workbench-page"><!--vault-init--><script src="/vault.js"></script><script src="/academy.js"></script><script src="/bench-guide.js"></script><script src="/controllers.js"></script><script src="/library-index.js" defer></script>' +
+    '<link rel="icon" type="image/svg+xml" href="/brand.svg"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/stage.css"><link rel="stylesheet" href="/world.css"><link rel="stylesheet" href="/academy.css"><link rel="stylesheet" href="/studio-kit.css"></head><body class="workbench-page"><!--vault-init--><script src="/vault.js"></script><script src="/academy.js"></script><script src="/mcu-tracks.js"></script><script src="/bench-guide.js"></script><script src="/controllers.js"></script><script src="/library-index.js" defer></script>' +
     full.replace('data-default-project="oled"', 'data-default-project="' + kind + '" data-live-web') +
     '<script type="module" src="/publish.js"></script><script type="module" src="/assistant-provider.js"></script></body></html>';
   if (previewEnabled) await writeFile(join(viz,preview),fragment,"utf8");
@@ -188,7 +198,7 @@ const aliases=new Set(frontModels.flatMap(m=>[m.name,m.indexName].filter(Boolean
 const gaps=records.concat(st.map(name=>[name,"STM32 官方引脚配置","ST 开放引脚数据"]),
   packedDevices.flatMap(([vendor,names])=>names.map(name=>[name,vendor,"厂商器件支持包"])))
   .filter(([name])=>!aliases.has(normalizedName(name)));
-const grade=m=>specs[m.key]?.diode||specs[m.key]?.photodiode||specs[m.key]?.referenceVoltage?specs[m.key].label:specs[m.key]?.logic?"逻辑仿真":specs[m.key]?.electronic?"直流近似":specs[m.key]?.meter?"自由场景测流":specs[m.key]?.thermal?"模拟测温":m.interactive?"限定行为仿真":m.contacts.length?"仅接线":m.variants?.length?"选择具体封装后可接线":m.kind==="pending"?"可手填引脚":"仅摆放";
+const grade=m=>m.key==="at89s52"||m.key==="stm32f103c8t6"?"接线与课程外设仿真":specs[m.key]?.diode||specs[m.key]?.photodiode||specs[m.key]?.referenceVoltage?specs[m.key].label:specs[m.key]?.logic?"逻辑仿真":specs[m.key]?.electronic?"直流近似":specs[m.key]?.meter?"自由场景测流":specs[m.key]?.thermal?"模拟测温":m.interactive?"限定行为仿真":m.contacts.length?"仅接线":m.variants?.length?"选择具体封装后可接线":m.kind==="pending"?"可手填引脚":"仅摆放";
 const table=[
   ["器件名称","类别","当前能力","接点数","备注或来源"],
   ...frontModels.map(m=>[m.name,m.category,grade(m),m.contacts.length,(m.card?"待配图":"正面生成图")+(m.note?" · "+m.note:"")]),
@@ -198,6 +208,16 @@ const csv=rows=>"\ufeff"+rows.map(row=>row.map(field=>'"'+String(field).replace(
 await writeFile(join(reportDir,"器件手册覆盖清单.csv"),csv(specRows),"utf8");
 await writeFile(join(reportDir,"待核实的器件.csv"),csv([["器件编号","器件名称","目录类别","接点数","需要核实"],...allParts.filter(m=>!specs[m.key]).map(m=>[m.key,m.name,m.category,m.contacts.length,
   m.category.startsWith("待核对")?"核对是否为硬件、别名或软件库名称":m.variants?.length?"选择具体封装并确认对应手册":"确认厂商、完整订货号、载板版本和测试条件"])]),"utf8");
+const environmentRows=Object.entries(environments).map(([id,env])=>{
+  const targets=allParts.filter(m=>profileMap[m.key]?.includes(id));
+  if(!targets.length)throw Error("开发环境未关联主控 "+id);
+  return [env.name,env.language,env.file,targets.length,targets.slice(0,3).map(m=>m.name).join(" / "),
+    ["arduino","platformio"].includes(id)?"仅 ESP32 30 针开发板支持 Arduino 子集":"仅编写和导出源码",env.build];
+});
+await writeFile(join(reportDir,"开发环境覆盖清单.csv"),csv([
+  ["开发环境或工具链","语言","源码模板","关联条目数（含封装与系列）","示例主控","网页执行范围","实机环境（需另配置）"],
+  ...environmentRows
+]),"utf8");
 await writeFile(join(reportDir,"器件覆盖与缺口.csv"),csv(table),"utf8");
 const columns=["系列","文档型号","网站编号","接点数","外观及说明","可选接线封装数","打开"];
 const auditRows=coverage.map(([family,name,key])=>{

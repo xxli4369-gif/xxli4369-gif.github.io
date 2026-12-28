@@ -80,6 +80,7 @@
   }
 
   function checkPresetWiring(preset) {
+    if(chipLab&&preset===presets.create)return chipLab.reply("检查接线");
     const linked = circuitGraph();
     const boards = [...parts.values()];
     const available = (slot) => {
@@ -475,6 +476,8 @@
   }
   function resolveAssistantReply(question,context){
     const flags=assistantIntent(question);
+    if(chipLab&&/检查|哪里|错误|纠错|不亮|不转|接线|提示|下一步|参考程序|参考代码|生成代码|写代码|怎么接|烧录|实验诊断/.test(question))
+      return {flags,plan:null,answer:chipLab.reply(question)};
     const plan=requestPlan(question,flags);
     const current=[...parts.values()];
     if(question.startsWith("请按当前画布接线和原需求生成可在网页运行的 Arduino 代码")){
@@ -575,6 +578,9 @@
           assistantStatus("小芯正在分析项目…");
           let reference=plan&&!plan.remote?{name:plan.name,matched:!!verified,parts:planDevices(plan),
             connections:planWiring(followCanvasPins(plan)).map(l=>l.state+" "+l.text)}:undefined;
+          if(chipLab){
+            reference={name:chipLab.u.lab,matched:false,parts:[],connections:[chipLab.update(),chipLab.u.formula,"当前为课堂外设模型，LAB_ 为教学配置，非完整实机固件。"]};
+          }
           if(context?.model==="esp"&&[...parts.values()].some(p=>p.model.key==="nema17")){
             const motion=stepperTarget(question);
             reference??={name:"当前画布",matched:false,parts:[],connections:[]};
@@ -640,6 +646,9 @@
             code.review=(answer.repaired?"已自动修正一次 · ":"")+(parseExample(code.content).kind==="sketch"?"网页短时试运行通过":"内置程序预检通过")+
               (previousCode.trim()?" · "+sourceChangeSummary(previousCode,code.content):"");
           }
+        }else if(chipLab?.active()){
+          try{chipLab.compile(code.content);code.review="本课配置检查通过，运行前请检查接线。"}
+          catch(e){code.warning=code.incompatible=e.message}
         }else code.warning="请下载后在对应的开发环境验证，网页不运行此语言或板型。";
         if(code.identity===activeDraft&&!changed){
           const warning=hwChecks(code).issues[0];

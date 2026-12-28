@@ -153,7 +153,7 @@
         <span class="tile-state">${done(u,lab)?lab?"已记录 ✓":"已通过 ✓":!lab&&state(u).star?"已收藏":u.minutes+" 分钟"}</span></div>
         <div class="tile-body"><div><h3><a href="${lab?launch(u):course(u)}">${lab?u.lab:u.title}</a></h3>
         <p>${lab?u.task:u.concept}</p></div>${artwork(u)}</div>
-        <div class="tile-actions">${lab?'<a href="'+launch(u)+'">跟做实验 →</a><a href="'+launch(u,true)+'">缺线挑战</a><a href="'+course(u)+'">原理</a>':'<a href="'+course(u)+'">学习本课 →</a>'+(u.trainer?'<a href="'+practice(u).url+'">工作台实验 →</a>':u.program?'<a href="'+practice(u).url+'">运行示例</a>':u.scene?'<a href="'+u.scene+'">三维试飞 →</a>':u.experiment===false?(lookup(u.related)?'<a href="'+launch(lookup(u.related))+'">相关实验</a>':'<a href="/lab">虚拟实验室</a>'):'<a href="'+launch(u)+'">进入实验</a>')}</div>
+        <div class="tile-actions">${lab?'<a href="'+launch(u)+'">跟做实验 →</a><a href="'+launch(u,true)+'">缺线挑战</a><a href="'+course(u)+'">原理</a>':'<a href="'+course(u)+'">学习本课 →</a>'+(u.trainer?'<a href="'+practice(u).exercise+'">自主接线编程 →</a>':u.program?'<a href="'+practice(u).url+'">运行示例</a>':u.scene?'<a href="'+u.scene+'">三维试飞 →</a>':u.experiment===false?(lookup(u.related)?'<a href="'+launch(lookup(u.related))+'">相关实验</a>':'<a href="/lab">虚拟实验室</a>'):'<a href="'+launch(u)+'">进入实验</a>')}</div>
         </article>`}).join("");
       if(!shown.length)empty(listing,"没有匹配的"+noun+"，可以更换关键词或筛选条件。","重置筛选",()=>{search.value="";filter.selectedIndex=0;area.querySelector(".tabs button").click()});
     }
@@ -174,17 +174,19 @@
     document.title=u.title+" · 芯创工坊";
     save(u,{visited:true});
     const related=u.experiment===false&&u.related?lookup(u.related):null;
-    const labPanel=u.trainer?`<div class="lab-card">${artwork(u)}<span class="kicker">${series.model} · 外设行为仿真</span><h2>${u.lab}</h2><p>${u.task}</p><a class="primary" data-practice>进入工作台实验 →</a><a class="secondary" href="${routeFor(series)}">本系列目录 · ${index+1} / ${scope.length}</a></div>`:u.program?`<div class="lab-card">${artwork(u)}<span class="kicker">ESP32 · Arduino</span><h2>${u.lab}</h2><p>${u.task}</p><a class="primary" data-practice>带入工作台 →</a></div>`:u.scene
+    const linkedLab=u.route?u:related?.route?related:null;
+    const solo=linkedLab?launch(linkedLab)+"&solo=1"+(u.program?"&practice="+u.id:""):"/create";
+    const labPanel=u.trainer?`<div class="lab-card">${artwork(u)}<span class="kicker">${series.model} · 外设行为仿真</span><h2>${u.lab}</h2><p>${u.task}</p><a class="primary" data-exercise>自主接线编程 →</a><a class="secondary" data-practice>快速预演</a><a class="secondary" href="${routeFor(series)}">本系列目录 · ${index+1} / ${scope.length}</a></div>`:u.program?`<div class="lab-card">${artwork(u)}<span class="kicker">ESP32 · Arduino</span><h2>${u.lab}</h2><p>${u.task}</p><a class="primary" href="${solo}">自主接线编程 →</a><a class="secondary" data-practice>运行示例 →</a></div>`:u.scene
       ? `<div class="lab-card">${artwork(u)}<span class="kicker">三维实验　${num(u)}</span><h2>${u.lab}</h2><p>${u.task}</p>
-         <a class="primary" data-trial href="${u.scene}">进入六桨试飞 →</a>${u.source?`<a class="secondary" href="${u.source[1]}" target="_blank" rel="noopener noreferrer">${u.source[0]} ↗</a>`:""}</div>`
+         <a class="primary" data-trial href="${u.scene}">进入六桨试飞 →</a><a class="secondary" href="/create">自由搭建电路 →</a>${u.source?`<a class="secondary" href="${u.source[1]}" target="_blank" rel="noopener noreferrer">${u.source[0]} ↗</a>`:""}</div>`
       : u.experiment===false
-      ? `<div class="lab-card">${artwork(u)}<span class="kicker">专业专题　${num(u)}</span><h2>${u.lab}</h2><p>${u.task}</p>${related?`<a class="primary" href="${launch(related)}">相关实验 · ${related.lab} →</a>`:""}<a class="secondary" href="/lab">打开虚拟实验室 →</a></div>`
+      ? `<div class="lab-card">${artwork(u)}<span class="kicker">专业专题　${num(u)}</span><h2>${u.lab}</h2><p>${u.task}</p>${related?`<a class="primary" href="${launch(related)}">相关实验 · ${related.lab} →</a>`:""}<a class="secondary" href="${solo}">自主接线编程 →</a></div>`
       : `<div class="lab-card">${artwork(u)}<span class="kicker">配套实验　${num(u)}</span><h2>${u.lab}</h2><p>${u.task}</p>
-      <a class="primary" href="${launch(u)}">进入工作台　→</a>
+      <a class="primary" href="${solo}">自主接线编程 →</a><a class="secondary" href="${launch(u)}">跟做实验 →</a>
       <a class="secondary" href="${launch(u,true)}">尝试缺线挑战</a></div>`;
     area.innerHTML=`<div class="study-crumb"><a href="/learn">← AI 学习中心</a>　/　${u.trainer?'<a href="'+routeFor(series)+'">'+series.name+'</a>':stage?'<a href="/learn?stage='+(stage.index+1)+'">阶段 '+(stage.index+1)+' · '+stage.title+'</a>':u.group}　/　第 ${num(u)} 课</div>
     <div class="study-columns"><article class="lesson">
-     <div class="tile-line"><span class="kicker">${u.level}　·　约 ${u.minutes} 分钟</span>${u.trainer?'<a class="mobile-launch" data-practice>工作台实验 →</a>':u.scene?'<a class="mobile-launch" data-trial href="'+u.scene+'">三维试飞 →</a>':u.experiment===false?'<a class="mobile-launch" href="/lab">虚拟实验室 →</a>':'<a class="mobile-launch" href="'+launch(u)+'">动手实验 →</a>'}</div>
+     <div class="tile-line"><span class="kicker">${u.level}　·　约 ${u.minutes} 分钟</span>${u.trainer?'<a class="mobile-launch" data-exercise>自主实验 →</a>':u.scene?'<a class="mobile-launch" data-trial href="'+u.scene+'">三维试飞 →</a>':u.experiment===false?'<a class="mobile-launch" href="/lab">虚拟实验室 →</a>':'<a class="mobile-launch" href="'+launch(u)+'">动手实验 →</a>'}</div>
      <h1>${u.title}</h1><p class="lead">${u.concept}</p>
      ${u.id==="mcu-boards"?'<div class="study-actions">'+tracks.map(v=>'<a href="'+routeFor(v)+'">'+v.name+' →</a>').join("")+'</div>':""}
      ${u.objectives?.length?`<section class="study-goals"><h2>你将学会</h2><ul>${u.objectives.map(x=>'<li>'+x+'</li>').join("")}</ul></section>`:""}
@@ -202,7 +204,7 @@
         <circle id="curve-dot" fill="#0964df" stroke="white" stroke-width="2.5" r="5.7"/>
       </svg><figcaption><span>${min} ${suffix}</span><span>${label} →</span><span>${max} ${suffix}</span></figcaption></figure>
       ${u.sceneAngle?'<div class="study-actions"><a class="primary" data-trial></a></div>':""}</section>
-     ${u.trainer?`<section class="mcu-code"><h2>工作台实验 · ${u.trainer.signal}</h2><p>${u.hint}</p><pre><code></code></pre><p>随滑块更新配置示意。工作台按本课外设模型运行，不编译完整固件。</p><a class="primary" data-practice>带入参数做实验 →</a></section>`:u.program?`<section class="mcu-code"><h2>动手写程序</h2><p>${u.task}</p><pre><code></code></pre><a class="primary" data-practice>带入工作台 →</a></section>`:""}
+     ${u.trainer?`<section class="mcu-code"><h2>工作台实验 · ${u.trainer.signal}</h2><p>${u.hint}</p><pre><code></code></pre><p>随滑块更新配置示意。工作台按本课外设模型运行，不编译完整固件。</p><a class="secondary" data-practice>快速预演</a> <a class="primary" data-exercise>去工作台接线编程 →</a></section>`:u.program?`<section class="mcu-code"><h2>动手写程序</h2><p>${u.task}</p><pre><code></code></pre><a class="primary" data-practice>带入工作台 →</a></section>`:""}
      ${u.example?`<section class="study-example"><h2>例题拆解</h2><h3>${u.example.title}</h3><ol>${u.example.steps.map(s=>'<li>'+s+'</li>').join("")}</ol><p class="example-result"><strong>结论</strong>　${u.example.result}</p></section>`:""}
      ${u.pitfalls?.length?`<section class="study-pitfalls"><h2>常见误区</h2><ul>${u.pitfalls.map(x=>'<li>'+x+'</li>').join("")}</ul></section>`:""}
      <h2>随堂自测</h2><p>${u.question}</p>
@@ -234,6 +236,7 @@
         const exercise=practice(u,v);
         $(".mcu-code code").textContent=exercise.code;
         for(const a of area.querySelectorAll("[data-practice]"))a.href=exercise.url;
+        for(const a of area.querySelectorAll("[data-exercise]"))a.href=exercise.exercise;
       }
       $("#prediction").textContent=compute(v);$("#setting").textContent=dial.value+" "+suffix;
       if(u.sceneAngle)for(const link of all("[data-trial]")){
@@ -302,10 +305,10 @@
     const recordsBox=$(".study-records");
     if(!records.length)empty(recordsBox,"还没有学习记录，从第一个实验开始吧。","进入虚拟实验室","/lab");
     for(const u of records){
-      const d=state(u),tags=[d.goalMet&&"达标练习通过",d.star&&"已收藏",d.wrong&&"待复习",d.mastered&&"自测通过",d.passed&&"实验已记录"].filter(Boolean);
+      const d=state(u),tags=[d.handsOn?"自主实验达标":d.goalMet&&"达标练习通过",d.star&&"已收藏",d.wrong&&"待复习",d.mastered&&"自测通过",d.passed&&"实验已记录"].filter(Boolean);
       const item=el("section");item.innerHTML=`<div class="tile-line"><span class="number">${num(u)}</span><h3><a href="${course(u)}">${u.track?trackFor(u).name+" · ":""}${u.title}</a></h3><span>${date(d.updated)}</span></div>
       <p>${tags.join("　·　")||"已浏览"}</p>${d.note?"<p>笔记　"+esc(d.note)+"</p>":""}${d.observation?"<p>观察　"+esc(d.observation)+"</p>":""}
-      ${d.sample?"<p>采样　"+esc(d.sample)+"</p>":""}<a href="${u.trainer?practice(u,d.setting).url:u.scene||launch(u)}">${u.lab} →</a>`;
+      ${d.sample?"<p>采样　"+esc(d.sample)+"</p>":""}<a href="${u.trainer?practice(u,d.setting).exercise:u.scene||launch(u)}">${u.lab} →</a>`;
       recordsBox.append(item);
     }
     const reviewKey="xinchuang.review.v1."+(account?.id||"visitor");

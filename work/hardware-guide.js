@@ -275,6 +275,10 @@
   function hwSetupText(code){
     const env=environments[code.environment];
     return hwGet({
+      lesson:"课程程序只驱动理想外设。请先切换到目标芯片的实机环境，配置时钟、端口、启动文件和外设，再将课堂参数移入工程。LAB_ 参数仅在本课生效。",
+      c51:"在 µVision 安装 C51 工具，选择 AT89S52，按实际晶振设置 Xtal，勾选 Create HEX File。烧录还需兼容 AT89S52 的编程器。",
+      sdcc:"选择 MCS-51 端口，使用 sdcc -mmcs51 main.c 生成 IHX。需要 HEX 时可用 packihx 转换，核对器件头文件。",
+      cube:"在 STM32CubeIDE 中选择准确的芯片与封装，配置时钟、引脚、调试接口并生成工程。把应用逻辑移入 USER CODE 区后编译。",
       arduino:"在 Arduino IDE 的开发板管理器安装对应核心，再在库管理器搜索下方库名，并接受所需依赖。",
       platformio:"请在 PlatformIO Registry 按库名和作者核实对应软件包，将依赖写入 platformio.ini 的 lib_deps。Arduino 库名可能不同于包标识。",
       micropython:"先确认 MicroPython 端口和固件版本，在 Thonny 中选择对应解释器。用 REPL 测试导入，缺少的驱动需复制到板上。",
@@ -306,6 +310,11 @@
     addProbe(body,code,refresh.kind==="probe"?refresh.message:"");
     addMeasurements(body,code,devices,refresh.kind==="calibration"?refresh.message:"");
     section("开发环境",[hwSetupText(code)]);
+    const alternatives=(supportedEnvironments[code.model]||[]).filter(k=>k!==code.environment);
+    if(alternatives.length)section("可切换的环境 · 每项单独保留草稿",alternatives.map(k=>{
+      const e=environments[k];
+      return e.name+"　·　"+e.file+"　·　"+(k==="lesson"?"本课仿真":code.model==="esp"&&["arduino","platformio"].includes(k)?"网页仿真子集":"源码模板");
+    }));
     section("需要安装 · "+libs.install.size,libs.install.size?format(libs.install):["当前文件未识别到明确需另装的库。"]);
     section("需核对来源",format(libs.verify),"hw-alert");
     section("小芯补充的依赖 · 待核对",format(libs.suggested));

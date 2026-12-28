@@ -60,7 +60,7 @@
       "切换输出位，比较引脚电平和灯的亮灭。",["输出位",0,1,1,0,""],
       "亮灯电流 ≈ ("+volts+" − 2) V ÷ "+(low?2.2:1)+" kΩ",
       code|| (v=>output+"  ·  "+pin+" ← "+v),
-      v=>({duty:v,light:low?1-v:v,reading:((low?1-v:v)*(volts-2)/(low?2.2:1)).toFixed(2)+" mA",detail:pin+" = "+v+" · "+(v===+low?"亮":"灭")}),
+      v=>({duty:v,light:low?1-v:v,reading:((low?1-v:v)*(volts-2)/(low?2.2:1)).toFixed(2)+" mA",detail:pin+" = "+v+" · "+(v!==+low?"亮":"灭")}),
       ["按图接线，怎样让灯亮？",["输出 0","输出 1","断开导线"],low?0:1,low?"让阴极电位低于阳极，电流才能流过电阻和 LED。":"阳极侧需要高电平，同时必须有通向地的回路。"],
       {signal:pin,quiz:{question:"要把亮灯电流减小，其他条件不变如何操作？",options:["减小串联电阻","增大串联电阻","短接电阻"],correct:1,why:"压差近似不变时，电阻增大会使电流减小。"}});
   }
