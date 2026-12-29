@@ -1368,7 +1368,14 @@
     root,query,editor,models,parts,wires,pins,serialize,checked,restore,refresh,fitView,monitorSnapshot,
     camera,world,scene,addModel,addPart,findSpace,withSpec,portKey,joinPins,circuitGraph,
     planFromQuestion,planFromCanvas,planOnCanvas,planWiring,planDevices,followCanvasPins,
-    target:()=>target.value,wireSignature:hwSignature,powerSources,oledSetting,askAssistant,askRoutes,
+    target:()=>target.value,wireSignature:hwSignature,powerSources,dividerNode,oledSetting,askAssistant,askRoutes,askTerminals,
+    definePins(part,labels){
+      if(parts.get(part.id)!==part||part.model.kind!=="pending"||part.model.contacts.length||!validTerminals(labels))return false;
+      const order=[...parts.keys()];
+      fitTerminals(part,labels);
+      for(const id of order){const p=parts.get(id);parts.delete(id);parts.set(id,p)}
+      refresh();fitView();return true
+    },
     registerRouting:service=>{wireCoach=service},
     running:()=>[...firmware.values()].some(c=>c.running),
     driverPlans:()=>{

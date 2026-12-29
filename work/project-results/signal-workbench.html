@@ -2564,6 +2564,23 @@ if (sections.loop===undefined) fail("需要 void setup() 和 void loop()");
 return {source,ide:ide.value,kind:"sketch",running:false,commands,sections,procedures,constants,servos,sensors,screen,drivers};
 }
 
+// Only recognize a complete 1:1 divider. A shorted or open leg never
+// counts as an attenuator. The same topology is used by code generation.
+function dividerNode(p,ao,board,link){
+if(!ao||link(p.id,ao,board,"GND-R"))return;
+const legs=[];
+for(const r of parts.values()){
+if(r.model.key!=="resistor10k")continue;
+const [[a],[b]]=r.model.contacts;
+if(link(r.id,a,r.id,b))continue;
+for(const [x,y] of [[a,b],[b,a]]){
+if(link(p.id,ao,r.id,x))legs.push({id:r.id,port:y,top:true});
+if(link(board,"GND-R",r.id,x))legs.push({id:r.id,port:y,top:false})
+}
+}
+const matches=legs.filter(t=>t.top&&legs.some(b=>!b.top&&t.id!==b.id&&link(t.id,t.port,b.id,b.port)));
+if(matches.length===1)return matches[0]
+}
 function startSketch(board,config,trial=false) {
 config.trial=trial;
 let virtual=trial?0:stageClock,epoch=performance.now();
@@ -2612,6 +2629,15 @@ for(const pad of ["X","Z","HIT"])if(match(p,pad))v=stageLevels.get(p.id)?.[pad]?
 }
 if(p.model.signal){
 const [,ao,dout,vcc,gnd,supply,mode]=p.model.signal;
+if(analog&&supply===5&&ao&&low(p,gnd)&&Math.abs(railVoltage(connected,powerSources(),p.id,vcc,gnd)-5)<0.31){
+const divider=dividerNode(p,ao,board,connected);
+if(divider&&connected(board,pin,divider.id,divider.port)){
+const sensed=stageLevels.get(p.id)??p.level;
+if(p.calibration)return calibratedAdc(p.calibration,sensed);
+const ratio=mode==="binary"?Number(!!sensed):sensed/100;
+v=(mode==="reverse"?1-ratio:ratio)*2.5/3.3;
+}
+}
 if(((ao&&match(p,ao))||(dout&&match(p,dout))) && low(p,gnd) &&
 Math.abs(railVoltage(connected,powerSources(),p.id,vcc,gnd)-supply)<0.31){
 const sensed=stageLevels.get(p.id)??p.level;
@@ -5314,6 +5340,7 @@ const knownHeaders={
 "Adafruit_Sensor.h":"Adafruit Unified Sensor","Adafruit_I2CDevice.h":"Adafruit BusIO",
 "DHT.h":"DHT sensor library","DHT_U.h":"DHT sensor library",
 "Adafruit_BME280.h":"Adafruit BME280 Library","Adafruit_BMP280.h":"Adafruit BMP280 Library",
+"BH1750.h":"BH1750","AHTxx.h":"AHTxx","Adafruit_SHT31.h":"Adafruit SHT31 Library",
 "Adafruit_MPU6050.h":"Adafruit MPU6050","Adafruit_NeoPixel.h":"Adafruit NeoPixel",
 "Adafruit_PWMServoDriver.h":"Adafruit PWM Servo Driver Library","Adafruit_PN532.h":"Adafruit PN532",
 "Adafruit_ST7735.h":"Adafruit ST7735 and ST7789 Library","Adafruit_ST7789.h":"Adafruit ST7735 and ST7789 Library",
@@ -6288,6 +6315,8 @@ function validateCandidate(code,verified){
 if(wrongFileType(code))return "程序语言与 "+code.file+" 不一致";
 const unsafe=localCheck();
 if(unsafe)return unsafe.text;
+const actual=wireCoach?.firmware().verify(code.content);
+if(actual)return actual;
 if(verified){
 const mismatch=verifiedPinWarning(code.content,verified);
 if(mismatch)return mismatch;
@@ -6349,18 +6378,40 @@ const assistantBackups = new Map();
 const assistantHistory = [];
 let assistantProvider = null,wireCoach=null;
 const routeFormat="请按 context.parts 的每个 ref 逐件核对所有必要端点，区分多个同型号模块。已接线按实际画布，不要改接或重复接。仅把待接的每条线写为 connections 数组中的独立字符串，严格使用 #1.D21 → #2.SDA 格式，ref 和引脚名必须逐字匹配，勿添加说明或序号。不要给 NC、可选脚强制配线。缺驱动、限流、电平转换、电源或资料不足时列在 text 中说明，不虚构器件或引脚。";
-function routeSummary(){
+function routeSummary(goal=""){
 if(!wireCoach||!parts.size)return null;
-try{return wireCoach.info()}catch{return null}
+try{return wireCoach.info(goal)}catch{return null}
 }
 function routeHints(info){
 return [routeFormat,"下列建议尚未接入，仅在与用户目标、已接网络和代码相符时采用。",...(info?.notes||[]),...(info?.lines||[])];
+}
+async function askTerminals(part){
+if(!assistantProvider||part.model.kind!=="pending"||privateSource(part.label))throw Error("无法查询");
+const {key,name}=part.model;
+return assistantProvider({
+question:"请识别指定型号的封装或模块版本，给出供用户对照数据手册的逻辑端子草稿。只在型号、封装唯一并且有把握时，使用 connections 字符串数组，每个元素只放一个唯一引脚名称，重复的电源脚加序号。不要写连接箭头，不要生成程序。text 简述封装与核对依据。版本不明、超出128脚或不确定时，connections 为空，说明需补充哪些资料。不要编造引脚或声称已查阅手册。型号 "+name.slice(0,140),
+context:{parts:[{key,label:name,ref:"#1",pins:[]}],wires:[]}
+})
 }
 async function askRoutes(goal){
 if(!assistantProvider||privateSource(goal))throw Error("请检查连接或移除敏感信息。");
 const payload={question:("只分析当前画布接线，不生成代码。"+routeFormat+"\n项目目标 "+goal).slice(0,1600),
 context:assistantProviderContext(assistantEditorContext()),
-reference:{name:"检查全画布",matched:false,parts:[],connections:routeHints(routeSummary())}};
+reference:{name:"检查全画布",matched:false,parts:[],connections:[...routeHints(routeSummary(goal)),...(wireCoach?.firmware().lines||[])]}};
+// Older hosted adapters keep up to 56 names per part. Provide extra
+// addresses as bounded, unambiguous references for high pin count boards.
+const extra=[];
+for(const p of payload.context.parts){
+if(p.pins.length<=56)continue;
+let chunk="";
+for(const name of p.pins.slice(56)){
+const item=p.ref+"."+name;
+if(chunk.length+item.length>200){extra.push(chunk);chunk=""}
+chunk+=(chunk?", ":"")+item
+}
+if(chunk)extra.push(chunk)
+}
+if(extra.length)payload.reference.connections.splice(1,0,"补充的有效端点名称，由引脚表提供",...extra.slice(0,60));
 if(new TextEncoder().encode(JSON.stringify(payload)).length>384*1024)throw Error("请拆分子电路。");
 return assistantProvider(payload)
 }
@@ -6414,7 +6465,7 @@ find("[data-assistant-share]").disabled=!current;
 assistantUndo.hidden = !backup || backup.inserted !== editor.value;
 const context=find("[data-assistant-context]");
 context.textContent=parts.size+" 个器件 · "+wires.length+" 条导线"+(current?"　"+current.board+" · "+(environments[current.environment].name.includes(current.language)?environments[current.environment].name:current.language+" · "+environments[current.environment].name):"　查看画布");
-for(const control of root.querySelectorAll("[data-assistant-insert],[data-file-insert],[data-hw-details]")){
+for(const control of root.querySelectorAll("[data-assistant-insert],[data-assistant-run],[data-file-insert],[data-hw-details]")){
 control.disabled=control.hasAttribute("data-blocked")||!current||control.dataset.draft!==current.identity||control.dataset.modelKey!==current.model||control.dataset.project!==currentKey;
 control.title=control.hasAttribute("data-blocked")?"网页试运行未通过，请先修正":control.disabled?"请切回生成文件时的主控和开发环境":control.hasAttribute("data-hw-details")?"查看实机准备":"替换烧录区的内容，可撤销";
 }
@@ -6711,6 +6762,16 @@ if(code.review)card.append(node("p",code.review,"assistant-env"));
 const changes=programChanges(code);
 if(changes)card.append(changes);
 card.append(libraryCard(code),apply);
+if(code.review&&!code.incompatible&&usesOledDemo()&&code.signature){
+const run=button("填入并烧录运行",()=>{
+if(activeStage||[...firmware.values()].some(f=>f.running))return assistantStatus("请先退出演示空间并停止正在运行的程序。");
+if(code.signature!==hwSignature()||assistantEditorContext()?.identity!==code.identity)return assistantStatus("接线或目标主控已改变，请按实接重新生成。");
+const issue=validateCandidate(code,null);
+if(issue)return assistantStatus("运行前检查未通过。"+issue);
+if(writeAssistantCode(code))find("[data-start]").click()
+});
+run.dataset.assistantRun="";bindProgram(run,code);card.append(run)
+}
 if(code.warning)card.append(node("small",code.warning,"assistant-warning"));
 if(typeof code.incompatible==="string")card.append(adaptationButton(code.incompatible));
 return card;
@@ -6911,7 +6972,7 @@ return localAssistantAnswer(question,context);
 return {flags,plan:!isOtherProject?plan:null,fallback};
 }
 
-async function askAssistant(question) {
+async function askAssistant(question,localPreview=null) {
 const send=find("[data-assistant-send]");
 if(!question||send.disabled)return;
 const context=assistantEditorContext(),previousCode=editor.value,signature=hwSignature();
@@ -6922,23 +6983,25 @@ const intent=assistantIntent(question);
 const specified=parts.size&&wireCoach?.specified(question);
 const review=parts.size&&(specified||intent.wiring||intent.check||intent.inspect||/查看当前画布|自动配线|哪些线/.test(question));
 const auto=review&&(specified||/(?:自动|一键|帮我|帮忙|帮我把.*)(?:接线|配线|布线|补线|连接|接好|接上|连起来|接起来)|补齐.*(?:线|连接)|帮我.*(?:接好|补上|接起来|连起来)/.test(question))&&!/(不要|不用|别|无需|先不).{0,5}(自动|接线|配线|布线|补线|连接)/.test(question);
-const action=(review||intent.inventory||intent.env)&&!intent.code?undefined:programIntent(question,context);
-const audit=review?routeSummary():null;
+const action=localPreview?undefined:(review||intent.inventory||intent.env)&&!intent.code?undefined:programIntent(question,context);
+const audit=review?routeSummary(question):null;
 const currentRequest=()=>previousCode===editor.value&&context?.identity===assistantEditorContext()?.identity&&
 original===JSON.stringify(assistantProviderContext(assistantEditorContext()));
 appendAssistantMessage("user",{text:question});
 assistantMessages.querySelector(".assistant-welcome")?.remove();
 assistantQuestion.value="";
-if(auto&&audit&&!chipLab&&!intent.code&&!intent.inventory&&!intent.env&&!/为什么|能否|可以吗|对吗|会不会|解释|原理|方案|[?？]/.test(question)){
-appendAssistantMessage("assistant",{text:"已检查 "+parts.size+" 个器件和 "+wires.length+" 条导线。请在清单中确认要补接的线。",routeReview:{signature:wireCoach.snapshot(),goal:question,remote:[]}});
-wireCoach.show(question);
+const routeFirst=intent.code&&!question.startsWith("请按当前画布实际接线、")&&
+(specified||audit?.lines.length||audit?.isolated.length)&&!/(?:只|仅)生成代码/.test(question);
+if(auto&&audit&&!chipLab&&(routeFirst||!intent.code&&!intent.inventory&&!intent.env)&&!/为什么|能否|可以吗|对吗|会不会|解释|原理|[?？]/.test(question)){
+appendAssistantMessage("assistant",{text:"已检查 "+parts.size+" 个器件和 "+wires.length+" 条导线。"+(routeFirst?"请核对待接导线，再点「确认补接并生成代码」。":"请在清单中确认要补接的线。"),routeReview:{signature:wireCoach.snapshot(),goal:question,remote:[]}});
+wireCoach.show(question,[],"",!specified&&question.length>9);
 return
 }
 send.disabled=true;
 assistantToggle.dataset.thinking="";assistantPanel.dataset.thinking="";
 assistantStatus("正在核对画布和器件库…");
 try {
-const request=resolveAssistantReply(question,context);
+const request=localPreview?{answer:localPreview,flags:intent,plan:null}:resolveAssistantReply(question,context);
 let answer=request.answer;
 let remoteLines=[];
 const {flags,plan}=request;
@@ -6974,11 +7037,17 @@ reference.connections.push("VL53L0X 可用 Adafruit_VL53L0X 的 begin、readRang
 }
 if(review&&audit&&!chipLab){
 reference??={name:"全画布配线",matched:false,parts:[],connections:[]};
-if(!verified)reference.connections=[...routeHints(audit),...reference.connections];
+if(!verified)reference.connections=flags.code?[...routeHints(audit),...reference.connections.filter(s=>!s.startsWith("待接 ")&&!s.startsWith("已接 "))]:[...routeHints(audit),...reference.connections];
 }
 if(!reference?.matched&&(flags.code||flags.inventory)&&!chipLab){
 reference??={name:"项目规划",parts:[],matched:false,connections:[]};
 reference.connections.unshift("按问题范围给出实施方案。综合项目需列全器件、主控与开发环境、接线、完整文件、依赖和验证步骤。回答原理问题不套用无关示例。");
+}
+if(flags.code&&wireCoach&&!chipLab&&parts.size){
+const netlist=wireCoach.firmware();
+reference??={name:"实际接线",matched:false,parts:[],connections:[]};
+const rules="按实接 GPIO、地址与实际选中主控编写完整可编译文件。已有程序仅修改必要部分。不可将待接建议作为实接，关键连接缺失时列出缺项，避免生成设置错误的控制程序。";
+reference.connections=[rules,...netlist.problems,...netlist.lines,...reference.connections]
 }
 const limits=question.match(/\d+(?:\.\d+)?\s*[%％]/g);
 if(verified?.irrigation&&flags.code&&limits?.length===1&&/低于|小于/.test(question)&&/达到|恢复|否则|关泵|停止/.test(question)){
@@ -9429,7 +9498,14 @@ function selectCourse(id,value){
     root,query,editor,models,parts,wires,pins,serialize,checked,restore,refresh,fitView,monitorSnapshot,
     camera,world,scene,addModel,addPart,findSpace,withSpec,portKey,joinPins,circuitGraph,
     planFromQuestion,planFromCanvas,planOnCanvas,planWiring,planDevices,followCanvasPins,
-    target:()=>target.value,wireSignature:hwSignature,powerSources,oledSetting,askAssistant,askRoutes,
+    target:()=>target.value,wireSignature:hwSignature,powerSources,dividerNode,oledSetting,askAssistant,askRoutes,askTerminals,
+    definePins(part,labels){
+      if(parts.get(part.id)!==part||part.model.kind!=="pending"||part.model.contacts.length||!validTerminals(labels))return false;
+      const order=[...parts.keys()];
+      fitTerminals(part,labels);
+      for(const id of order){const p=parts.get(id);parts.delete(id);parts.set(id,p)}
+      refresh();fitView();return true
+    },
     registerRouting:service=>{wireCoach=service},
     running:()=>[...firmware.values()].some(c=>c.running),
     driverPlans:()=>{

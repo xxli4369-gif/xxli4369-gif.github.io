@@ -428,6 +428,23 @@
     return {source,ide:ide.value,kind:"sketch",running:false,commands,sections,procedures,constants,servos,sensors,screen,drivers};
   }
 
+  // Only recognize a complete 1:1 divider. A shorted or open leg never
+  // counts as an attenuator. The same topology is used by code generation.
+  function dividerNode(p,ao,board,link){
+    if(!ao||link(p.id,ao,board,"GND-R"))return;
+    const legs=[];
+    for(const r of parts.values()){
+      if(r.model.key!=="resistor10k")continue;
+      const [[a],[b]]=r.model.contacts;
+      if(link(r.id,a,r.id,b))continue;
+      for(const [x,y] of [[a,b],[b,a]]){
+        if(link(p.id,ao,r.id,x))legs.push({id:r.id,port:y,top:true});
+        if(link(board,"GND-R",r.id,x))legs.push({id:r.id,port:y,top:false})
+      }
+    }
+    const matches=legs.filter(t=>t.top&&legs.some(b=>!b.top&&t.id!==b.id&&link(t.id,t.port,b.id,b.port)));
+    if(matches.length===1)return matches[0]
+  }
   function startSketch(board,config,trial=false) {
     config.trial=trial;
     let virtual=trial?0:stageClock,epoch=performance.now();
@@ -476,6 +493,15 @@
         }
         if(p.model.signal){
           const [,ao,dout,vcc,gnd,supply,mode]=p.model.signal;
+          if(analog&&supply===5&&ao&&low(p,gnd)&&Math.abs(railVoltage(connected,powerSources(),p.id,vcc,gnd)-5)<0.31){
+            const divider=dividerNode(p,ao,board,connected);
+            if(divider&&connected(board,pin,divider.id,divider.port)){
+              const sensed=stageLevels.get(p.id)??p.level;
+              if(p.calibration)return calibratedAdc(p.calibration,sensed);
+              const ratio=mode==="binary"?Number(!!sensed):sensed/100;
+              v=(mode==="reverse"?1-ratio:ratio)*2.5/3.3;
+            }
+          }
           if(((ao&&match(p,ao))||(dout&&match(p,dout))) && low(p,gnd) &&
             Math.abs(railVoltage(connected,powerSources(),p.id,vcc,gnd)-supply)<0.31){
             const sensed=stageLevels.get(p.id)??p.level;

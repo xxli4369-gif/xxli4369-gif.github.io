@@ -106,7 +106,7 @@ export function mount(api) {
   tools.querySelector("[data-auto]").onclick = () => {
     open("coach");
     const goal=q("[data-assistant-question]").value.trim();
-    if(api.parts.size)coach.canvas.show(goal);
+    if(api.parts.size)coach.canvas.show(goal,[],"",!!goal);
     else coach.suggest(goal||coach.lastQuestion());
   };
   tools.querySelector("[data-diagnose]").onclick = () => {

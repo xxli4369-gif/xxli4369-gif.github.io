@@ -15,6 +15,7 @@
     "Adafruit_Sensor.h":"Adafruit Unified Sensor","Adafruit_I2CDevice.h":"Adafruit BusIO",
     "DHT.h":"DHT sensor library","DHT_U.h":"DHT sensor library",
     "Adafruit_BME280.h":"Adafruit BME280 Library","Adafruit_BMP280.h":"Adafruit BMP280 Library",
+    "BH1750.h":"BH1750","AHTxx.h":"AHTxx","Adafruit_SHT31.h":"Adafruit SHT31 Library",
     "Adafruit_MPU6050.h":"Adafruit MPU6050","Adafruit_NeoPixel.h":"Adafruit NeoPixel",
     "Adafruit_PWMServoDriver.h":"Adafruit PWM Servo Driver Library","Adafruit_PN532.h":"Adafruit PN532",
     "Adafruit_ST7735.h":"Adafruit ST7735 and ST7789 Library","Adafruit_ST7789.h":"Adafruit ST7735 and ST7789 Library",

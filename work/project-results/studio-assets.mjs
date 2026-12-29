@@ -6,6 +6,8 @@ export const studioAssets = new Map([
     "studio-sight.js",
     "studio-coach.js",
     "studio-routing.js",
+    "studio-pin-planner.js",
+    "studio-firmware.js",
     "studio-pen.js",
     "studio-kit.css",
     "studio-vision-index.json",

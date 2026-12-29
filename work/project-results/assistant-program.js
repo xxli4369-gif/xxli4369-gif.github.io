@@ -29,6 +29,8 @@
     if(wrongFileType(code))return "程序语言与 "+code.file+" 不一致";
     const unsafe=localCheck();
     if(unsafe)return unsafe.text;
+    const actual=wireCoach?.firmware().verify(code.content);
+    if(actual)return actual;
     if(verified){
       const mismatch=verifiedPinWarning(code.content,verified);
       if(mismatch)return mismatch;

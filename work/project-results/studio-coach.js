@@ -80,6 +80,7 @@ export function coachTools(api, ui) {
   const canvas=routing(api,ui,host,log);
   api.registerRouting(canvas);
   function suggest(text = "", specified = null) {
+    if(!specified&&parts.size&&text&&out.querySelector(".route-card"))return canvas.show(text,[],"",true);
     if(!specified&&parts.size&&(!text||canvas.specified(text)||/当前画布|按画布|现有器件|漏接|漏线|补线|自动接线|帮我接线/.test(text)))return canvas.show(text);
     open("coach");
     q("input").value = text;

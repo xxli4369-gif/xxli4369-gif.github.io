@@ -178,6 +178,143 @@ try {
   assert.match(query,/每三秒记录一次温度/);
   assert.match(query,/完整方案、器件清单、接线、开发环境/);
   assert.equal(await q(".assistant-message img[src=broken]").count(),0);
+  // Exercise the actual catalog against a fixed counterpart. This checks
+  // reference integrity, not completeness of a physical wiring diagram.
+  const coverage=await p.evaluate(async()=>{
+    const {routing}=await import("/studio-routing.js");
+    const {models,portKey}=qa;
+    const graph=()=>false;
+    graph.net=portKey;
+    const api={models,portKey,pins:new Map(),parts:new Map(),wires:[],powerSources:()=>[],editor:{value:""},
+      circuitGraph:()=>graph,planFromCanvas:()=>null,preset:()=>null,driverPlans:()=>[],target:()=>"b",oledSetting:()=>60};
+    const planner=routing(api,{},document,()=>{});
+    const totals={entries:0,contacts:0,pending:0,noPort:0,any:0,signal:0,other:0};
+    function mount(id,m){
+      api.parts.set(id,{id,model:m,label:m.name});
+      for(const [pin] of m.contacts){
+        const key=portKey(id,pin);
+        api.pins.set(key,{key,part:id,id:pin})
+      }
+    }
+    const rowKeys=new Set((await (await fetch("/catalog.json")).json()).map(row=>row[0]));
+    for(const key of rowKeys){
+      const m=models.get(key);
+      if(!m)throw Error("Catalog entry not in workspace "+key);
+      totals.entries++;
+      const board=m.controller||["esp","pico","atmega"].includes(key);
+      api.parts.clear();api.pins.clear();
+      mount("b",board?m:models.get("esp"));
+      mount("p",board?models.get("aht20"):m);
+      const info=planner.info();
+      if(!m.contacts.length){
+        if(!info.notes.length)throw Error("Missing terminal guidance "+key);
+        if(m.kind==="pending")totals.pending++;else totals.noPort++;
+        continue
+      }
+      totals.contacts++;
+      if(new Set(info.lines).size!==info.lines.length)throw Error("Duplicate "+key);
+      for(const line of info.lines){
+        const [a,b]=line.split(" → ");
+        if(![a,b].every(e=>api.pins.has(portKey(e.startsWith("#1.")?"b":"p",e.slice(3)))))throw Error("Unknown contact "+key+" "+line)
+      }
+      if(info.lines.length)totals.any++;else totals.other++;
+      if(info.lines.some(s=>!/GND|VCC|VSS|VDD|3V3|5V|地线/.test(s)))totals.signal++;
+    }
+    return totals
+  });
+  console.log("Catalog + ESP32 or AHT20 fixture",coverage);
+  assert.ok(coverage.entries>=6295);
+  assert.equal(coverage.entries,coverage.contacts+coverage.pending+coverage.noPort);
+  assert.ok(coverage.signal>3000);
+  await init("stm32f407vgt6 aht20 dc33");
+  await auto();
+  assert.equal(await q(".route-line").filter({hasText:"软件总线候选"}).count(),2);
+  assert.equal(await q(".route-line").filter({hasText:"软件总线候选"}).locator("input:checked").count(),0);
+  await q(".route-controls button").filter({hasText:"选用软件总线"}).click();
+  await apply();
+  assert.equal((await wires()).length,5);
+  assert.equal(await checked(),0);
+  console.log("Explicit software bus and external 3.3 V passed");
+
+  await init("esp soil water dht11 bme280 bh1750 greenled resistor220");
+  await auto();
+  await apply();
+  assert.equal((await wires()).length,20);
+  await q("[data-link-code]").click();
+  await q("[data-assistant-run]").click();
+  const green=q(".device.greenled .io-indicator");
+  await p.waitForFunction(()=>qa.running());
+  assert.equal(await green.getAttribute("data-on"),"false");
+  await q('[data-level="part-2"]').evaluate(el=>{el.value=10;el.dispatchEvent(new Event("input"))});
+  await p.waitForFunction(()=>document.querySelector(".greenled .io-indicator").dataset.on==="true");
+  assert.match(await q("[data-log]").innerText(),/LightLevel/);
+  console.log("Multi-input ADC, DHT, I2C and series LED threshold passed");
+
+  await init("esp dht11 oled mg90 usb5v");
+  await auto();await apply();
+  await q('[aria-label="读取信号"]').selectOption({index:1});
+  await q('[aria-label="阈值"]').fill("50");
+  await q("[data-link-code]").click();await q("[data-assistant-run]").click();
+  await p.waitForFunction(()=>qa.monitorSnapshot().fields.some(([name,text])=>name.includes("MG90")&&text==="90°"));
+  assert.match(await q(".device.oled").innerText(),/RH%: 58/);
+  console.log("Actual humidity output to OLED and servo passed");
+
+  await init("esp mq2 usb5v resistor10k resistor10k");
+  await auto();await apply();
+  assert.equal((await wires()).length,7);
+  assert.equal(await checked(),0);
+  await q("[data-sample-code]").click();
+  await q("[data-assistant-run]").click();
+  await p.waitForFunction(()=>document.querySelector("[data-log]").innerText.includes("1551"));
+  await init("esp mq2");
+  await ask("#1.D34 接 #2.AO");
+  assert.ok(await q("[data-build]").isDisabled());
+  assert.match(await q(".route-warn").innerText(),/分压/);
+  await init("esp bme280 bmp280");await auto();await apply();
+  assert.equal(await q("[data-sample-code]").count(),0);
+  assert.match(await q(".route-card").first().innerText(),/共用地址/);
+  console.log("Divider readout, high-voltage and I2C collision checks passed");
+
+  await init("esp32-c2 oled");
+  await p.evaluate(()=>qa.root.dispatchEvent(new CustomEvent("workbench-assistant-provider",{detail:async()=>({
+    text:"Fixture",connections:["GPIO4","GPIO5","SDA","SCL","3V3","GND"]
+  })})));
+  await auto();
+  await q("[data-suggest-pins]").click();
+  assert.equal((await wires()).length,0);
+  assert.equal(await q("[data-define-pins] input").inputValue(),"GPIO4, GPIO5, SDA, SCL, 3V3, GND");
+  await q("[data-define-pins] button:last-child").click();
+  assert.equal(await checked(),4);
+  await apply();
+  assert.equal((await wires()).length,4);
+  console.log("Explicit pin confirmation for previously unconfigured part passed");
+
+  await init("esp water");
+  await auto();await apply();
+  await q("[data-sample-code]").click();
+  await p.evaluate(()=>qa.addModel(qa.models.get("soil")));
+  await q("[data-assistant-run]").click();
+  assert.equal(await p.evaluate(()=>qa.running()),false);
+  console.log("Stale launch blocked");
+  await init("esp soil");
+  await p.evaluate(()=>qa.root.dispatchEvent(new CustomEvent("workbench-assistant-provider",{detail:async payload=>{
+    window.requests??=[];window.requests.push(payload);
+    return payload.program
+      ?{text:"ADC",code:{label:"ADC",content:"void setup(){Serial.begin(115200);} void loop(){Serial.println(analogRead("+(payload.program.failed?"35":"34")+"));delay(100);}"}}
+      :{text:"分析",connections:["#1.D35 → #2.AOUT","#1.3V3 → #2.VCC","#1.GND-R → #2.GND"]}
+  }})));
+  await ask("帮我自动接线并生成代码，用35号脚读取土壤湿度");
+  await q(".route-result").filter({hasText:"分析"}).waitFor();
+  await q("[data-route-build-code]").click();
+  await q("[data-assistant-run]").click();
+  const requests=await p.evaluate(()=>window.requests);
+  assert.equal(requests.length,3);
+  assert.equal(requests[0].context.wires.length,0);
+  assert.ok(requests[1].context.wires.includes("#1.D35 → #2.AOUT"));
+  assert.match(requests[2].program.error,/实接 GPIO 35/);
+  assert.match(await q("[data-sketch]").inputValue(),/analogRead\(35\)/);
+  assert.equal(await p.evaluate(()=>qa.running()),true);
+  console.log("Goal-based wiring, actual netlist and firmware correction passed");
   assert.deepEqual(errors,[]);
   console.log("Stale draft, stepper, Pico, STM32 passed",base);
 } finally {

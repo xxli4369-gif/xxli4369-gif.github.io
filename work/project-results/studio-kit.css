@@ -577,3 +577,11 @@
 .kit .route-select select{min-width:0;width:100%;font-size:13px}
 .kit .route-card .kit-line{flex-wrap:wrap}
 .kit .route-card .route-jump{display:block;width:100%;background:#0668ed;color:#fff;border-color:#0668ed;font-size:14px;margin:10px 0}.kit .route-card .route-jump:hover{background:#045acb}.kit .route-line span,.kit .route-card summary,.kit .route-result{overflow-wrap:anywhere;min-width:0}
+.kit .route-card>label{display:grid;grid-template-columns:5.5rem minmax(0,1fr);align-items:center;gap:.5rem;color:#29445f;margin:10px 0;font-size:14px}
+.kit .route-card>label :is(select,input){min-width:0;width:100%;font-size:14px}
+.kit .route-card [data-define-pins] input{flex:1;min-width:155px}
+.kit .route-line.online small:after{content:" · 小芯已建议";color:#0766c9}
+.kit .route-controls button[hidden]{display:none}
+#studio-workbench [data-assistant-run],.kit .route-card [data-route-build-code]{width:100%;padding:9px 12px;border:1px solid #b7d6ff;border-radius:10px;background:#f0f7ff;color:#045bc3;font-weight:600;margin-top:6px}
+.kit .route-card [data-route-build-code][hidden]{display:none}
+.kit .route-card button[hidden]{display:none}
