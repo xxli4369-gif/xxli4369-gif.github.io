@@ -9,6 +9,7 @@
 // Usage: node work/build-github-pages.mjs [output-directory]
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { runtimeFiles } from "./site-runtime-files.mjs";
 import { studioAssets } from "./project-results/studio-assets.mjs";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -37,17 +38,6 @@ async function write(relative, contents) {
   await writeFile(target, contents);
 }
 
-// Files served directly by work/project-results/server.mjs, excluding the
-// private admin console.
-const runtimeFiles = [
-  "brand.svg", "portal-board.svg", "portal.css", "academy.css", "academy.js","mcu-tracks.js","pcb-course.js","study-pages.js","study-coach.js","study-coach.css","bench-guide.js","pcb-engine.js","pcb-design.js","pcb-fab.js","pcb-tools.js","pcb-editor.js","pcb-editor.css", "portal.js", "vault.js", "controllers.js",
-  "library-index.js", "catalog.json", "site.css", "stage.css", "world.css",
-  "stage.js", "stage-view.js", "stage-model.js", "stage-map.js", "world.js",
-  "world-view.js", "world-model.js", "assembly.js","modeling.js","mesh-tools.js","solid-csg.js","cad-review.js","mates.js","world-physics.js", "rapier.mjs",
-  "three.module.min.js", "results-view.js", "results-view.css", "publish.js",
-  "viewer.js", "assistant-provider.js", "RAPIER-LICENSE.txt", "THREE-LICENSE.txt",
-  "KICAD-LICENSE.txt", "ESP-LICENSE.txt", "ST-LICENSE.txt",
-];
 await Promise.all(runtimeFiles.map((name) => copy(name)));
 // The Pages action checks out a clean repository. Install only locked production dependencies.
 if([...studioAssets.values()].some(file=>file.startsWith("node_modules/")&&!existsSync(path.join(results,file)))){

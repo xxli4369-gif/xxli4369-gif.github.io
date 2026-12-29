@@ -16,6 +16,7 @@ admin-local-key.txt
 # Large generated archives and raw image masters stay in the local work tree.
 # The website uses the optimized runtime images and embedded renders instead.
 outputs/*.zip
+outputs/参赛验收版-*/
 work/image-sources/**/*.png
 work/front-renders/*.png
 work/assistant/preview/

@@ -137,3 +137,15 @@ node work/.asset-tools/check-pages-workbench.mjs
 ~~~
 
 普通工作台的公开预览版只在当前标签页的 sessionStorage 保留最近三个编辑页的草稿，路由历史只记录随机标识。账号版沿用服务器保存，课程挑战沿用原有的进度记录。跨设备传递项目请导出 JSON。
+
+### 参赛演示包验收
+
+安装项目依赖后，用以下命令生成独立部署包。在 Windows 上设置 `RELEASE_BROWSER=1` 会用 Edge 从解压后的文件导入湿度控制项目，检查屏幕和舵机在阈值两侧的响应。其他系统可将 `EDGE_PATH` 设为 Chromium 可执行文件的绝对路径。验证脚本使用独立数据目录和离线 npm 缓存，首次执行前应安装过锁文件指定的生产依赖。
+
+~~~powershell
+node work/package-site.mjs outputs/参赛验收版-local
+$env:RELEASE_BROWSER = "1"
+node work/.asset-tools/check-release.mjs outputs/参赛验收版-local
+~~~
+
+`work/site-runtime-files.mjs` 由两套构建共用，只能包含可公开的运行资源。管理服务、私有配置、数据库和账号信息不得加入清单。示例和讲解见 [演示指南](work/deploy/演示指南.md)。

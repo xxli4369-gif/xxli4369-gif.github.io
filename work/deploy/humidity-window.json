@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "nextId": 6,
+  "name": "湿度控制通风窗",
+  "type": "create",
+  "parts": [
+    {
+      "id": "part-1",
+      "key": "esp",
+      "x": -86,
+      "y": -72
+    },
+    {
+      "id": "part-2",
+      "key": "dht11",
+      "x": 218,
+      "y": -72
+    },
+    {
+      "id": "part-3",
+      "key": "oled",
+      "x": 430,
+      "y": -72
+    },
+    {
+      "id": "part-4",
+      "key": "mg90",
+      "x": 218,
+      "y": 150
+    },
+    {
+      "id": "part-5",
+      "key": "usb5v",
+      "x": 620,
+      "y": -72
+    }
+  ],
+  "wires": [
+    [
+      "part-1:D21",
+      "part-3:SDA"
+    ],
+    [
+      "part-1:D22",
+      "part-3:SCL"
+    ],
+    [
+      "part-1:GND-R",
+      "part-3:GND"
+    ],
+    [
+      "part-1:3V3",
+      "part-3:VCC"
+    ],
+    [
+      "part-1:3V3",
+      "part-2:VDD"
+    ],
+    [
+      "part-1:GND-R",
+      "part-2:GND"
+    ],
+    [
+      "part-1:D27",
+      "part-2:DATA"
+    ],
+    [
+      "part-1:D26",
+      "part-4:PWM"
+    ],
+    [
+      "part-1:GND-R",
+      "part-5:GND"
+    ],
+    [
+      "part-5:5V",
+      "part-4:VCC"
+    ],
+    [
+      "part-5:GND",
+      "part-4:GND"
+    ]
+  ],
+  "custom": [],
+  "target": "part-1",
+  "ide": "arduino",
+  "drafts": [
+    [
+      "part-1:arduino",
+      "#include <Wire.h>\n#include <Adafruit_GFX.h>\n#include <Adafruit_SSD1306.h>\n#include <DHT.h>\n#include <ESP32Servo.h>\nAdafruit_SSD1306 screen(128, 64, &Wire, -1);\nDHT sensor0(27, DHT11);\nServo arm;\n\nvoid setup() {\n  Serial.begin(115200);\n  Wire.begin(21, 22);\n  screen.begin(SSD1306_SWITCHCAPVCC, 0x3C);\n  screen.setTextColor(SSD1306_WHITE);\n  screen.setTextSize(1);\n  sensor0.begin();\n  arm.attach(26);\n}\n\nvoid loop() {\n  screen.clearDisplay();\n  screen.setCursor(0, 0);\n  screen.print(\"#2 C: \");\n  float reading0 = sensor0.readTemperature();\n  Serial.print(\"#2 Temperature: \");\n  Serial.println(reading0);\n  screen.println(reading0);\n  screen.print(\"#2 RH%: \");\n  float reading0_1 = sensor0.readHumidity();\n  Serial.print(\"#2 Humidity: \");\n  Serial.println(reading0_1);\n  screen.println(reading0_1);\n  screen.display();\n  if (reading0_1 > 50) {\n    arm.write(90);\n  } else {\n    arm.write(0);\n  }\n  delay(2000);\n}\n"
+    ]
+  ],
+  "preferences": [],
+  "values": {
+    "weather-temperature": "26.5",
+    "weather-humidity": "58",
+    "weather-address": "60",
+    "mic-level": "30",
+    "car-surface": "light"
+  }
+}
