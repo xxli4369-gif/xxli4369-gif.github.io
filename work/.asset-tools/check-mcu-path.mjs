@@ -13,7 +13,7 @@ try{
     await q(id?".lesson":".mcu-path").waitFor();
   };
   await learn();
-  assert.equal(await q(".study-tile").count(),150);
+  assert.equal(await q(".study-tile").count(),150+42);
   assert.match(await q(".study-feature .primary").getAttribute("href"),/mcu-first/);
   await q("[data-stage='1']").click();
   assert.equal(await q(".study-tile").count(),5);

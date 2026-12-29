@@ -40,7 +40,7 @@ async function write(relative, contents) {
 // Files served directly by work/project-results/server.mjs, excluding the
 // private admin console.
 const runtimeFiles = [
-  "brand.svg", "portal-board.svg", "portal.css", "academy.css", "academy.js","mcu-tracks.js", "study-pages.js","study-coach.js","study-coach.css","bench-guide.js","pcb-engine.js","pcb-design.js","pcb-fab.js","pcb-tools.js","pcb-editor.js","pcb-editor.css", "portal.js", "vault.js", "controllers.js",
+  "brand.svg", "portal-board.svg", "portal.css", "academy.css", "academy.js","mcu-tracks.js","pcb-course.js","study-pages.js","study-coach.js","study-coach.css","bench-guide.js","pcb-engine.js","pcb-design.js","pcb-fab.js","pcb-tools.js","pcb-editor.js","pcb-editor.css", "portal.js", "vault.js", "controllers.js",
   "library-index.js", "catalog.json", "site.css", "stage.css", "world.css",
   "stage.js", "stage-view.js", "stage-model.js", "stage-map.js", "world.js",
   "world-view.js", "world-model.js", "assembly.js","modeling.js","mesh-tools.js","solid-csg.js","cad-review.js","mates.js","world-physics.js", "rapier.mjs",
@@ -68,7 +68,7 @@ async function page(name){
   if(name.endsWith("-workbench.html")&&!html.includes(assistantTag))throw Error("Assistant entry missing in "+name);
   return html.replace('<html lang="zh-CN">','<html lang="zh-CN" data-pages>')
     .replace(assistantTag,()=>'<script type="module" async data-public-assistant>'+assistantSource+'</script>')
-    .replace('src="/study-pages.js"','src="/study-pages.js?v=chip3"');
+    .replace('src="/study-pages.js"','src="/study-pages.js?v=pcb1"');
 }
 const portal=await page("portal.html");
 await write("index.html",portal);

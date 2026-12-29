@@ -2,6 +2,13 @@
 
 从[空白电路板](https://xxli4369-gif.github.io/create/?pcb=1)开始，或打开[四路转接板示例](https://xxli4369-gif.github.io/create/?pcb=demo)。已有项目在「添加器件」旁点「PCB 设计」即可，无需退出工作台。
 
+## 在 AI 学习中心练习
+
+进入[电路与 PCB 课程](https://xxli4369-gif.github.io/learn/?track=pcb)，按电路基础、电源与选型、主控与接口、原理图与封装、布局与布线、打板与调试六章学习。每章七课，可按关键词检索，也可以用小芯解释试算或自测。自测和笔记保存在当前浏览器。
+
+- [LED 限流实验](https://xxli4369-gif.github.io/learn/?lesson=pcb-led)和[按键上拉实验](https://xxli4369-gif.github.io/learn/?lesson=pcb-switch)可将滑块选择的阻值带入原理图。其他滑块用于独立估算，部分练习需要查手册、纸面计算或实物测量。
+- [结课设计](https://xxli4369-gif.github.io/learn/?lesson=pcb-project)采用下方的 ESP32 指示灯板拓扑，但要求 R1 改成 1 kΩ。将编辑器导出的芯创 .xcpcb.json 文件放回课程核验。网页在本地检查示例位号、指定网络、外接排针、默认 DRC 和参考控制逻辑。此步骤不检查用户程序，须再进工作台完成虚拟烧录和按键试验。
+
 ## 第一次烧录自制板
 
 1. 打开 [ESP32 按键与指示灯原理图](https://xxli4369-gif.github.io/create/?pcb=schematic)。已有项目可在「PCB 设计」→「原理图与封装库」中选择「ESP32 示例」。

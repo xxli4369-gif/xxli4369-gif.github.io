@@ -23,6 +23,16 @@ function schematic(root,b,commit,preset){
   let s=preset?XCDesign.demo():structuredClone(b.sch||{parts:[],wires:[]}),active="",wire=-1,start="",drag,history=[];
   const msg=(v,bad=false)=>{q("footer").textContent=v;q("footer").classList.toggle("error",bad)};
   const svg=q("#diagram");
+  if(preset){
+    const params=new URLSearchParams(location.search);
+    if(params.get("boardLesson")==="blank"){
+      s={parts:[],wires:[]};q("#sch-name").value="我的练习板"
+    }else{
+      const series=Number(params.get("pcbR")),pull=Number(params.get("pcbPull"));
+      if(Number.isInteger(series)&&series>=100&&series<=2000)s.parts.find(p=>p.ref==="R1").value=series;
+      if(Number.isInteger(pull)&&pull>=1&&pull<=47)s.parts.find(p=>p.ref==="R2").value=pull*1000
+    }
+  }
   let scale=1;
   const zoom=n=>{scale=Math.min(2,Math.max(.3,n));svg.style.zoom=String(scale)};
   const fit=()=>{zoom(Math.min(1,q(".sheet").clientWidth/+svg.getAttribute("width"),q(".sheet").clientHeight/+svg.getAttribute("height")));q(".sheet").scrollTo(0,0)};

@@ -392,3 +392,15 @@ dialog.trainer{box-sizing:border-box;width:min(1010px,96vw);max-width:none;paddi
  #studio-workbench .course-strip aside{justify-content:flex-end}
  #studio-workbench .course-strip output{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 }
+
+.study-art .pcb-preview{height:80%;width:72%;left:13%;top:10%;transform:rotate(-9deg);filter:drop-shadow(0 12px 12px #163d5130)}
+.board-test input{display:block;width:100%;font:inherit;color:#354866}
+.board-test input::file-selector-button{border:1px solid #c0d9fb;border-radius:10px;color:#0755b0;padding:9px 14px;background:#fff;cursor:pointer}
+.board-test [data-ok=no]{color:#9e4008}
+.board-test [data-ok=yes]{color:#007056}
+@media(max-width:680px){.mcu-path header a{font-size:13px}.board-test input{font-size:13px}}
+
+.pcb-diagram{margin:0 0 18px;text-align:center;background:#fff;border-radius:14px;padding:8px 4px 12px}
+.pcb-diagram svg{display:block;width:100%;height:auto;max-width:500px;margin:auto}
+.pcb-diagram figcaption{font-size:13px;color:#4b6382}
+@media(max-width:760px){.track-bar a[href="/learn?track=pcb"],.track-bar a:last-of-type{grid-column:span 2}}

@@ -23,7 +23,7 @@
   </g>
 </svg>`;
   const byId=id=>tracks.find(t=>t.id===id);
-  const taskUrl=(u,value)=>practice(u,value)?.url||(u.experiment!==false&&u.route?launch(u):null);
+  const taskUrl=(u,value)=>u.pcb?Academy.pcb.link(u,value):practice(u,value)?.url||(u.experiment!==false&&u.route?launch(u):null);
   const limit=(n,a,b)=>Math.min(Math.max(n,a),Math.max(a,b));
   const link=(name,url)=>{const a=el("a",name);a.href=url;return a};
   const short=(s,n)=>String(s||"").slice(0,n);
@@ -113,6 +113,7 @@
         (r.on?"估算电流 ("+r.volts+" V − 2 V) ÷ "+r.resistor+" ≈ "+r.reading+"。":"当前没有足够的正向压差。"));
       return {text:info.join("\n\n")+"\n\n把输出切换到另一个电平，观察哪盏灯改变。",links:rows.map(r=>r.u)};
     }
+    if(u?.pcb&&/检查方法|怎么检查|检查要点/.test(question))return {text:u.hint+"\n\n"+u.task,links:[u]};
     if(u&&/出.{0,6}题|练习题|考考我/.test(question)){
       const [label,min,max,,start,suffix,predict]=u.dial;
       const v=[min,max,start].find(n=>n!==Number(value)&&predict(n)!==predict(value))??min;
@@ -124,7 +125,7 @@
     if(u&&/本课|参数|当前读数|这节课|这里|实验结果/.test(question))
       return {text:u.principle+"\n\n"+setting+"\n"+u.formula+"\n\n动手试试　"+u.task,links:[u]};
     const query=question.toLowerCase().replaceAll("²","2");
-    const family=tracks.find(t=>[t.id,t.name,t.model].some(n=>query.includes(n.toLowerCase()))||t.id==="8051"&&/51单片机|51 单片机/.test(query))||track;
+    const family=/pcb|电路板|原理图|硬件设计/.test(query)?Academy.pcb:tracks.find(t=>[t.id,t.name,t.model].some(n=>query.includes(n.toLowerCase()))||t.id==="8051"&&/51单片机|51 单片机/.test(query))||track;
     if(/学习路线|先学|入门|怎么学|从哪|推荐.*课/.test(question)){
       const t=family||byId("esp32"),first=t.lessons.find(l=>!read(selected,l).mastered)||t.lessons[0];
       return {text:t.name+" · "+t.model+"\n建议从「"+first.title+"」开始。"+first.concept+"\n\n"+first.task,
@@ -255,7 +256,7 @@
       input.value=q;input.setCustomValidity("");get("form").requestSubmit();
       input.value=draft;
     };
-    const pair=lesson?null:comparison(track,ask);
+    const pair=lesson||track?.pcb?null:comparison(track,ask);
     function snapshot(){
       const value=lesson?Number($("#learn .dial-box input").value):null;
       const setting=lesson?lesson.dial[0]+" "+$("#setting").textContent+"，预测 "+$("#prediction").textContent:"";
@@ -271,9 +272,10 @@
       tools.replaceChildren();
       const questions=lesson?[
         ["讲讲本课","请用一个易懂的例子解释本课的核心原理。"],
+        ...(lesson.pcb?[["检查要点","本课的设计怎么检查？请说明易错点。"]]:[]),
         ["分析读数","本课当前读数是怎么算的？换一个参数会发生什么？"],
         quiz?["讲解自测","请结合我在随堂自测中的选择，分析这道题。"]:["出一道题","请根据本课出一道不同的练习题，先不要公布答案。"]
-      ]:[["学习路线","我想学习"+(track?.name||"嵌入式芯片")+"，推荐从哪里开始？"],["对照实验","请解释对照实验中两盏灯的电流和亮灭。"],["动手练习","请推荐一个可动手验证的 GPIO 小实验。"]];
+      ]:track?.pcb?[["学习路线","我想学 PCB，从哪一节开始？"],["封装选型","如何核对焊盘与引脚映射？"],["布线检查","DRC 报断路应该如何排查？"]]:[["学习路线","我想学习"+(track?.name||"嵌入式芯片")+"，推荐从哪里开始？"],["对照实验","请解释对照实验中两盏灯的电流和亮灭。"],["动手练习","请推荐一个可动手验证的 GPIO 小实验。"]];
       for(const [label,q] of questions)tools.append(button(label,()=>ask(q)));
     }
     showContext();prompts();
@@ -323,7 +325,7 @@
       }
       if(m.lab){
         const u=lookup(m.lab),url=u&&taskUrl(u,m.value);
-        if(url)item.append(link("带当前参数做配套实验 →",url));
+        if(url)item.append(link(u.pcb?Academy.pcb.label(u)+" →":"带当前参数做配套实验 →",url));
         if(u?.trainer)item.append(link("去工作台自主接线编程 →",practice(u,m.value).exercise));
       }
       log.append(item);
@@ -335,7 +337,7 @@
       if(history.length)history.forEach(message);
       else message({role:"assistant",by:"小芯 · "+scope,content:lesson?
         "正在学「"+scope+"」。可以问我原理、接线、代码，也可以调整参数后让我解释读数。":
-        "想从哪块芯片开始？告诉我手边的型号、想做的项目，或直接问一个问题。",links:lesson?[]:[next.id]});
+        track?.pcb?"可以问我如何选封装、排查断线或检查制板文件，也可以告诉我想设计什么板。":"想从哪块芯片开始？告诉我手边的型号、想做的项目，或直接问一个问题。",links:lesson?[]:[next.id]});
     }
     reset();
     function loading(on){
@@ -351,8 +353,9 @@
       const board=t?.model||"嵌入式芯片通识";
       const facts=u?[u.concept,u.principle,u.formula,u.hint,u.task,s.setting,
         s.quiz&&"最近自测题为"+s.quiz.question+"，学生选择"+s.quiz.choice+"。解析："+s.quiz.why,
+        u.pcb&&"电路与 PCB 课程。区分网页仿真与实机，未读取学生板文件。"+(Academy.pcb.code(u,s.value)||""),
         u.trainer&&"本课为理想外设模型。实验片段 "+practice(u,s.value).code]:
-        ["当前实验以 LED 正向压降 2 V 估算。",...s.rows.map(r=>r.summary),t?.platform,
+        t?.pcb?[t.name,...t.stages.map(x=>x.title+" · "+x.goal),"推荐下一课："+s.next?.title]:["当前实验以 LED 正向压降 2 V 估算。",...s.rows.map(r=>r.summary),t?.platform,
           "可选芯片路线："+tracks.map(x=>x.name).join("、"),"推荐下一课："+s.next?.title];
       const materials=facts.filter(Boolean).flatMap(f=>String(f).match(/[\s\S]{1,350}/g)||[]).slice(0,18);
       const payload={question:q,study:{topic:scope,board,level:u?.level||"自主学习",materials},
