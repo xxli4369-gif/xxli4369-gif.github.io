@@ -37,7 +37,7 @@ try{
   const p=await browser.newPage({viewport:{width:1280,height:840}}),q=s=>p.locator(s),errors=[];
   const go=async params=>{
     await p.goto(base+(online?"/learn/?":"/learn?")+params,{waitUntil:"domcontentloaded"});
-    await q("#learn h1").first().waitFor()
+    await q(params.startsWith("lesson=")?"#learn .lesson h1":"#learn .study-grid .study-tile").first().waitFor()
   };
   p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(online?90000:5000);
   await go("track=pcb");
