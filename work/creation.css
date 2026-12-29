@@ -559,3 +559,11 @@ body.workbench-page {margin:0;max-width:none;padding:0;background:#fff;}
 
 
 #studio-workbench .hardware-tools [data-build-tool]{grid-column:1/-1;line-height:1.45;overflow-wrap:anywhere;margin-top:-4px}
+
+#studio-workbench:not([data-live-web]) [data-pcb]{display:none}
+#studio-workbench [data-pcb]{color:#075dcc;border:1px solid #c9dffc;background:#f6faff;white-space:nowrap;font-weight:600;border-radius:10px;flex:none;padding:7px 11px}
+#studio-workbench [data-pcb]:hover{background:#e3efff}
+#studio-workbench .device[data-layout=pcb] .photo{mix-blend-mode:normal}
+#studio-workbench .device[data-layout=pcb] .pin b{border-color:#fffc}
+#studio-workbench .device[data-layout=pcb] .pin:not(:hover):not(:focus-visible) .pin-label{display:none}
+@media(max-width:540px){#studio-workbench [data-pcb]{font-size:12px;padding:4px 6px}#studio-workbench .canvas-toolbar .history{padding-left:0;border:0}}

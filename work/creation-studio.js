@@ -129,7 +129,10 @@
       stage:stageSettings,
       parts:list,wires:wires.map(pair=>pair.map(p=>p.key)),
       assistantFile:lastAssistantCode?.project===currentKey?lastAssistantCode:undefined,
-      custom:[...new Set(list.map(p=>p.key))].filter(k=>k.startsWith("custom-")).map(k=>models.get(k)),
+      custom:[...new Set(list.map(p=>p.key))].filter(k=>k.startsWith("custom-")).map(k=>{
+        const m=models.get(k);
+        return m.pcb?{key:m.key,name:m.name,ratio:m.ratio,pcb:m.pcb}:m;
+      }),
       target:target.value,ide:ide.value,drafts:[...drafts].filter(([key])=>parts.has(key.split(":")[0])),
       preferences:[...selectedEnvironment].filter(([key])=>parts.has(key)),
       values:Object.fromEntries(["weather-temperature","weather-humidity","weather-address","mic-level","car-surface"].map(k=>[k,$(k).value]))};
@@ -143,6 +146,7 @@
     const extras=new Map();
     for(const m of data.custom){
       check(str(m.key)&&/^custom-\d+$/.test(m.key)&&str(m.name,60)&&Number.isFinite(m.ratio)&&m.ratio>0&&m.ratio<10000);
+      if(m.pcb){extras.set(m.key,window.XCBoard.model(m.pcb,m.key));continue;}
       if(m.card!==true)check(str(m.src,12000000)&&/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z\d+/]+=*$/.test(m.src));
       check(Array.isArray(m.contacts)&&m.contacts.length<=24);
       const contacts=m.contacts.map(row=>{check(Array.isArray(row)&&str(row[0])&&row[0]);return [row[0],null,null];});

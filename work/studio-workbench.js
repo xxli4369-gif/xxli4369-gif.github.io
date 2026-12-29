@@ -201,6 +201,7 @@
       if(!validTerminals(labels)){note("引脚名需唯一，每个最多 32 字，不可包含冒号。");return;}
       fitTerminals(part,labels);refresh();fitView();markChange();
     },"按该型号资料补充可接线端子"));
+    if(model.pcb)caption.append(button("编辑 PCB",()=>openPCB(part),"编辑工作台中的这块电路板"));
     if (model.custom) {
       caption.append(button("定位", () => {
         pinPlacement = pinPlacement?.part === id ? null : { part: id, index: 0 };
@@ -295,6 +296,29 @@
     return {x:freeX(start.y),y:start.y};
   }
 
+  function openPCB(existing){
+    if(!window.openBoardEditor)return note("PCB 编辑器加载失败，请刷新后重试。");
+    find("[data-library]").open=false;
+    window.openBoardEditor({initial:existing?.model.pcb,example:!existing&&query.get("pcb")==="demo",owner,insert:(board,update)=>{
+      if((!update&&parts.size>=250)||pins.size+board.pads.filter(p=>p.port).length-(update?existing.model.contacts.length:0)>=20000)throw Error("已达工作台容量，请先精简器件。");
+      let number=Date.now();while(models.has("custom-"+number))number++;
+      const m=window.XCBoard.model(board,"custom-"+number);
+      if(update){
+        const doc=serialize(),row=doc.parts.find(p=>p.id===existing.id);
+        if(!row||row.key!==existing.model.key)throw Error("工作台已经变动，请重新打开电路板。");
+        const available=new Set(m.contacts.map(([name])=>portKey(row.id,name)));
+        const lost=doc.wires.filter(w=>w.some(p=>p.startsWith(row.id+":")&&!available.has(p)));
+        if(lost.length)throw Error("有 "+lost.length+" 条导线仍连接已删除或更名的引脚。请恢复原名、先移除导线或添加为新板。");
+        if([...firmware.values()].some(f=>f.running)&&!confirm("更新电路板会停止仿真，保留接线和程序。继续吗？"))throw Error("已取消更新。");
+        row.key=m.key;
+        doc.custom=doc.custom.filter(c=>doc.parts.some(p=>p.key===c.key));
+        doc.custom.push({key:m.key,name:m.name,ratio:m.ratio,pcb:m.pcb});
+        restore(doc);markChange();note("PCB 已更新，外部接线已保留。");return;
+      }
+      models.set(m.key,m);setCategories();renderLibrary();addModel(m);
+      note("已添加 "+m.name+"，共 "+m.contacts.length+" 个引脚。可按板内铜线连接其他模块。");
+    }});
+  }
   function addModel(model) {
     const part = addPart(model, findSpace(model));
     find("[data-library]").open = false;
@@ -1260,6 +1284,10 @@
   if(chipLab)fitView();
   restoreProgram();
   setupStage();
+  if(hosted){
+    find("[data-pcb]").onclick=()=>openPCB();
+    if(["1","demo"].includes(query.get("pcb")))openPCB();
+  }
   if(hosted)import("/studio-kit.js").then(({mount})=>mount({
     root,query,editor,models,parts,wires,pins,serialize,checked,restore,refresh,fitView,monitorSnapshot,
     camera,world,scene,addModel,addPart,findSpace,withSpec,portKey,joinPins,circuitGraph,

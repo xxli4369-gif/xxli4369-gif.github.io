@@ -40,7 +40,7 @@ async function write(relative, contents) {
 // Files served directly by work/project-results/server.mjs, excluding the
 // private admin console.
 const runtimeFiles = [
-  "brand.svg", "portal-board.svg", "portal.css", "academy.css", "academy.js","mcu-tracks.js", "study-pages.js","study-coach.js","study-coach.css","bench-guide.js", "portal.js", "vault.js", "controllers.js",
+  "brand.svg", "portal-board.svg", "portal.css", "academy.css", "academy.js","mcu-tracks.js", "study-pages.js","study-coach.js","study-coach.css","bench-guide.js","pcb-engine.js","pcb-editor.js","pcb-editor.css", "portal.js", "vault.js", "controllers.js",
   "library-index.js", "catalog.json", "site.css", "stage.css", "world.css",
   "stage.js", "stage-view.js", "stage-model.js", "stage-map.js", "world.js",
   "world-view.js", "world-model.js", "assembly.js","modeling.js","mesh-tools.js","solid-csg.js","cad-review.js","mates.js","world-physics.js", "rapier.mjs",
