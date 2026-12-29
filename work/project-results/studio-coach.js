@@ -1,4 +1,5 @@
 // The local tutor uses the same verified plans, signal graph and hardware checks as the editor.
+import {routing} from "./studio-routing.js";
 export function coachTools(api, ui) {
   const { view, open, close, esc, say, box } = ui,
     host = view("coach"),
@@ -76,12 +77,16 @@ export function coachTools(api, ui) {
     input.value = text.slice(0, 1600);
     input.focus();
   }
+  const canvas=routing(api,ui,host,log);
+  api.registerRouting(canvas);
   function suggest(text = "", specified = null) {
+    if(!specified&&parts.size&&(!text||canvas.specified(text)||/当前画布|按画布|现有器件|漏接|漏线|补线|自动接线|帮我接线/.test(text)))return canvas.show(text);
     open("coach");
     q("input").value = text;
     let plan =
       specified || (text ? api.planFromQuestion(text) : api.planFromCanvas()) || (!text ? api.assistant() : null);
     if (!plan?.devices?.length) {
+      if(parts.size)return canvas.show(text);
       output(
         tile(
           "尚未匹配到可靠的接线方案",
@@ -300,8 +305,8 @@ export function coachTools(api, ui) {
     const corpus = (doc.parts.map((p) => p.key).join(" ") + " " + doc.name).toLowerCase();
     const u =
       Academy.lookup(api.query.get("lab")) ||
-      units.find((u) => u.route.includes("example=" + doc.example) && doc.example) ||
-      units.find((u) => doc.input && u.route.includes("in=" + doc.input + "&out=" + doc.output)) ||
+      units.find((u) => u.route?.includes("example=" + doc.example) && doc.example) ||
+      units.find((u) => doc.input && u.route?.includes("in=" + doc.input + "&out=" + doc.output)) ||
       units.find((u) => u.photo !== "esp" && corpus.includes(u.photo)) ||
       units[0];
     const tokens = [
@@ -448,5 +453,5 @@ export function coachTools(api, ui) {
       "<p>输入想做的项目选择器件，或用故障诊断检查已有线路。原理与步骤会结合当前代码给出操作建议。</p>",
     ),
   );
-  return { suggest, inspect, lastQuestion };
+  return { suggest, inspect, lastQuestion,canvas };
 }

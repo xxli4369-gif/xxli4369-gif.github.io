@@ -149,7 +149,7 @@
   function describeEnvironment(context,plan){
     if(!context)return plan?.name===presets.signals.name?"使用右侧信号发生器，无需烧录。":"先添加并选择主控。ESP32 30 针开发板可选 Arduino IDE。";
     const env=environments[context.environment];
-    const live=context.model==="esp"&&["arduino","platformio"].includes(context.environment);
+    const live=(context.model==="esp"||!!parts.get(target.value)?.model.electrical?.cpu)&&["arduino","platformio"].includes(context.environment);
     return context.board+" · "+env.name+" · "+context.file+"\n"+(live?"网页免装库，按已支持的器件和接口仿真。实机请按清单安装并编译。":"此环境可编辑和下载源文件。编译烧录请使用 "+env.build+"。");
   }
 
@@ -165,11 +165,11 @@
   function assistantIntent(q){
     const inventory=/需要.{0,10}(器件|元件|模块|材料|零件|配件|什么|哪些|硬件|原件|东西|设备)|(?:要用|用到|要买|要|有什么|列出).{0,4}(?:哪些|什么|器件|元件|模块)|还缺|清单|选型|准备什么|材料表|物料|配件|配齐/.test(q);
     const code=/代码|程序|固件|sketch|编程|填入|填进|写入|烧录文件/i.test(q)&&!/(?:不要|先不|不用|别|无需)(?:生成|给|写|输出)?(?:代码|程序|固件)/.test(q);
-    const wiring=/怎么接|如何接|怎么连|接线|接到|接哪|引脚|连线|接法|接好|布线|供电|如何连/.test(q);
+    const wiring=/怎么接|如何接|怎么连|接线|接到|接哪|引脚|连线|接法|接好|布线|供电|如何连|补线|漏线|漏接|没接|未接|没连|未连|还差.*线|接上|配线|接一下|连起来|接起来|一键连接/.test(q);
     const env=/开发环境|环境|烧录软件|烧录工具|用什么.{0,5}烧录|选什么.{0,5}IDE/i.test(q);
     const current=/当前|画布|这个项目|这套|这个示例|我现在|已添加|已加入|现有|刚才|上面/.test(q);
     const inspect=/(?:画布|现在|当前|已经|已添加|已加入|现有).*(?:有哪些|有什么|加了|放了|已有|哪些器件|哪些元件)|(?:列出|读取|查看).*(?:画布|已有|已添加)|画布器件/.test(q)&&!/(需要|缺|怎么|如何|程序|代码|接线|推荐)/.test(q);
-    const check=/检查|核对|接对|接错|少接|缺线|接好/.test(q);
+    const check=/检查|核对|接对|接错|少接|缺线|接好|漏接|漏线|未接|没接|未连|没连/.test(q);
     return {inventory,code,wiring,env,current,inspect,check};
   }
   // Only simple requests use the local renderer. Conditions, animations and
@@ -319,7 +319,7 @@
           return result;
         }
       }
-      if(context.model!=="esp"||!["arduino","platformio"].includes(context.environment))return {...result,text:"当前语言的这套方案需在线生成。已保留所选语言和当前草稿。"};
+      if(context.model!=="esp"||!["arduino","platformio"].includes(context.environment))return {...result,text:"当前选择的语言需要在线生成这套程序，已保留草稿。"};
       let content=p.source;
       if(p.name===presets.car.name){
         const answer=assistantCodeFor(q,"car",context);

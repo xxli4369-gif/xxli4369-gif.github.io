@@ -1368,6 +1368,21 @@
     root,query,editor,models,parts,wires,pins,serialize,checked,restore,refresh,fitView,monitorSnapshot,
     camera,world,scene,addModel,addPart,findSpace,withSpec,portKey,joinPins,circuitGraph,
     planFromQuestion,planFromCanvas,planOnCanvas,planWiring,planDevices,followCanvasPins,
+    target:()=>target.value,wireSignature:hwSignature,powerSources,oledSetting,askAssistant,askRoutes,
+    registerRouting:service=>{wireCoach=service},
+    running:()=>[...firmware.values()].some(c=>c.running),
+    driverPlans:()=>{
+      const keys=new Set([...parts.values()].map(p=>p.model.key));
+      const plans=[];
+      if(keys.has("a4988"))plans.push(stepperCircuit());
+      if(keys.has("pca9685"))plans.push(peripheralExamples.pca9685());
+      if(keys.has("drv8833"))plans.push(createCircuit("clock","tt"));
+      if(keys.has("tb6612"))plans.push(presets.car);
+      if(keys.has("relay1"))plans.push(peripheralExamples.relay());
+      if(keys.has("max3485"))plans.push(peripheralExamples.rs485());
+      if(keys.has("mcp2515"))plans.push(peripheralExamples.mcp2515());
+      return plans
+    },
     assistantEditorContext,localPlanReply,appendAssistantMessage,toggleAssistant,openProgram,
     readHardwareCode,hwChecks,checkPresetWiring,renderRemoteControls,inspectFront,
     assistant:()=>assistantPlan,savePlan:p=>{assistantPlan=p},owner:()=>owner,

@@ -1,0 +1,185 @@
+// Browser regression for full-canvas routing. Only expose the editor API in this test tab.
+import { chromium } from "playwright-core";
+import assert from "node:assert/strict";
+
+const base = process.env.TEST_BASE || "http://127.0.0.1:8789";
+const b = await chromium.launch({
+  executablePath: process.env.EDGE_PATH || "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  args: ["--disable-gpu"],
+});
+try {
+  const p = await b.newPage({viewport:{width:1280,height:820}});
+  const q = s => p.locator(s), errors = [];
+  p.on("pageerror", e => errors.push(e.message));
+  await p.route("**/studio-kit.js", async route=>{
+    const h=await route.fetch();
+    await route.fulfill({response:h,body:(await h.text()).replace("export function mount(api) {","export function mount(api) {window.qa=api;")});
+  });
+  await p.route("**/api/assistant/status", r=>r.fulfill({json:{enabled:false}}));
+  const init=async list=>{
+    await p.goto(base+(base.includes("github.io")?"/create/":"/create"),{waitUntil:"domcontentloaded"});
+    await q("[data-auto]").waitFor({state:"attached"});
+    await p.evaluate(list=>{
+      for(const k of list.split(" "))qa.addModel(qa.models.get(k));
+      qa.toggleAssistant(true);
+    },list);
+  };
+  const auto=()=>q("[data-auto]").click();
+  const ask=text=>p.evaluate(s=>qa.askAssistant(s),text);
+  const checked=()=>q(".route-line input:checked").count();
+  const wires=()=>p.evaluate(()=>qa.wires.map(w=>w.map(t=>t.key).join(" ")));
+  const apply=()=>q("[data-answer-box] [data-build]").click();
+  const close=()=>q(".kit-close").click();
+  const nine="esp oled bme280 soil water dht11 vl53l0x servo usb5v";
+  await init(nine);
+  await auto();
+  assert.equal(await checked(),25);
+  await q(".route-line input").first().uncheck();
+  await apply();
+  const before=await wires();
+  assert.equal(before.length,24);
+  assert.equal(await checked(),1);
+  await apply();
+  assert.equal((await wires()).length,25);
+  assert.deepEqual((await wires()).slice(0,24),before);
+  assert.equal(await checked(),0);
+  await close();
+  await q("[data-undo]").click();
+  assert.deepEqual(await wires(),before);
+  console.log("Partial application, preservation, re-scan and undo passed");
+
+  await init("esp oled dht11");
+  await ask("把 ESP32 D18 接 OLED SDA，#1.D19 接 #2.SCL");
+  assert.equal(await checked(),2);
+  await apply();
+  assert.deepEqual(await wires(),["part-1:D18 part-2:SDA","part-1:D19 part-2:SCL"]);
+  await close();
+  await ask("还有哪些没接线？");
+  await q("[data-review-routes]").last().click();
+  assert.equal(await checked(),5);
+  await apply();
+  assert.equal((await wires()).length,7);
+  assert.equal(await checked(),0);
+  await close();
+  await auto();
+  await q("[data-route-code]").click();
+  await q("[data-assistant-open]").last().click();
+  assert.match(await q("[data-code-body]").innerText(),/I2C_SDA_PIN\s+18\s+#define I2C_SCL_PIN\s+19/);
+  console.log("Named pins, chat review, remapped I2C, code preview passed");
+
+  await init("esp oled");
+  await p.evaluate(()=>qa.editor.value="#define SDA_PIN 18\nvoid setup(){Wire.begin(SDA_PIN,19);}");
+  await auto();
+  await apply();
+  assert.ok((await wires()).includes("part-1:D18 part-2:SDA"));
+  assert.ok((await wires()).includes("part-1:D19 part-2:SCL"));
+  await init("esp dht11 dht11 oled bme280");
+  await auto();
+  assert.equal(await checked(),14);
+  await apply();
+  assert.equal(new Set((await wires()).filter(s=>s.endsWith(":DATA")).map(s=>s.split(" ")[0])).size,2);
+  assert.equal(await checked(),0);
+  await init("esp dht11 dht11");
+  await ask("DHT11 DATA 接 GPIO4");
+  assert.equal(await checked(),0);
+  assert.match(await q(".route-result").innerText(),/无法唯一匹配/);
+  await close();
+  await ask("#1.D34 接 #2.DATA");
+  assert.ok(await q("[data-build]").isDisabled());
+  assert.match(await q(".route-warn").innerText(),/仅可输入/);
+  await init("esp oled");
+  await auto();
+  await q(".route-select select").nth(1).selectOption("part-1:D18");
+  await q(".route-select select").nth(3).selectOption("part-2:SDA");
+  await q(".route-card button").filter({hasText:"加入待接清单"}).click();
+  assert.equal(await checked(),4);
+  await apply();
+  assert.ok((await wires()).includes("part-1:D18 part-2:SDA"));
+  console.log("Source hints, manual override, input-only pins and duplicate sensors passed");
+
+  await init("esp dht11");
+  await p.evaluate(()=>{
+    qa.root.dispatchEvent(new CustomEvent("workbench-assistant-provider",{detail:async payload=>{
+      window.probe=payload;
+      return {text:"检查完成",connections:["#1.D4 → #2.DATA","#1.3V3 → #2.GND","#1.D21 → #2.NC","#99.D7 → #2.DATA"]}
+    }}));
+  });
+  await auto();
+  await q("[data-ai-route]").click();
+  await q(".route-result").filter({hasText:"检查完成"}).waitFor();
+  const request=await p.evaluate(()=>probe);
+  assert.equal(request.context.parts[0].pins.length,30);
+  assert.equal(request.context.parts[1].ref,"#2");
+  assert.equal(request.context.wires.length,0);
+  assert.ok(!request.program);
+  assert.equal(await q(".route-line").count(),5);
+  assert.equal(await checked(),2);
+  await q(".route-line").last().locator("input").check();
+  assert.ok(await q("[data-build]").isDisabled());
+  assert.match(await q(".route-warn").innerText(),/电源短接/);
+  await q(".route-line").last().locator("input").uncheck();
+  await q(".route-line").nth(3).locator("input").check();
+  await apply();
+  assert.ok((await wires()).includes("part-1:D4 part-2:DATA"));
+  assert.equal((await wires()).length,3);
+  console.log("Provider payload, invalid pins, short circuit and alternate signal passed");
+
+  await init("esp oled");
+  await auto();
+  await p.evaluate(()=>qa.editor.value="changed draft");
+  await apply();
+  assert.match(await q(".kit-status").innerText(),/已变化/);
+  assert.equal((await wires()).length,0);
+  for(const [list,count] of [["esp a4988 dc12 nema17",13],["pico oled bme280",8],["bluepill oled bme280",8],
+    ["esp l298n tt tt aa4 usb5v",15],["esp uln2003 byj48 usb5v",12],
+    ["esp32-s3-devkitc-1 oled bme280",8],["esp32-c3-devkitm-1 oled dht11",7],
+    ["picow oled bme280",8],["esp st7735 oled",11],["at89s52 usb5v button6",5]]){
+    await init(list);
+    await auto();
+    assert.equal(await checked(),count,list);
+    await apply();
+    assert.equal(await checked(),0,list);
+    assert.equal((await wires()).length,count,list);
+  }
+  await init("esp oled breadboard170");
+  await p.evaluate(()=>{
+    for(const ends of [["part-1:D21","part-3:A1"],["part-3:E1","part-2:SDA"]])qa.wires.push(ends.map(k=>qa.pins.get(k)));
+    qa.refresh();
+  });
+  await auto();
+  assert.equal(await checked(),3);
+  await apply();
+  assert.equal((await wires()).length,5);
+  await p.goto(base+(base.includes("github.io")?"/create/":"/create")+"?pcb=schematic",{waitUntil:"domcontentloaded"});
+  for (const sel of ["#sch-sample","#generate","#insert"])await q(sel).click();
+  await p.evaluate(()=>{
+    for(const k of ["oled","servo","usb5v"])qa.addModel(qa.models.get(k));
+    qa.toggleAssistant(true);
+  });
+  await auto();
+  await apply();
+  const pcb=await wires();
+  assert.ok(pcb.some(s=>s.includes("U1.D21")&&s.includes("SDA")));
+  assert.ok(pcb.some(s=>s.includes("PWM")&&!s.includes("U1.D18")));
+  console.log("Breadboard continuity and PCB onboard GPIO reservation passed");
+
+  await init("esp oled dht11");
+  await p.evaluate(()=>{
+    window.probe=null;
+    qa.root.dispatchEvent(new CustomEvent("workbench-assistant-provider",{detail:async payload=>{
+      window.probe=payload;
+      return {text:"<img src=broken>项目验证",connections:["#1.D4 → #3.DATA"]}
+    }}));
+  });
+  await q("[data-assistant-question]").fill("每三秒记录一次温度");
+  await q("[data-assistant-suggestions] button").filter({hasText:"完整方案"}).click();
+  await q("[data-review-routes]").last().waitFor();
+  const query=await p.evaluate(()=>probe.question);
+  assert.match(query,/每三秒记录一次温度/);
+  assert.match(query,/完整方案、器件清单、接线、开发环境/);
+  assert.equal(await q(".assistant-message img[src=broken]").count(),0);
+  assert.deepEqual(errors,[]);
+  console.log("Stale draft, stepper, Pico, STM32 passed",base);
+} finally {
+  await b.close();
+}

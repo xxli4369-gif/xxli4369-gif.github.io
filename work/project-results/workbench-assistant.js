@@ -6,7 +6,23 @@
   const assistantUndo = find("[data-assistant-undo]");
   const assistantBackups = new Map();
   const assistantHistory = [];
-  let assistantProvider = null;
+  let assistantProvider = null,wireCoach=null;
+  const routeFormat="请按 context.parts 的每个 ref 逐件核对所有必要端点，区分多个同型号模块。已接线按实际画布，不要改接或重复接。仅把待接的每条线写为 connections 数组中的独立字符串，严格使用 #1.D21 → #2.SDA 格式，ref 和引脚名必须逐字匹配，勿添加说明或序号。不要给 NC、可选脚强制配线。缺驱动、限流、电平转换、电源或资料不足时列在 text 中说明，不虚构器件或引脚。";
+  function routeSummary(){
+    if(!wireCoach||!parts.size)return null;
+    try{return wireCoach.info()}catch{return null}
+  }
+  function routeHints(info){
+    return [routeFormat,"下列建议尚未接入，仅在与用户目标、已接网络和代码相符时采用。",...(info?.notes||[]),...(info?.lines||[])];
+  }
+  async function askRoutes(goal){
+    if(!assistantProvider||privateSource(goal))throw Error("请检查连接或移除敏感信息。");
+    const payload={question:("只分析当前画布接线，不生成代码。"+routeFormat+"\n项目目标 "+goal).slice(0,1600),
+      context:assistantProviderContext(assistantEditorContext()),
+      reference:{name:"检查全画布",matched:false,parts:[],connections:routeHints(routeSummary())}};
+    if(new TextEncoder().encode(JSON.stringify(payload)).length>384*1024)throw Error("请拆分子电路。");
+    return assistantProvider(payload)
+  }
   let lastAssistantCode = null;
   let lastAssistantProject = null;
   let lastAssistantPart = null;
@@ -253,9 +269,9 @@
       board:context?.board||"",environment:context?environments[context.environment].name:"",file:context?.file||"",
       totals:{parts:parts.size,wires:wires.length},plan:assistantPlan?planDevices(assistantPlan):[],
       parts:[...parts.values()].map(({id,model,label,hardwareNote,calibration,measuredAddress,params})=>({key:model.key,label,ref:refs.get(id),
-        settings:params?JSON.stringify(Object.fromEntries(Object.entries(params).filter(([,v])=>["boolean","number"].includes(typeof v)))):undefined,variant:[model.spec,hardwareNote].filter(Boolean).join(" · "),
+        settings:model.pcb?JSON.stringify({onboard:model.pcb.sch?.parts?.map(({ref,type})=>[ref,type]),nets:model.bridges}).slice(0,450):params?JSON.stringify(Object.fromEntries(Object.entries(params).filter(([,v])=>["boolean","number"].includes(typeof v)))):undefined,variant:[model.spec,hardwareNote].filter(Boolean).join(" · "),
         calibration,measuredAddress:measuredAddress!=null?ioHex(measuredAddress):undefined,busAddress:params?.address!=null?ioHex(params.address):undefined,
-        ...(model.custom||model.terminalNames?{pins:model.contacts.map(([name])=>name)}:{})})),
+        pins:model.contacts.map(([name])=>name)})),
       wires:wires.map(([a,b])=>endpoint(a)+" → "+endpoint(b)),
     };
   }
@@ -446,6 +462,16 @@
       list.append(...reply.items.map(item=>node("li",item)));
       message.append(list);
     }
+    if(reply.routeReview&&wireCoach){
+      const btn=node("button","查看漏线并选择自动接线 →","assistant-retry");
+      btn.type="button";btn.dataset.reviewRoutes="";
+      const {signature,goal,remote}=reply.routeReview;
+      btn.onclick=()=>{
+        const stale=signature!==wireCoach.snapshot();
+        wireCoach.show(stale?"":goal,stale?[]:remote,stale?"画布已变化，已重新检查，旧建议未套用。":"")
+      };
+      message.append(btn)
+    }
     if(reply.environment)message.append(node("p",reply.environment,"assistant-env"));
     if(reply.code)message.append(programCard(reply.code));
     if(reply.connections?.length){
@@ -487,7 +513,7 @@
     const remote=assistantPlan?.remote&&(!plan||plan===assistantPlan||flags.current);
     const wantsPlan=flags.inventory||flags.wiring||flags.env||flags.code||flags.check;
     const local=()=>localPlanReply(question,flags,plan,context);
-    const direct=answer=>({answer});
+    const direct=answer=>({answer,flags,plan});
     const libraryRequest=/实机准备|(?:这个|当前|这段|编辑区|我的|刚才|上一份|上个).{0,16}(?:哪些库|什么库|依赖)|^(?:请问|请|我)?(?:要|需|还需|需要)?(?:要|另外|额外|手动)?(?:安装|下载|装|用|导入)?(?:哪些|什么)(?:第三方|函数|驱动)?库[呢吗？?。！!]*$/.test(question);
     if(context&&libraryRequest&&!/请生成|帮我生成|写一|重写|写代码|生成(?:一份|代码|程序)|填入|接线/.test(question)){
       const latest=lastAssistantCode;
@@ -496,7 +522,7 @@
       const hints=moduleHints(code,scanLibraries(code));
       return direct({text:"已检查"+(useLast?"上次生成的 ":"编辑区的 ")+context.file+"。点击「实机准备」可核对库来源和实物接线。",items:[...librarySummary(code),...hints.map(s=>"按器件推荐，可选　"+s)]});
     }
-    if(onlyCanvas)return direct(canvasSummary());
+    if(onlyCanvas&&!flags.code&&!flags.env&&!flags.check)return direct(canvasSummary());
     const literal=tryLocalEdit(question,context);
     if(literal)return direct(literal);
     const face=oledFaceReply(question,context);
@@ -516,18 +542,19 @@
     const inScope=plan&&(!context||plan.devices.some(([k])=>k===context.model));
     const extra=plan&&current.some(p=>!plan.devices.some(([k])=>k===p.model.key)&&p.model.contacts.length&&!p.model.breadboard);
     const specific=/加上|另外|增加|新增|同时|再加|换成|改成|自定义|报警|定时|联网|远程|避免|避障|倒计时|闪两|周期|颜色|手机|蓝牙.*车|Wi.?Fi.*车|巡线车|阈值|自动关|倒转|实时上传|转速|\d+\s*(?:ms|毫秒|秒|度|%|％|次)|显示[“"「]|GPIO\s*\d+/i.test(question);
-    const known=!!(plan&&plan.source&&inScope&&!remote&&!isOtherProject&&(!extra||named||projectType!=="create")&&(!specific||plan.irrigation&&/浇|灌|湿度/.test(question)));
+    const known=!!(plan&&plan.source&&inScope&&!remote&&!isOtherProject&&(!extra||named||projectType!=="create")&&(!specific||plan.name===presets.car.name&&/小车速度改成\s*\d{1,3}(?!\d)/.test(question)||plan.irrigation&&/浇|灌|湿度/.test(question)));
     if(!assistantProvider&&flags.env&&!flags.wiring&&!flags.code&&!flags.inventory&&context)return direct({text:"当前选择的开发环境如下。",environment:describeEnvironment(context,plan)});
-    const knownDraft=starterSource()||editor.value===presets[projectType]?.source||
+    const shell=/^\s*void\s+setup\s*\(\s*\)\s*\{\s*\}\s*void\s+loop\s*\(\s*\)\s*\{\s*\}\s*$/.test(editor.value.replace(/\/\/[^\n]*/g,""));
+    const knownDraft=shell||starterSource()||editor.value===presets[projectType]?.source||
       (lastAssistantCode?.content===editor.value&&lastAssistantCode.localTemplate===plan?.name);
-    if(!assistantProvider&&known&&wantsPlan&&!codeWrite.test(question)&&(knownDraft||programIntent(question,context)!=="edit")){
+    if(!assistantProvider&&known&&wantsPlan&&(!codeWrite.test(question)||shell)&&(knownDraft||programIntent(question,context)!=="edit")){
       assistantPlan=plan;
       return direct(local());
     }
     if(!parts.size&&flags.current&&!named&&!assistantPlan)return direct(canvasSummary());
     const fallback=()=>{
       if(isOtherProject&&(flags.inventory||flags.code))return {text:"暂时无法为这个项目匹配完整方案。请补充主控型号、要采集的信号和需要控制的器件。"};
-      if(plan&&!plan.remote&&wantsPlan&&inScope){
+      if(plan&&!plan.remote&&wantsPlan&&inScope&&!(flags.code&&extra&&!named)){
         assistantPlan=plan;
         const localAnswer=local();
         if(localAnswer&&extra&&!flags.inventory)localAnswer.text+=" 本地参考方案仅覆盖清单内的器件。";
@@ -550,18 +577,29 @@
     const shouldWrite=codeWrite.test(question)&&!codePreviewOnly.test(question);
     const original=JSON.stringify(assistantProviderContext(context));
     const share=find("[data-assistant-share]");
-    const action=programIntent(question,context);
+    const intent=assistantIntent(question);
+    const specified=parts.size&&wireCoach?.specified(question);
+    const review=parts.size&&(specified||intent.wiring||intent.check||intent.inspect||/查看当前画布|自动配线|哪些线/.test(question));
+    const auto=review&&(specified||/(?:自动|一键|帮我|帮忙|帮我把.*)(?:接线|配线|布线|补线|连接|接好|接上|连起来|接起来)|补齐.*(?:线|连接)|帮我.*(?:接好|补上|接起来|连起来)/.test(question))&&!/(不要|不用|别|无需|先不).{0,5}(自动|接线|配线|布线|补线|连接)/.test(question);
+    const action=(review||intent.inventory||intent.env)&&!intent.code?undefined:programIntent(question,context);
+    const audit=review?routeSummary():null;
     const currentRequest=()=>previousCode===editor.value&&context?.identity===assistantEditorContext()?.identity&&
       original===JSON.stringify(assistantProviderContext(assistantEditorContext()));
     appendAssistantMessage("user",{text:question});
     assistantMessages.querySelector(".assistant-welcome")?.remove();
     assistantQuestion.value="";
+    if(auto&&audit&&!chipLab&&!intent.code&&!intent.inventory&&!intent.env&&!/为什么|能否|可以吗|对吗|会不会|解释|原理|方案|[?？]/.test(question)){
+      appendAssistantMessage("assistant",{text:"已检查 "+parts.size+" 个器件和 "+wires.length+" 条导线。请在清单中确认要补接的线。",routeReview:{signature:wireCoach.snapshot(),goal:question,remote:[]}});
+      wireCoach.show(question);
+      return
+    }
     send.disabled=true;
     assistantToggle.dataset.thinking="";assistantPanel.dataset.thinking="";
     assistantStatus("正在核对画布和器件库…");
     try {
       const request=resolveAssistantReply(question,context);
       let answer=request.answer;
+      let remoteLines=[];
       const {flags,plan}=request;
       const verified=useVerifiedWiring(plan,context,question)?followCanvasPins(plan):null;
       let offline=false;
@@ -593,6 +631,14 @@
             if([...parts.values()].some(p=>p.model.key==="vl53l0x"))
               reference.connections.push("VL53L0X 可用 Adafruit_VL53L0X 的 begin、readRange 或 rangingTest(&measure,false)，SSD1306 支持 128×64、drawLine、setCursor、print、display。");
           }
+          if(review&&audit&&!chipLab){
+            reference??={name:"全画布配线",matched:false,parts:[],connections:[]};
+            if(!verified)reference.connections=[...routeHints(audit),...reference.connections];
+          }
+          if(!reference?.matched&&(flags.code||flags.inventory)&&!chipLab){
+            reference??={name:"项目规划",parts:[],matched:false,connections:[]};
+            reference.connections.unshift("按问题范围给出实施方案。综合项目需列全器件、主控与开发环境、接线、完整文件、依赖和验证步骤。回答原理问题不套用无关示例。");
+          }
           const limits=question.match(/\d+(?:\.\d+)?\s*[%％]/g);
           if(verified?.irrigation&&flags.code&&limits?.length===1&&/低于|小于/.test(question)&&/达到|恢复|否则|关泵|停止/.test(question)){
             const {raw,operator}=soilThreshold(parseFloat(limits[0]));
@@ -608,7 +654,8 @@
       const changed=!currentRequest()&&!request.answer;
       if(!answer)answer=action==="edit"&&previousCode.trim()&&!(lastAssistantCode?.localTemplate&&lastAssistantCode.content===previousCode&&lastAssistantCode.localTemplate===plan?.name)?{text:"未能按原程序完成修改，原稿已保留。可以重新提问，或在本机指定唯一内容，例如「把“delay(500);”改成“delay(200);”」。"}:request.fallback();
       else if(!request.answer){
-        if(!answer.inventory?.length&&flags.inventory&&plan)answer.inventory=planDevices(plan);
+        if(review&&Array.isArray(answer.connections))remoteLines=answer.connections.filter(s=>typeof s==="string");
+        if(!answer.inventory?.length&&flags.inventory&&plan&&(verified||planFromQuestion(question)))answer.inventory=planDevices(plan);
         if(answer.inventory?.length){
           const good=answer.inventory.filter(item=>models.has(item.key)&&Number.isInteger(item.qty)&&item.qty>0&&item.qty<=250);
           answer.inventory=good;
@@ -616,16 +663,29 @@
         }
         if(!changed&&verified&&(flags.wiring||flags.check||answer.connections?.length)){
           const lines=planWiring(verified);
-          answer.connections=flags.check?lines.filter(l=>l.state!=="已接"):lines;
+          if(!answer.connections?.length)answer.connections=flags.check?lines.filter(l=>l.state!=="已接"):lines;
           if(!flags.code&&!flags.inventory){
             const count=lines.filter(l=>l.state==="已接").length;
-            answer.text="已核对「"+verified.name+"」的 "+lines.length+" 项接线。"+(count===lines.length?"全部接通。":"已接 "+count+" 项，待接 "+(lines.length-count)+" 项。");
+            answer.text+="\n已核对「"+verified.name+"」的 "+lines.length+" 项接线。"+(count===lines.length?"全部接通。":"已接 "+count+" 项，待接 "+(lines.length-count)+" 项。");
           }
         }else if(!changed&&flags.wiring&&!answer.connections?.length&&plan?.wires?.length&&!flags.code)answer.connections=planWiring(followCanvasPins(plan));
         if(flags.env||flags.wiring||flags.code)answer.environment=describeEnvironment(context,plan);
         if(action==="inspect")answer.code=null;
       }
       if(!answer)throw Error("Empty reply");
+      if(!changed&&audit&&!chipLab){
+        const cleanLocal=!assistantProvider||offline;
+        const problem=localCheck();
+        if(cleanLocal&&!problem&&!intent.code&&!intent.inventory&&!intent.env&&!intent.inspect&&!answer.snapshot&&!verified&&!planFromQuestion(question)){
+          answer={text:"已按实际画布核对 "+parts.size+" 个器件和 "+wires.length+" 条导线。",connections:audit.connections}
+        }
+        if(!problem&&!answer.snapshot&&!answer.connections?.length&&audit.connections.length)answer.connections=audit.connections;
+        if(intent.inventory&&intent.current&&!answer.inventory?.length)answer.inventory=currentPartsList();
+        if(!answer.snapshot&&!problem)answer.text+="\n画布检查 · "+audit.isolated.length+" 个器件未接入，本地建议补 "+audit.lines.length+" 条。未使用的引脚不一定需要接线。";
+        if(audit.notes.length&&!answer.snapshot)answer.items=[...(answer.items||[]),...audit.notes.slice(0,6)];
+        if(!answer.environment&&!answer.snapshot)answer.environment=describeEnvironment(context,plan);
+        answer.routeReview={signature:wireCoach.snapshot(),goal:question,remote:remoteLines};
+      }
       if(offline)answer.text="在线请求未完成。"+answer.text;
       if(changed){answer.text="等待期间程序或画布发生变化，已保留最新内容。请按当前项目重新提问。";answer.code=null;}
       let code=answer.code?.content&&context?{...context,signature,...answer.code}:null;
@@ -658,6 +718,7 @@
         saveProgram(code);
       }
       appendAssistantMessage("assistant",{...answer,code,retryQuestion:offline?question:null});
+      if(auto&&!intent.code&&!intent.inventory&&!intent.env&&!specified&&answer.routeReview&&!assistantPanel.hidden&&!chipLab)wireCoach.show(question,remoteLines);
       if(assistantPanel.hidden)assistantToggle.dataset.newReply="";
       const brief=answer.text+(answer.inventory?.length?"\n"+answer.inventory.map(p=>p.key+" × "+p.qty).join(", "):"")+
         (answer.connections?.length?"\n"+answer.connections.map(l=>l.text||l).join("\n"):"");
@@ -693,8 +754,8 @@
       prompt.onclick=()=>{
         const goal=assistantQuestion.value.trim();
         const text=prompt.dataset.assistantPrompt;
-        if(!goal||!text.includes("生成代码文件"))return askAssistant(text);
-        const request="请按当前接线和原程序修改代码，保留其他功能，先预览。"+goal;
+        if(!goal)return askAssistant(text);
+        const request=goal+"\n"+(text.includes("生成代码文件")?"请按当前接线和原程序修改代码，保留其他功能，先预览。":text);
         if(request.length>1600)return assistantStatus("需求较长，请精简后再发送。");
         askAssistant(request);
       };

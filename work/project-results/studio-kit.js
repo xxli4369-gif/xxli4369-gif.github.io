@@ -105,7 +105,9 @@ export function mount(api) {
   tools.querySelector("[data-snap]").onclick = () => open("vision");
   tools.querySelector("[data-auto]").onclick = () => {
     open("coach");
-    coach.suggest(q("[data-assistant-question]").value.trim() || coach.lastQuestion());
+    const goal=q("[data-assistant-question]").value.trim();
+    if(api.parts.size)coach.canvas.show(goal);
+    else coach.suggest(goal||coach.lastQuestion());
   };
   tools.querySelector("[data-diagnose]").onclick = () => {
     open("coach");
@@ -161,7 +163,7 @@ export function mount(api) {
     "submit",
     () => {
       const question = q("[data-assistant-question]").value.trim();
-      if (/自动接线|一键接线|帮我接线|自动布线/.test(question)) {
+      if (!api.parts.size&&/自动接线|一键接线|帮我接线|自动布线/.test(question)) {
         setTimeout(() => {
           open("coach");
           coach.suggest(question);

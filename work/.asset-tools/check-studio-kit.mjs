@@ -199,7 +199,7 @@ try {
     await q("[data-assistant-toggle]").click();
   }
   async function wiretest(p, q, go) {
-    await go("/create/?collaborate=1");
+    await go("/create?collaborate=1");
     await q('[data-tool="vision"]').click();
     await q("[data-mode=diagram]").click();
     const field = q("[data-view=vision] textarea");
@@ -213,7 +213,7 @@ try {
     const content = await q("[data-sketch]").inputValue();
     console.log("pin override", content.match(/Wire\.begin.+/g));
     assert.match(content, /Wire\.begin\(18,\s*19\)/);
-    await go("/create/?collaborate=1");
+    await go("/create?collaborate=1");
     await q('[data-tool="vision"]').click();
     await q("[data-mode=diagram]").click();
     await field.fill(

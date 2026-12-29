@@ -129,7 +129,7 @@ try {
   await click("[data-assistant-toggle]");
   await ask("请把小车速度改成128并填入编辑器。");
   assert.match(await value(),/CAR_SPEED = 128/);
-  assert.match(await read("[data-log]"),/助手已将代码填入/);
+  assert.match(await read("[data-log]"),/已填入 sketch\.ino/);
   await click("[data-flash]");
   assert.match(await read("[data-log]"),/智能小车已载入虚拟 Flash/);
   await choose("micropython");
@@ -144,7 +144,7 @@ try {
   assert.match(await value(),/CAR_SPEED = 128/);
 
   await evaluate("document.querySelector('#studio-workbench').dispatchEvent(new CustomEvent('workbench-assistant-provider',{detail:(payload)=>{window.assistantPayload=payload;return new Promise(resolve=>{ window.resolveAssistant=resolve; });}}));");
-  await ask("把小车代码填入编辑器");
+  await ask("不用原程序，生成全新小车代码并填入编辑器");
   await waitFor("Provider received request",()=>evaluate("!!window.assistantPayload"));
   const payload = await evaluate("assistantPayload");
   assert.ok(payload.context.parts.some(({key})=>key==="tb6612"));
@@ -153,7 +153,7 @@ try {
   const newer = "// 等待回复时的手动修改\n";
   await edit(newer);
   await evaluate("resolveAssistant({text:'<img src=broken onerror=alert(1)>',code:{label:'草稿',content:'void setup(){}'}})");
-  await waitFor("Mock provider reply",async () => (await read(lastReply)).includes("<img"));
+  await waitFor("Mock provider reply",async () => (await read(lastReply)).includes("已保留最新内容"));
   assert.equal(await count(lastReply+" img"),0);
   assert.equal(await value(),newer);
 
