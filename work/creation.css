@@ -567,3 +567,8 @@ body.workbench-page {margin:0;max-width:none;padding:0;background:#fff;}
 #studio-workbench .device[data-layout=pcb] .pin b{border-color:#fffc}
 #studio-workbench .device[data-layout=pcb] .pin:not(:hover):not(:focus-visible) .pin-label{display:none}
 @media(max-width:540px){#studio-workbench [data-pcb]{font-size:12px;padding:4px 6px}#studio-workbench .canvas-toolbar .history{padding-left:0;border:0}}
+
+#studio-workbench .device[data-layout=pcb] :is(.pcb-lamp,.pcb-switch){position:absolute;z-index:4;border-radius:50%;transform:translate(-50%,-50%);width:22px;height:22px;min-height:0;padding:0}
+#studio-workbench .pcb-lamp{pointer-events:none;background:#ff4638;box-shadow:0 0 15px 7px #ff493c, inset 0 0 6px #fff;opacity:0}
+#studio-workbench .pcb-switch{border:2px solid white;background:#40536a;box-shadow:0 1px 5px #001a3d}
+#studio-workbench .pcb-switch[aria-pressed=true]{background:#0c97f5}

@@ -88,7 +88,7 @@
   function compactLabel(pin) { return parts.get(pin.part).label + " · " + pinName(pin); }
   function portKey(part, pin) { return part + ":" + pin; }
   function canProgram(part) { return Boolean(part && supportedEnvironments[part.model.key]); }
-  function usesOledDemo() { return parts.get(target.value)?.model.key === "esp" && ["arduino","platformio"].includes(ide.value); }
+  function usesOledDemo() { return (parts.get(target.value)?.model.key === "esp" || !!parts.get(target.value)?.model.electrical?.cpu) && ["arduino","platformio"].includes(ide.value); }
 
   function placePin(pin) {
     pin.control.hidden = pin.x === null || pin.y === null;
@@ -147,6 +147,7 @@
     figure.append(photo);
     const part = { model, id, label, figure, ...location };
     addInteractivePart(part);
+    if(model.electrical)mountCircuit(part);
     if(model.layout==="mapped"){
       if(model.contacts.some(c=>c[4]==="bottom"))figure.dataset.bottomRow="";
       if(model.face&&part.face){
@@ -296,10 +297,81 @@
     return {x:freeX(start.y),y:start.y};
   }
 
+  function mountCircuit(part){
+    const {model,figure}=part;
+    const ec=model.electrical;
+    if(ec.cpu)supportedEnvironments[model.key]=["arduino","platformio"];
+    part.pressedKeys=new Set();part.lamps=new Map();
+    for(const c of ec.parts){
+      const kind=c.f.kind;
+      if(!["led","key"].includes(kind))continue;
+      const control=node(kind==="key"?"button":"span","",kind==="key"?"pcb-switch":"pcb-lamp");
+      Object.assign(control.style,{left:100*c.x/model.pcb.w+"%",top:100*c.y/model.pcb.h+"%"});
+      control.title=c.ref+(kind==="key"?" · 点击切换按下或松开":" · LED");
+      if(kind==="key"){
+        control.type="button";control.setAttribute("aria-label",control.title);control.setAttribute("aria-pressed","false");
+        control.onclick=()=>{
+          const keys=part.pressedKeys;
+          if(keys.has(c.ref))keys.delete(c.ref);else keys.add(c.ref);
+          control.setAttribute("aria-pressed",String(keys.has(c.ref)));updateDisplays();
+        };
+      }else part.lamps.set(c.ref,control);
+      figure.append(control)
+    }
+    part.pcbReading=node("output","","device-output");part.pcbReading.hidden=true;figure.append(part.pcbReading)
+  }
+  function solveBoard(part,config,link,readOnly=false){
+    const ec=part.model.electrical;
+    const groups=new Map(),fixed=[],supply=powerSources();
+    const drive=new Map();
+    for(const s of supply){
+      drive.set(link.net(s.id,s.negative),0);drive.set(link.net(s.id,s.positive),s.volts)
+    }
+    for(const [id,c] of firmware)if(id!==part.id&&c.running&&c.levels){
+      for(const [p,v] of Object.entries(c.levels))drive.set(link.net(id,p),3.3*v)
+    }
+    for(const [pin,k] of ec.external){
+      const group=link.net(part.id,pin);
+      if(group==null)continue;
+      groups.set(k,group);if(drive.has(group))fixed.push([k,drive.get(group)])
+    }
+    const now=performance.now(),dt=Math.max(.00001,(now-(part.pcbTime??now-10))/1000);
+    const state=part.pcbState||{};
+    const result=ec.solve(config?.running||config?.trial?config.levels:null,part.pressedKeys,readOnly?{...state}:state,dt,fixed,k=>groups.get(k)??k,config?.running||config?.trial?config.pullups:[]);
+    if(!readOnly){part.pcbTime=now;part.pcbState=state}
+    return result;
+  }
+  let pcbTick;
+  function renderCircuits(link){
+    clearTimeout(pcbTick);
+    let tick=false;
+    for(const p of parts.values()){
+      const ec=p.model.electrical;
+      if(!ec?.dynamic)continue;
+      const config=firmware.get(p.id);
+      let result;
+      try{result=solveBoard(p,config,link)}
+      catch(e){result={faults:[e.message],currents:{},readings:[]}}
+      for(const [ref,el] of p.lamps){
+        const ma=result.currents[ref]||0;
+        el.dataset.on=String(ma>.1);
+        el.style.opacity=ma>.1?String(Math.min(1,.45+ma/10)):"0";
+        el.title=ref+" · "+ma.toFixed(2)+" mA"
+      }
+      const messages=result.readings.map(([ref,v])=>ref+" "+v);
+      const status=result.faults.join(" · ")||messages.find(s=>/^D/.test(s))||messages[0];
+      p.pcbReading.textContent=status||"";p.pcbReading.hidden=!status;
+      p.pcbReading.dataset.live=String(!result.faults.length);p.pcbReading.title=messages.join("\n");
+      if(config?.running&&result.faults.length){stopFirmware(config);renderFirmware();log("已停止 · "+status)}
+      if(p.id===target.value||!target.value)monitorOutput.unshift(...result.readings.slice(0,8));
+      if(ec.capacitive&&config?.running)tick=true;
+    }
+    if(tick)pcbTick=setTimeout(updateDisplays,50)
+  }
   function openPCB(existing){
     if(!window.openBoardEditor)return note("PCB 编辑器加载失败，请刷新后重试。");
     find("[data-library]").open=false;
-    window.openBoardEditor({initial:existing?.model.pcb,example:!existing&&query.get("pcb")==="demo",owner,insert:(board,update)=>{
+    window.openBoardEditor({initial:existing?.model.pcb,example:!existing&&query.get("pcb")==="demo",schematic:!existing&&query.get("pcb")==="schematic",owner,insert:(board,update)=>{
       if((!update&&parts.size>=250)||pins.size+board.pads.filter(p=>p.port).length-(update?existing.model.contacts.length:0)>=20000)throw Error("已达工作台容量，请先精简器件。");
       let number=Date.now();while(models.has("custom-"+number))number++;
       const m=window.XCBoard.model(board,"custom-"+number);
@@ -316,6 +388,7 @@
         restore(doc);markChange();note("PCB 已更新，外部接线已保留。");return;
       }
       models.set(m.key,m);setCategories();renderLibrary();addModel(m);
+      if(m.electrical?.cpu){target.value=[...parts.values()].find(p=>p.model===m).id;changeTarget()}
       note("已添加 "+m.name+"，共 "+m.contacts.length+" 个引脚。可按板内铜线连接其他模块。");
     }});
   }
@@ -968,7 +1041,8 @@
     const id = target.value && ide.value ? target.value + ":" + ide.value : null;
     if (id === activeDraft) return;
     activeDraft = id;
-    const sample = chipLab?.active() ? chipLab.starter : usesOledDemo() ?
+    const ec=parts.get(target.value)?.model.electrical;
+    const sample = ec?.cpu?(ide.value==="platformio"?"#include <Arduino.h>\n":"")+ec.sketch:chipLab?.active() ? chipLab.starter : usesOledDemo() ?
       ((target.value === "part-1" && presets[projectType]?.source) || (projectType==="create" ? environments[ide.value].source : sketch)) : environments[ide.value]?.source;
     editor.value = id ? (drafts.get(id) ?? sample) : "";
   }
@@ -1056,7 +1130,8 @@
 
   function updateDisplays() {
     const active = [...firmware].filter(([,config]) => config.running);
-    const instruments = updateInteractiveParts(active,circuitGraph());
+    const graph=circuitGraph();
+    const instruments = updateInteractiveParts(active,graph);
     instrumentsRunning = instruments.length > 0;
     const delivered = [];
     for (const part of parts.values()) {
@@ -1076,6 +1151,7 @@
     const config = firmware.get(target.value);
     if (config?.running && config.readings) delivered.push(...config.readings);
     monitorOutput = delivered.concat(instruments).slice(0,12);
+    renderCircuits(graph);
     chipLab?.update();
     if (config?.running) {
       const status = delivered.length ? "运行中 · OLED 已收到 I²C 显示数据。" :
@@ -1286,7 +1362,7 @@
   setupStage();
   if(hosted){
     find("[data-pcb]").onclick=()=>openPCB();
-    if(["1","demo"].includes(query.get("pcb")))openPCB();
+    if(["1","demo","schematic"].includes(query.get("pcb")))openPCB();
   }
   if(hosted)import("/studio-kit.js").then(({mount})=>mount({
     root,query,editor,models,parts,wires,pins,serialize,checked,restore,refresh,fitView,monitorSnapshot,

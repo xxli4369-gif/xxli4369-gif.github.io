@@ -446,7 +446,7 @@
       config.levels[pin]=level;
       if(rising&&onRise?.(pin))moved=true;
     }
-    Object.assign(config,{levels:{},tones:{},angles:{},serial:"程序运行中",value:"",readings:[],error:null,sda:null,scl:null});
+    Object.assign(config,{pullups:new Set(),levels:{},tones:{},angles:{},serial:"程序运行中",value:"",readings:[],error:null,sda:null,scl:null});
     const pinFor = (n,input) => {
       const name = input && n===36 ? "VP" : input && n===39 ? "VN" : input ? carGpio(n) : getGpio(n);
       if (!name) throw new Error("GPIO "+n+" 无法用作"+(input?"输入":"输出"));
@@ -515,6 +515,11 @@
         if (key==="pir" && match(p,"OUT") && low(p,"GND") && rail(p,"VCC")) v=(stageLevels.get(p.id)??p.level)?1:0;
         if (key==="line-sensor" && match(p,"DO") && low(p,"GND") && rail(p,"VCC")) v=stageLevels.get(p.id)??((stageSurface??(find("[data-car-surface]").value==="dark"))?0:1);
         if (v!==undefined) return analog?Math.round(v*4095):Number(v>=.5);
+      }
+      const pcb=parts.get(board);
+      if(pcb?.model.electrical?.cpu){
+        const volts=solveBoard(pcb,config,connected,true).voltage(pin);
+        return analog?Math.max(0,Math.min(4095,Math.round(volts*4095/3.3))):Number(volts>=1.65);
       }
       if(analog&&stageAdc){const a=stageAdc(board,pin);if(a!=null)return a;}
       return modes.get(n)===2 ? (analog?4095:1) : 0;
@@ -596,7 +601,12 @@
         return 1;
       }
       switch(label){
-        case "pinMode": pinFor(a,b!==1);modes.set(a,b);break;
+        case "pinMode": {
+          const pin=pinFor(a,b!==1);
+          if(b===2)config.pullups.add(pin);else config.pullups.delete(pin);
+          if(b!==1&&parts.get(board)?.model.electrical)delete config.levels[pin];
+          modes.set(a,b);break;
+        }
         case "digitalRead": return readPin(a,false);
         case "analogRead": return readPin(a,true);
         case "digitalWrite": writeOutput(pinFor(a),Number(Boolean(b)));break;

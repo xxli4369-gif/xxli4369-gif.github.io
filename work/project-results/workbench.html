@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>芯创工坊 · 电子仿真工作台</title><link rel="icon" type="image/svg+xml" href="/brand.svg"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/stage.css"><link rel="stylesheet" href="/world.css"><link rel="stylesheet" href="/academy.css"><link rel="stylesheet" href="/studio-kit.css"></head><body class="workbench-page"><!--vault-init--><script src="/vault.js"></script><script src="/academy.js"></script><script src="/mcu-tracks.js"></script><script src="/pcb-engine.js"></script><script src="/pcb-editor.js"></script><script src="/bench-guide.js"></script><script src="/controllers.js"></script><script src="/library-index.js" defer></script><div id="studio-workbench" data-default-project="weather" data-live-web aria-label="实物仿真工作台">
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>芯创工坊 · 电子仿真工作台</title><link rel="icon" type="image/svg+xml" href="/brand.svg"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/stage.css"><link rel="stylesheet" href="/world.css"><link rel="stylesheet" href="/academy.css"><link rel="stylesheet" href="/studio-kit.css"></head><body class="workbench-page"><!--vault-init--><script src="/vault.js"></script><script src="/academy.js"></script><script src="/mcu-tracks.js"></script><script src="/pcb-engine.js"></script><script src="/pcb-design.js"></script><script src="/pcb-fab.js"></script><script src="/pcb-tools.js"></script><script src="/pcb-editor.js"></script><script src="/bench-guide.js"></script><script src="/controllers.js"></script><script src="/library-index.js" defer></script><div id="studio-workbench" data-default-project="weather" data-live-web aria-label="实物仿真工作台">
   <header class="studio-header">
     <a class="studio-brand" href="/" aria-label="芯创工坊首页">
       <span class="studio-mark" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
@@ -1272,6 +1272,11 @@ body.workbench-page {margin:0;max-width:none;padding:0;background:#fff;}
 #studio-workbench .device[data-layout=pcb] .pin b{border-color:#fffc}
 #studio-workbench .device[data-layout=pcb] .pin:not(:hover):not(:focus-visible) .pin-label{display:none}
 @media(max-width:540px){#studio-workbench [data-pcb]{font-size:12px;padding:4px 6px}#studio-workbench .canvas-toolbar .history{padding-left:0;border:0}}
+
+#studio-workbench .device[data-layout=pcb] :is(.pcb-lamp,.pcb-switch){position:absolute;z-index:4;border-radius:50%;transform:translate(-50%,-50%);width:22px;height:22px;min-height:0;padding:0}
+#studio-workbench .pcb-lamp{pointer-events:none;background:#ff4638;box-shadow:0 0 15px 7px #ff493c, inset 0 0 6px #fff;opacity:0}
+#studio-workbench .pcb-switch{border:2px solid white;background:#40536a;box-shadow:0 1px 5px #001a3d}
+#studio-workbench .pcb-switch[aria-pressed=true]{background:#0c97f5}
 
 /* Keep the hit area still while the artwork moves. */
 #studio-workbench .assistant-avatar {display:block;flex:none;width:46px;height:46px}
@@ -2576,7 +2581,7 @@ const rising=level>=0.5&&!(config.levels[pin]>=0.5);
 config.levels[pin]=level;
 if(rising&&onRise?.(pin))moved=true;
 }
-Object.assign(config,{levels:{},tones:{},angles:{},serial:"程序运行中",value:"",readings:[],error:null,sda:null,scl:null});
+Object.assign(config,{pullups:new Set(),levels:{},tones:{},angles:{},serial:"程序运行中",value:"",readings:[],error:null,sda:null,scl:null});
 const pinFor = (n,input) => {
 const name = input && n===36 ? "VP" : input && n===39 ? "VN" : input ? carGpio(n) : getGpio(n);
 if (!name) throw new Error("GPIO "+n+" 无法用作"+(input?"输入":"输出"));
@@ -2645,6 +2650,11 @@ if (low(p,b)&&rail(r,d)) v=ohms/(10000+ohms);
 if (key==="pir" && match(p,"OUT") && low(p,"GND") && rail(p,"VCC")) v=(stageLevels.get(p.id)??p.level)?1:0;
 if (key==="line-sensor" && match(p,"DO") && low(p,"GND") && rail(p,"VCC")) v=stageLevels.get(p.id)??((stageSurface??(find("[data-car-surface]").value==="dark"))?0:1);
 if (v!==undefined) return analog?Math.round(v*4095):Number(v>=.5);
+}
+const pcb=parts.get(board);
+if(pcb?.model.electrical?.cpu){
+const volts=solveBoard(pcb,config,connected,true).voltage(pin);
+return analog?Math.max(0,Math.min(4095,Math.round(volts*4095/3.3))):Number(volts>=1.65);
 }
 if(analog&&stageAdc){const a=stageAdc(board,pin);if(a!=null)return a;}
 return modes.get(n)===2 ? (analog?4095:1) : 0;
@@ -2726,7 +2736,12 @@ peripherals.changed=true;
 return 1;
 }
 switch(label){
-case "pinMode": pinFor(a,b!==1);modes.set(a,b);break;
+case "pinMode": {
+const pin=pinFor(a,b!==1);
+if(b===2)config.pullups.add(pin);else config.pullups.delete(pin);
+if(b!==1&&parts.get(board)?.model.electrical)delete config.levels[pin];
+modes.set(a,b);break;
+}
 case "digitalRead": return readPin(a,false);
 case "analogRead": return readPin(a,true);
 case "digitalWrite": writeOutput(pinFor(a),Number(Boolean(b)));break;
@@ -4590,6 +4605,16 @@ function asmFunc(imports) {
         join(port("A1"),port("A2"));join(port("B1"),port("B2"));
         if(part.level) join(port("A1"),port("B1"));
       }
+      const ec=part.model.electrical;
+      if(ec?.cpu){
+        const nets=new Map();
+        for(const [name,island] of [...ec.external,...ec.names]){
+          const key=port(name);
+          if(!parents.has(key))parents.set(key,key);
+          if(nets.has(island))join(key,nets.get(island));else nets.set(island,key);
+        }
+        join(port("GND-L"),port("GND-R"));
+      }
       for(const [a,b] of part.model.bridges||[])join(port(a),port(b));
       for(const prefix of part.model.buses||[]){
         const bus=part.model.contacts.filter(([name])=>name.startsWith(prefix));
@@ -4617,7 +4642,7 @@ function asmFunc(imports) {
   function powerSources() {
     return [...parts.values()].flatMap(({id,model}) => {
       if (model.key==="usb5v") return [{id,positive:"5V",negative:"GND",volts:5}];
-      if (model.key === "esp") return [
+      if (model.key === "esp"||model.electrical?.cpu) return [
         {id,positive:"3V3",negative:"GND-R",volts:3.3},{id,positive:"VIN",negative:"GND-R",volts:5},
       ];
       if (model.volts) return [{id,positive:"+ 正极",negative:"− 负极",volts:model.volts}];
@@ -7743,7 +7768,7 @@ $("library").open=true;renderLibrary();
   function compactLabel(pin) { return parts.get(pin.part).label + " · " + pinName(pin); }
   function portKey(part, pin) { return part + ":" + pin; }
   function canProgram(part) { return Boolean(part && supportedEnvironments[part.model.key]); }
-  function usesOledDemo() { return parts.get(target.value)?.model.key === "esp" && ["arduino","platformio"].includes(ide.value); }
+  function usesOledDemo() { return (parts.get(target.value)?.model.key === "esp" || !!parts.get(target.value)?.model.electrical?.cpu) && ["arduino","platformio"].includes(ide.value); }
 
   function placePin(pin) {
     pin.control.hidden = pin.x === null || pin.y === null;
@@ -7802,6 +7827,7 @@ $("library").open=true;renderLibrary();
     figure.append(photo);
     const part = { model, id, label, figure, ...location };
     addInteractivePart(part);
+    if(model.electrical)mountCircuit(part);
     if(model.layout==="mapped"){
       if(model.contacts.some(c=>c[4]==="bottom"))figure.dataset.bottomRow="";
       if(model.face&&part.face){
@@ -7951,10 +7977,81 @@ $("library").open=true;renderLibrary();
     return {x:freeX(start.y),y:start.y};
   }
 
+  function mountCircuit(part){
+    const {model,figure}=part;
+    const ec=model.electrical;
+    if(ec.cpu)supportedEnvironments[model.key]=["arduino","platformio"];
+    part.pressedKeys=new Set();part.lamps=new Map();
+    for(const c of ec.parts){
+      const kind=c.f.kind;
+      if(!["led","key"].includes(kind))continue;
+      const control=node(kind==="key"?"button":"span","",kind==="key"?"pcb-switch":"pcb-lamp");
+      Object.assign(control.style,{left:100*c.x/model.pcb.w+"%",top:100*c.y/model.pcb.h+"%"});
+      control.title=c.ref+(kind==="key"?" · 点击切换按下或松开":" · LED");
+      if(kind==="key"){
+        control.type="button";control.setAttribute("aria-label",control.title);control.setAttribute("aria-pressed","false");
+        control.onclick=()=>{
+          const keys=part.pressedKeys;
+          if(keys.has(c.ref))keys.delete(c.ref);else keys.add(c.ref);
+          control.setAttribute("aria-pressed",String(keys.has(c.ref)));updateDisplays();
+        };
+      }else part.lamps.set(c.ref,control);
+      figure.append(control)
+    }
+    part.pcbReading=node("output","","device-output");part.pcbReading.hidden=true;figure.append(part.pcbReading)
+  }
+  function solveBoard(part,config,link,readOnly=false){
+    const ec=part.model.electrical;
+    const groups=new Map(),fixed=[],supply=powerSources();
+    const drive=new Map();
+    for(const s of supply){
+      drive.set(link.net(s.id,s.negative),0);drive.set(link.net(s.id,s.positive),s.volts)
+    }
+    for(const [id,c] of firmware)if(id!==part.id&&c.running&&c.levels){
+      for(const [p,v] of Object.entries(c.levels))drive.set(link.net(id,p),3.3*v)
+    }
+    for(const [pin,k] of ec.external){
+      const group=link.net(part.id,pin);
+      if(group==null)continue;
+      groups.set(k,group);if(drive.has(group))fixed.push([k,drive.get(group)])
+    }
+    const now=performance.now(),dt=Math.max(.00001,(now-(part.pcbTime??now-10))/1000);
+    const state=part.pcbState||{};
+    const result=ec.solve(config?.running||config?.trial?config.levels:null,part.pressedKeys,readOnly?{...state}:state,dt,fixed,k=>groups.get(k)??k,config?.running||config?.trial?config.pullups:[]);
+    if(!readOnly){part.pcbTime=now;part.pcbState=state}
+    return result;
+  }
+  let pcbTick;
+  function renderCircuits(link){
+    clearTimeout(pcbTick);
+    let tick=false;
+    for(const p of parts.values()){
+      const ec=p.model.electrical;
+      if(!ec?.dynamic)continue;
+      const config=firmware.get(p.id);
+      let result;
+      try{result=solveBoard(p,config,link)}
+      catch(e){result={faults:[e.message],currents:{},readings:[]}}
+      for(const [ref,el] of p.lamps){
+        const ma=result.currents[ref]||0;
+        el.dataset.on=String(ma>.1);
+        el.style.opacity=ma>.1?String(Math.min(1,.45+ma/10)):"0";
+        el.title=ref+" · "+ma.toFixed(2)+" mA"
+      }
+      const messages=result.readings.map(([ref,v])=>ref+" "+v);
+      const status=result.faults.join(" · ")||messages.find(s=>/^D/.test(s))||messages[0];
+      p.pcbReading.textContent=status||"";p.pcbReading.hidden=!status;
+      p.pcbReading.dataset.live=String(!result.faults.length);p.pcbReading.title=messages.join("\n");
+      if(config?.running&&result.faults.length){stopFirmware(config);renderFirmware();log("已停止 · "+status)}
+      if(p.id===target.value||!target.value)monitorOutput.unshift(...result.readings.slice(0,8));
+      if(ec.capacitive&&config?.running)tick=true;
+    }
+    if(tick)pcbTick=setTimeout(updateDisplays,50)
+  }
   function openPCB(existing){
     if(!window.openBoardEditor)return note("PCB 编辑器加载失败，请刷新后重试。");
     find("[data-library]").open=false;
-    window.openBoardEditor({initial:existing?.model.pcb,example:!existing&&query.get("pcb")==="demo",owner,insert:(board,update)=>{
+    window.openBoardEditor({initial:existing?.model.pcb,example:!existing&&query.get("pcb")==="demo",schematic:!existing&&query.get("pcb")==="schematic",owner,insert:(board,update)=>{
       if((!update&&parts.size>=250)||pins.size+board.pads.filter(p=>p.port).length-(update?existing.model.contacts.length:0)>=20000)throw Error("已达工作台容量，请先精简器件。");
       let number=Date.now();while(models.has("custom-"+number))number++;
       const m=window.XCBoard.model(board,"custom-"+number);
@@ -7971,6 +8068,7 @@ $("library").open=true;renderLibrary();
         restore(doc);markChange();note("PCB 已更新，外部接线已保留。");return;
       }
       models.set(m.key,m);setCategories();renderLibrary();addModel(m);
+      if(m.electrical?.cpu){target.value=[...parts.values()].find(p=>p.model===m).id;changeTarget()}
       note("已添加 "+m.name+"，共 "+m.contacts.length+" 个引脚。可按板内铜线连接其他模块。");
     }});
   }
@@ -8623,7 +8721,8 @@ $("library").open=true;renderLibrary();
     const id = target.value && ide.value ? target.value + ":" + ide.value : null;
     if (id === activeDraft) return;
     activeDraft = id;
-    const sample = chipLab?.active() ? chipLab.starter : usesOledDemo() ?
+    const ec=parts.get(target.value)?.model.electrical;
+    const sample = ec?.cpu?(ide.value==="platformio"?"#include <Arduino.h>\n":"")+ec.sketch:chipLab?.active() ? chipLab.starter : usesOledDemo() ?
       ((target.value === "part-1" && presets[projectType]?.source) || (projectType==="create" ? environments[ide.value].source : sketch)) : environments[ide.value]?.source;
     editor.value = id ? (drafts.get(id) ?? sample) : "";
   }
@@ -8711,7 +8810,8 @@ $("library").open=true;renderLibrary();
 
   function updateDisplays() {
     const active = [...firmware].filter(([,config]) => config.running);
-    const instruments = updateInteractiveParts(active,circuitGraph());
+    const graph=circuitGraph();
+    const instruments = updateInteractiveParts(active,graph);
     instrumentsRunning = instruments.length > 0;
     const delivered = [];
     for (const part of parts.values()) {
@@ -8731,6 +8831,7 @@ $("library").open=true;renderLibrary();
     const config = firmware.get(target.value);
     if (config?.running && config.readings) delivered.push(...config.readings);
     monitorOutput = delivered.concat(instruments).slice(0,12);
+    renderCircuits(graph);
     chipLab?.update();
     if (config?.running) {
       const status = delivered.length ? "运行中 · OLED 已收到 I²C 显示数据。" :
@@ -9260,7 +9361,7 @@ function selectCourse(id,value){
   setupStage();
   if(hosted){
     find("[data-pcb]").onclick=()=>openPCB();
-    if(["1","demo"].includes(query.get("pcb")))openPCB();
+    if(["1","demo","schematic"].includes(query.get("pcb")))openPCB();
   }
   if(hosted)import("/studio-kit.js").then(({mount})=>mount({
     root,query,editor,models,parts,wires,pins,serialize,checked,restore,refresh,fitView,monitorSnapshot,

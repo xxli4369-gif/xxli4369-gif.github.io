@@ -40,7 +40,7 @@ const assets = new Map([
   ["/THREE-LICENSE.txt",["THREE-LICENSE.txt","text/plain; charset=utf-8"]],
   ["/library-index.js",["library-index.js","text/javascript; charset=utf-8"]],
   ["/controllers.js",["controllers.js","text/javascript; charset=utf-8"]],
-  ...["academy.js","mcu-tracks.js","study-pages.js","study-coach.js","study-coach.css","bench-guide.js","pcb-engine.js","pcb-editor.js","pcb-editor.css","academy.css"].map(name=>["/"+name,[name,name.endsWith(".css")?"text/css; charset=utf-8":"text/javascript; charset=utf-8"]]),
+  ...["academy.js","mcu-tracks.js","study-pages.js","study-coach.js","study-coach.css","bench-guide.js","pcb-engine.js","pcb-design.js","pcb-fab.js","pcb-tools.js","pcb-editor.js","pcb-editor.css","academy.css"].map(name=>["/"+name,[name,name.endsWith(".css")?"text/css; charset=utf-8":"text/javascript; charset=utf-8"]]),
   ["/portal.js",["portal.js","text/javascript; charset=utf-8"]],
   ["/portal.css",["portal.css","text/css; charset=utf-8"]],
   ["/vault.js",["vault.js","text/javascript; charset=utf-8"]],

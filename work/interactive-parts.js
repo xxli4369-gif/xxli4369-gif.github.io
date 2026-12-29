@@ -153,6 +153,16 @@
         join(port("A1"),port("A2"));join(port("B1"),port("B2"));
         if(part.level) join(port("A1"),port("B1"));
       }
+      const ec=part.model.electrical;
+      if(ec?.cpu){
+        const nets=new Map();
+        for(const [name,island] of [...ec.external,...ec.names]){
+          const key=port(name);
+          if(!parents.has(key))parents.set(key,key);
+          if(nets.has(island))join(key,nets.get(island));else nets.set(island,key);
+        }
+        join(port("GND-L"),port("GND-R"));
+      }
       for(const [a,b] of part.model.bridges||[])join(port(a),port(b));
       for(const prefix of part.model.buses||[]){
         const bus=part.model.contacts.filter(([name])=>name.startsWith(prefix));
@@ -180,7 +190,7 @@
   function powerSources() {
     return [...parts.values()].flatMap(({id,model}) => {
       if (model.key==="usb5v") return [{id,positive:"5V",negative:"GND",volts:5}];
-      if (model.key === "esp") return [
+      if (model.key === "esp"||model.electrical?.cpu) return [
         {id,positive:"3V3",negative:"GND-R",volts:3.3},{id,positive:"VIN",negative:"GND-R",volts:5},
       ];
       if (model.volts) return [{id,positive:"+ 正极",negative:"− 负极",volts:model.volts}];

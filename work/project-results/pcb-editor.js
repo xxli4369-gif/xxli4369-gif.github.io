@@ -13,7 +13,7 @@ function sample(){
   });
   return b
 }
-window.openBoardEditor=function({insert,initial,example,owner}){
+window.openBoardEditor=function({insert,initial,example,schematic,owner}){
   const host=document.createElement("div"),shadow=host.attachShadow({mode:"open"});
   document.body.append(host);
   const tools={select:"选择",pad:"通孔",smd:"贴片",via:"过孔",trace:"布线",pan:"平移"};
@@ -22,6 +22,7 @@ window.openBoardEditor=function({insert,initial,example,owner}){
   <header><b>PCB 设计</b><input id="title" aria-label="板名" maxlength="42"><button id="new">新建</button><button id="example">示例</button>
   <button id="open">打开文件</button><input type="file" id="file" hidden accept=".json,.kicad_pcb,.epro2,.epro,.epru,.epcb,.zip,.eprj2">
   <button id="save">保存</button><button id="export">导出</button><button id="insert" class="primary">${initial?"更新工作台":"加入工作台"}</button>${initial?'<button id="copy">添加为新板</button>':""}<button id="close" aria-label="退出编辑器">×</button></header>
+  <div class="designbar"><button id="schematic">原理图与封装库</button><button id="design-tools">布线与 DRC</button><button id="three">三维预览</button><small id="stack"></small></div>
   <div class="layout"><nav>${Object.keys(tools).map(k=>`<button data-mode="${k}"><svg viewBox="0 0 24 24"><path d="${icons[k]}"/></svg>${tools[k]}</button>`).join("")}</nav>
   <main><div class="bar"><button id="undo" title="撤销">↶</button><button id="redo" title="重做">↷</button>
     <select id="layer" aria-label="当前层"><option value="1">顶层铜</option><option value="2">底层铜</option></select>
@@ -62,7 +63,14 @@ window.openBoardEditor=function({insert,initial,example,owner}){
   }
   function paint(){
     q("#title").value=b.name;frame();
-    q("#copper").innerHTML=graphic(b,b.pads.length<=150);
+    q("#copper").innerHTML=graphic(b,b.pads.length<=150)+XCDesign.silk(b);
+    const select=q("#layer");
+    if(select.options.length!==b.layers){
+      while(select.options.length>2)select.remove(2);
+      for(let j=3;j<=b.layers;j++)select.add(new Option("内层 "+(j-2),j));
+      if(!select.value)select.value="1"
+    }
+    q("#stack").textContent=b.layers+" 层 · "+b.w+" × "+b.h+" mm"+(b.sch?" · "+b.sch.parts.length+" 个器件":"");
     q("#undo").disabled=!undo.length;q("#redo").disabled=!redo.length;preview();
   }
   function tool(m){
@@ -71,6 +79,9 @@ window.openBoardEditor=function({insert,initial,example,owner}){
   }
   function refresh(t=tab){
     tab=t;paint();all("[data-tab]").forEach(e=>e.classList.toggle("active",e.dataset.tab===t));
+    if(t==="tools")return XCWorkspace.tools({b,info,guard,layer,width:()=>+q("#width").value,apply:(next,msg)=>{
+      const validated=validate(next);remember();b=validated;selected="";tool("select");refresh("tools");status(msg)
+    }});
     if(t==="files")return files();
     if(t==="nets")return networks();
     if(t==="export")return downloads();
@@ -89,13 +100,14 @@ window.openBoardEditor=function({insert,initial,example,owner}){
        ${p.id?field("w","宽度")+field("h","高度")+field("angle","角度 °")+(p.side===0?field("drill","孔径"):""):
         field("X","终点 X")+field("Y","终点 Y")+field("width","线宽")}</div>`+
         (p.id?`<label>形状<select data-key="shape"><option value="circle">圆形</option><option value="oval">椭圆</option><option value="rect">矩形</option></select></label><label class="inline"><input type="checkbox" data-key="port" ${p.port?"checked":""}>工作台外接引脚</label>`:"")+
-        (p.side?`<label>铜层<select data-key="side"><option value="1">顶层</option><option value="2">底层</option></select></label>`:"<p>贯穿顶层与底层</p>")+
+        (p.side?`<label>铜层<select data-key="side"><option value="1">顶层</option><option value="2">底层</option>${p.id?"":Array.from({length:b.layers-2},(_,i)=>`<option value="${i+3}">内层 ${i+1}</option>`).join("")}</select></label>`:"<p>贯穿所有铜层</p>")+
         '<button id="remove">删除所选</button><button id="deselect">板框属性</button>')+
       `<h3>板上图形</h3><p>${b.pads.length} 个焊盘 / ${b.traces.length} 段走线</p><p><i></i> 顶层　<i class="blue"></i> 底层</p>
-      <p>工作台按实际铜箔导通。封装仅提供焊盘，芯片和阻容等功能器件需另接。</p>${b.notes.map(s=>"<p class='warn'>"+esc(s)+"</p>").join("")}`;
+      <p>从原理图生成的 ESP32 板可在工作台虚拟烧录。分立器件按简化电气模型计算，裸焊盘和导入的铜层仅提供连接。</p>${b.notes.map(s=>"<p class='warn'>"+esc(s)+"</p>").join("")}`;
     for(const el of all("[data-key]")){
       const k=el.dataset.key;
       if(el.tagName==="SELECT")el.value=o[k];
+      if(p?.id&&b.sch?.parts.some(c=>p.id.startsWith(c.ref+"."))&&!["net","port"].includes(k))el.disabled=true;
       el.onchange=guard(()=>{
         const prev=JSON.stringify(b);
         try{
@@ -145,7 +157,7 @@ window.openBoardEditor=function({insert,initial,example,owner}){
     refresh();status("已居中放置。选择焊盘后拖动，按住 Shift 可整体移动同一排针组。")
   }
   function remove(){
-    if(!current())return;remember();(selected.startsWith("p")?b.pads:b.traces).splice(+selected.slice(1),1);selected="";refresh("props")
+    if(!current())return;if(current().id&&b.sch?.parts.some(c=>current().id.startsWith(c.ref+".")))return status("请从原理图删除封装。",true);remember();(selected.startsWith("p")?b.pads:b.traces).splice(+selected.slice(1),1);selected="";refresh("props")
   }
   function move(p,to){
     for(const l of b.traces)if(P(p,l.side)){
@@ -175,7 +187,7 @@ window.openBoardEditor=function({insert,initial,example,owner}){
       if(selected.startsWith("p")){
         view.setPointerCapture(e.pointerId);
         const p=current(),key=p.id.split(".")[0]+".";
-        drag={prev:JSON.stringify(b),p,group:e.shiftKey&&p.id.includes(".")?b.pads.filter(p=>p.id.startsWith(key)):[p],x:e.clientX,y:e.clientY}
+        drag={prev:JSON.stringify(b),p,group:(e.shiftKey||b.sch?.parts.some(c=>c.ref+"."===key))&&p.id.includes(".")?b.pads.filter(p=>p.id.startsWith(key)):[p],x:e.clientX,y:e.clientY}
       }
       refresh("props");return
     }
@@ -188,6 +200,7 @@ window.openBoardEditor=function({insert,initial,example,owner}){
       remember();b.traces.push(line(start.x,start.y,pos.x,pos.y,w,layer()));start=pos.side!=null?null:pos;selected="";
       if(!start)hint();
     }else{
+      if(mode==="smd"&&layer()>2)return status("贴片焊盘只能放在顶层或底层。",true);
       remember();const via=mode==="via",smd=mode==="smd";
       let i=1,prefix=via?"V":"P";while(b.pads.some(p=>p.id===prefix+i))i++;
       selected="p"+b.pads.length;
@@ -224,7 +237,10 @@ window.openBoardEditor=function({insert,initial,example,owner}){
   function downloads(){
     info.innerHTML=`<h3>导出电路板</h3><button id="native">芯创 PCB · JSON</button><p>保留所有可编辑图形和外接引脚设置，适合继续设计。</p>
     <button id="ki">KiCad · .kicad_pcb</button><p>导出板边、焊盘、走线和网络。焊盘合并为一个封装，过孔转为通孔焊盘。导入文件的原有元件库、铺铜和设计规则不保留。</p>
+    <h3>制造与装配</h3><button id="pack">Gerber 与钻孔 · ZIP</button><button id="bom">BOM 与贴片坐标 · ZIP</button><p>按默认规则复查。生产前需在 CAM 中核对板边、孔位、铜层及阻焊。坐标原点为左下角。</p>
     <h3>可打开的文件</h3><p>芯创 JSON、KiCad PCB、嘉立创标准版 PCB 源码 JSON、专业版 EPRO2 / EPRU / EPRO / EPCB。建议优先使用完整工程包。</p>`;
+    on("pack",guard(()=>{download(XCFab.zip(XCFab.fabrication(validate(b))),"-CAM.zip");status("已导出工程预览包，请勿未经核对直接投产。")}));
+    on("bom",guard(()=>{if(!b.sch)throw Error("未绑定封装，请从原理图生成 PCB。");download(XCFab.zip(XCFab.assembly(b)),"-BOM.zip")}));
     on("native",guard(()=>{download(JSON.stringify(validate(b),null,2),".xcpcb.json");dirty=false;status("已导出可编辑 PCB。")}));
     on("ki",guard(()=>{const r=inspect(b);r.issues=r.issues.filter(s=>!s.includes("外接引脚"));checkExport(r);download(toKi(b),".kicad_pcb");status("已导出 KiCad 铜层设计，请在生产前完整复核。")}))
   }
@@ -271,6 +287,16 @@ window.openBoardEditor=function({insert,initial,example,owner}){
   }
   on("insert",guard(()=>apply(!!initial)));
   if(initial)on("copy",guard(()=>apply(false)));
+  function design(demo){
+    XCWorkspace.schematic(dialog,b,(next,failed)=>{
+      const validated=validate(next);remember();b=validated;selected="";tool("select");fit();refresh("tools");
+      status(failed.length?"还有 "+failed.length+" 条连接需手动布线 · "+failed[0]:"已生成 PCB。请检查 DRC，确认后加入工作台。",!!failed.length)
+    },demo)
+  }
+  on("schematic",()=>design(false));
+  on("three",()=>XCWorkspace.preview(dialog,b));
+  on("design-tools",guard(()=>{refresh("tools");info.parentElement.scrollTop=0}));
   dialog.showModal();fit();tool("select");refresh();
+  if(schematic)design(true);
 };
 })();

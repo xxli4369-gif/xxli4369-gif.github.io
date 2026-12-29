@@ -5,7 +5,7 @@ const mm=n=>Math.round(n*1e5)/1e5, rad=a=>a*Math.PI/180;
 const clean=(s,n=60)=>String(s??"").replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,n);
 const esc=s=>clean(s,512).replace(/[<>&"']/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;","'":"&#39;"}[c]));
 function check(ok,msg="文件数据不完整或坐标超出编辑范围"){if(!ok)throw Error(msg)}
-function fresh(name="转接板",w=50,h=32){return {format:"XC-PCB-1",name,w,h,pads:[],traces:[],outline:[],notes:[]}}
+function fresh(name="转接板",w=50,h=32){return {format:"XC-PCB-1",name,w,h,layers:2,pads:[],traces:[],outline:[],notes:[]}}
 function pad(id,x,y,w=2,h=w,drill=1,side=0,shape="circle",angle=0,net="",port=true){
   return {id:clean(id).replaceAll(":","-"),x:mm(x),y:mm(y),w:mm(w),h:mm(h),drill:mm(drill),side,shape,angle:mm(angle),net:clean(net),port:!!port}
 }
@@ -13,6 +13,8 @@ const line=(x,y,X,Y,width=.4,side=1,net="")=>({x:mm(x),y:mm(y),X:mm(X),Y:mm(Y),w
 function validate(raw){
   check(raw?.format==="XC-PCB-1","请选择芯创 PCB、KiCad PCB 或嘉立创 PCB 文件。");
   const b=fresh(clean(raw.name)||"未命名板",raw.w,raw.h);
+  if([2,4,6].includes(raw.layers))b.layers=raw.layers;
+  if(raw.sch)b.sch=XCDesign.validate(raw.sch);
   const num=v=>Number.isFinite(v)&&Math.abs(v)<=5000;
   check([b.w,b.h].every(v=>num(v)&&v>=1&&v<=1500),"板宽和板高需在 1 到 1500 mm 之间。");
   check(Array.isArray(raw.pads)&&raw.pads.length<=8000&&Array.isArray(raw.traces)&&raw.traces.length<=24000&&Array.isArray(raw.outline)&&raw.outline.length<=4000,"本版最多支持 8000 个焊盘、24000 段走线和 4000 条板边。");
@@ -23,7 +25,7 @@ function validate(raw){
     check(q.id&&!names.has(q.id)&&!/^(NC|Reserved)(-?\d+)?$/i.test(q.id),"引脚名不可重复、留空或使用 NC。");names.add(q.id);b.pads.push(q);
   }
   for(const list of ["traces","outline"])for(const l of raw[list]){
-    check([l.x,l.y,l.X,l.Y,l.width].every(num)&&l.width>0&&[1,2].includes(l.side));
+    check([l.x,l.y,l.X,l.Y,l.width].every(num)&&l.width>0&&Number.isInteger(l.side)&&l.side>=1&&l.side<=b.layers);
     b[list].push(line(l.x,l.y,l.X,l.Y,l.width,l.side,l.net));
   }
   b.notes=(raw.notes||[]).slice(0,20).map(s=>clean(s,140));
@@ -90,23 +92,29 @@ function inspect(b){
     if(p.port)groups.get(k).push(p.id);
   });
   const ports=b.pads.filter(p=>p.port);
-  if(!ports.length)issues.add("请选择至少一个焊盘作为外接引脚");
+  if(!ports.length&&!b.sch?.parts.length)issues.add("请选择至少一个焊盘作为外接引脚");
   if(ports.length>512)issues.add("工作台最多支持 512 个外接引脚，请减少勾选");
   const links=[...groups.values()].flatMap(g=>g.slice(1).map(n=>[g[0],n]));
   if(!links.length)warnings.add("外接引脚之间尚无导通路径");
   return {ports,links,groups:[...groups.values()].filter(g=>g.length),issues:[...issues],warnings:[...warnings],ids:items.map((_,i)=>root(i)),names};
 }
 function graphic(b,labels=false){
-  const color=s=>s===2?"#80baff":"#f8b35f";
+  const color=s=>["","#f8b35f","#80baff","#fba1cf","#bcadff","#87e3c3","#f5f599"][s];
   const path=(p,i,kind)=>`<line data-hit="${kind}${i}" x1="${p.x}" y1="${p.y}" x2="${p.X}" y2="${p.Y}" stroke="${kind==="t"?color(p.side):"#f4fff7"}" stroke-width="${p.width}" stroke-linecap="round"/>`;
   return b.outline.map((p,i)=>path(p,i,"o")).join("")+b.traces.map((p,i)=>path(p,i,"t")).join("")+b.pads.map((p,i)=>
     `<g data-hit="p${i}"><rect x="${p.x-p.w/2}" y="${p.y-p.h/2}" width="${p.w}" height="${p.h}" rx="${p.shape==="rect"?0:Math.min(p.w,p.h)/2}" transform="rotate(${-p.angle} ${p.x} ${p.y})" fill="${p.side===2?"#a8d7ff":"#ffda84"}" stroke="#67482b" stroke-width=".055"/>${p.drill?`<circle cx="${p.x}" cy="${p.y}" r="${p.drill/2}" fill="#091f28"/>`:""}${labels&&p.port?`<text x="${p.x}" y="${p.y-p.h/2-.43}" text-anchor="middle" font-family="sans-serif" font-size="1.02" fill="white" pointer-events="none">${esc(p.id)}</text>`:""}</g>`).join("")
 }
 function model(raw,key){
   const b=validate(raw),r=inspect(b);check(!r.issues.length,r.issues.slice(0,2).join("，"));
+  const electrical=b.sch?XCDesign.circuit(b,r):null;
+  if(electrical){
+    check(electrical.parts.length===b.sch.parts.length,"封装焊盘不完整，请重新生成。");
+    const errs=XCDesign.drc(b).errors;
+    check(!errs.length,errs[0])
+  }
   const ratio=b.w/b.h,width=Math.min(740,Math.max(310,b.w*9),640*ratio);
-  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${b.w} ${b.h}" width="${Math.round(b.w*12)}" height="${Math.round(b.h*12)}"><rect width="100%" height="100%" rx="0.8" fill="#10604f"/>${graphic(b,r.ports.length<50)}</svg>`;
-  return {key,name:b.name,category:"自定义",tags:["PCB","电路板"],pcb:b,width,height:width/ratio,ratio,layout:"pcb",
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${b.w} ${b.h}" width="${Math.round(b.w*12)}" height="${Math.round(b.h*12)}"><rect width="100%" height="100%" rx="0.8" fill="#10604f"/>${graphic(b,r.ports.length<50)}${b.sch?XCDesign.silk(b):""}</svg>`;
+  return {key,electrical,controller:!!electrical?.cpu,name:b.name,category:"自定义",tags:["PCB","电路板"],pcb:b,width,height:width/ratio,ratio,layout:"pcb",
     contacts:r.ports.map(p=>[p.id,p.x*100/b.w,p.y*100/b.h]),bridges:r.links,src:"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg)}
 }
 function imported(name){
@@ -131,7 +139,7 @@ function imported(name){
       p.x=mm(p.x-x);p.y=mm(p.y-y);if(p.X!=null){p.X=mm(p.X-x);p.Y=mm(p.Y-y)}
     }
     if(!b.outline.length)b.notes.push("未识别完整板边，已按铜图形估算矩形范围");
-    b.notes.push("仅转换双层铜线、焊盘和直线板边。丝印、敷铜、弧形、内层、规则和元件行为不导入，异形焊盘近似显示。");
+    b.notes.push("仅转换支持的直线铜箔、焊盘和直线板边。KiCad 最多保留四个内层，嘉立创仅转换外层。丝印、敷铜、弧形、规则和元件行为不导入，异形焊盘近似显示。");
     if(!b.pads.some(p=>p.port)&&b.pads.length<129)for(const p of b.pads)p.port=!p.via;
     return validate(b)
   }
@@ -152,7 +160,8 @@ function parseKi(text,name){
   const nets=new Map(all(root,"net").map(n=>[n[1],n[2]]));
   const net=a=>get(a,"net")[2]||nets.get(get(a,"net")[1])||get(a,"net")[1]||"";
   const {b,add,finish}=imported(name);
-  const layer=a=>["","F.Cu","B.Cu"].indexOf(get(a,"layer")[1]);
+  const layer=a=>["","F.Cu","B.Cu","In1.Cu","In2.Cu","In3.Cu","In4.Cu"].indexOf(get(a,"layer")[1]);
+  for(const l of get(root,"layers"))if(Array.isArray(l)&&/^In[1-4]\.Cu$/.test(l[1]))b.layers=Math.max(b.layers,Number(l[1][2])>2?6:4);
   const omitted=all(root,"segment").filter(e=>layer(e)<1).length;
   if(omitted)b.notes.push("有 "+omitted+" 段内层走线未转换，不能按完整多层板验证");
   if(all(root,"zone").length)b.notes.push("敷铜区域未导入，请复核地网和电源");
@@ -195,7 +204,8 @@ function toKi(b){
   const out=['(kicad_pcb (version 20211014) (generator xinchuang)','(general (thickness 1.6)) (paper "A4")',
     '(layers (0 "F.Cu" signal) (31 "B.Cu" signal) (35 "F.Paste" user) (36 "B.SilkS" user "B.Silkscreen") (37 "F.SilkS" user "F.Silkscreen") (38 "B.Mask" user) (39 "F.Mask" user) (44 "Edge.Cuts" user))',
     '(setup (pad_to_mask_clearance 0))',...names.map((s,i)=>`(net ${i} ${q(s)})`)];
-  const sides=["","F.Cu","B.Cu"];
+  const sides=["","F.Cu","B.Cu","In1.Cu","In2.Cu","In3.Cu","In4.Cu"];
+  out[2]=out[2].replace('(31 "B.Cu"',sides.slice(3,b.layers+1).map((s,i)=>'('+(i+1)+' "'+s+'" signal)').join(" ")+' (31 "B.Cu"');
   const outline=b.outline.length?b.outline:[line(0,0,b.w,0),line(b.w,0,b.w,b.h),line(b.w,b.h,0,b.h),line(0,b.h,0,0)];
   for(const l of outline)out.push(`(gr_line (start ${l.x} ${l.y}) (end ${l.X} ${l.Y}) (layer "Edge.Cuts") (width 0.1))`);
   out.push('(footprint "Xinchuang:BoardPads" (layer "F.Cu") (at 0 0)','(fp_text reference "XC" (at 0 0) (layer "F.SilkS") hide (effects (font (size 1 1) (thickness 0.15))))');
@@ -353,5 +363,5 @@ async function load(file){
   const doc=JSON.parse(s);
   return [doc.format?validate(doc):standard(doc,name)]
 }
-window.XCBoard={fresh,pad,line,inspect,validate,graphic,model,toKi,load,mm,esc};
+window.XCBoard={primitive,touches,fresh,pad,line,inspect,validate,graphic,model,toKi,load,mm,esc};
 })();
