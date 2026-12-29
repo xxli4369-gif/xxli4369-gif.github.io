@@ -126,3 +126,14 @@ node work/.asset-tools/check-program-edit.mjs
 - `contacts` 统计已定义端子的器件，`pending` 统计仍需核对端子的型号，`noPort` 统计没有电气端子的其他条目。
 - `any` 包括只建议了电源或地线的条目。`signal` 用端点名称过滤供电线，包含待确认的软件总线，属于估算值。`other` 记录有端子但本次组合未得到建议的条目。
 - 仿真测试另行验证传感器读数、屏幕显示、阈值控制、分压电路和错误 GPIO 修正。目录扫描不能用于宣称全部型号已验证编译、运行或实机安全。
+
+### 发布前检查工作台与课程
+
+在仓库根目录运行下面的命令。第二条命令使用本地构建产物和独立浏览器上下文，检查 18 种宽度、刷新恢复、关闭暂存、存储异常、助教入口和跨课程练习链接。设置 `PAGES_BASE` 后可对已部署站点执行同一组检查。
+
+~~~powershell
+node work/build-github-pages.mjs
+node work/.asset-tools/check-pages-workbench.mjs
+~~~
+
+普通工作台的公开预览版只在当前标签页的 sessionStorage 保留最近三个编辑页的草稿，路由历史只记录随机标识。账号版沿用服务器保存，课程挑战沿用原有的进度记录。跨设备传递项目请导出 JSON。

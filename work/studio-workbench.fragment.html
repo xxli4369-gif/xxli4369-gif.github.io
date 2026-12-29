@@ -42,6 +42,7 @@
       <label>项目名称<input data-title maxlength="50" placeholder="未命名项目"></label>
       <div class="file-actions"><button class="primary" data-save>登录并保存</button><button data-export>导出项目</button><button data-bom>器件清单</button><button data-code-download>下载代码</button></div>
       <p data-file-status role="status"></p>
+      <label data-tab-draft hidden><input type="checkbox">刷新时恢复本页草稿，取消勾选即清除</label>
       <button data-recompose type="button">新建多路联动项目</button>
     </div>
     <header><strong data-storage-label>登录后查看历史项目</strong><button data-import data-icon="upload">导入项目</button></header>
@@ -81,7 +82,7 @@
             </details>
           </div>
         </details>
-        <button type="button" data-pcb title="设计或导入 PCB 电路板">PCB 设计</button>
+        <button type="button" data-pcb title="设计或导入 PCB 电路板" aria-label="PCB 设计">PCB<span> 设计</span></button>
         <div class="history">
           <button type="button" data-undo data-icon="undo" title="撤销接线或器件操作" aria-label="撤销"></button>
           <button type="button" data-redo data-icon="redo" title="重做" aria-label="重做"></button>

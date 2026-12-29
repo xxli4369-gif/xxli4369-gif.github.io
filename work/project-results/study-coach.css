@@ -79,8 +79,9 @@
  .chip-compare [aria-pressed]{padding:5px 11px}
  .chip-compare footer,.chip-compare footer button,.chip-side a{font-size:12px}
  .chip-diagram text{font-size:17px}
- .learning-pet{width:60px}
- .learning-pet .star-art{width:50px}
+ .learning-pet{width:88px;flex-direction:row;gap:2px;justify-content:center;background:white;border:1px solid #d6e4f8;border-radius:24px;height:42px}
+ .learning-pet .star-art{width:32px}
+ .learning-pet span{padding:0;border:0}
  .learning-pet[aria-expanded=true]{visibility:hidden}
  #learning-chat{top:calc(var(--coach-top,0px) + 7px);height:calc(var(--coach-height,100dvh) - 14px);left:7px;width:calc(100vw - 14px);padding:12px;overscroll-behavior:contain}
  #learning-chat textarea{font-size:16px}

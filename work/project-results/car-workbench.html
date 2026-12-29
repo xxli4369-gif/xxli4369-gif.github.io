@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>芯创工坊 · 电子仿真工作台</title><link rel="icon" type="image/svg+xml" href="/brand.svg"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/stage.css"><link rel="stylesheet" href="/world.css"><link rel="stylesheet" href="/academy.css"><link rel="stylesheet" href="/studio-kit.css"></head><body class="workbench-page"><!--vault-init--><script src="/vault.js"></script><script src="/academy.js"></script><script src="/mcu-tracks.js"></script><script src="/pcb-engine.js"></script><script src="/pcb-design.js"></script><script src="/pcb-fab.js"></script><script src="/pcb-tools.js"></script><script src="/pcb-editor.js"></script><script src="/bench-guide.js"></script><script src="/controllers.js"></script><script src="/library-index.js" defer></script><div id="studio-workbench" data-default-project="car" data-live-web aria-label="实物仿真工作台">
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>芯创工坊 · 电子仿真工作台</title><link rel="icon" type="image/svg+xml" href="/brand.svg"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/stage.css"><link rel="stylesheet" href="/world.css"><link rel="stylesheet" href="/academy.css"><link rel="stylesheet" href="/studio-kit.css"></head><body class="workbench-page"><!--vault-init--><script src="/vault.js"></script><script src="/academy.js"></script><script src="/mcu-tracks.js"></script><script src="/pcb-engine.js"></script><script src="/pcb-design.js"></script><script src="/pcb-course.js"></script><script src="/pcb-fab.js"></script><script src="/pcb-tools.js"></script><script src="/pcb-editor.js"></script><script src="/bench-guide.js"></script><script src="/controllers.js"></script><script src="/library-index.js" defer></script><div id="studio-workbench" data-default-project="car" data-live-web aria-label="实物仿真工作台">
   <header class="studio-header">
     <a class="studio-brand" href="/" aria-label="芯创工坊首页">
       <span class="studio-mark" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
@@ -46,6 +46,7 @@
       <label>项目名称<input data-title maxlength="50" placeholder="未命名项目"></label>
       <div class="file-actions"><button class="primary" data-save>登录并保存</button><button data-export>导出项目</button><button data-bom>器件清单</button><button data-code-download>下载代码</button></div>
       <p data-file-status role="status"></p>
+      <label data-tab-draft hidden><input type="checkbox">刷新时恢复本页草稿，取消勾选即清除</label>
       <button data-recompose type="button">新建多路联动项目</button>
     </div>
     <header><strong data-storage-label>登录后查看历史项目</strong><button data-import data-icon="upload">导入项目</button></header>
@@ -85,7 +86,7 @@
             </details>
           </div>
         </details>
-        <button type="button" data-pcb title="设计或导入 PCB 电路板">PCB 设计</button>
+        <button type="button" data-pcb title="设计或导入 PCB 电路板" aria-label="PCB 设计">PCB<span> 设计</span></button>
         <div class="history">
           <button type="button" data-undo data-icon="undo" title="撤销接线或器件操作" aria-label="撤销"></button>
           <button type="button" data-redo data-icon="redo" title="重做" aria-label="重做"></button>
@@ -916,7 +917,7 @@ body.workbench-page {margin:0;max-width:none;padding:0;background:#fff;}
   #studio-workbench .device-caption button {display:block}
 }
 @media(max-width:385px){
-  #studio-workbench [data-files] svg,#studio-workbench [data-monitor-toggle] svg,#studio-workbench .history [data-redo],#studio-workbench [data-clear]{display:none}
+  #studio-workbench [data-files] svg,#studio-workbench [data-monitor-toggle] svg{display:none}
   #studio-workbench .studio-header-actions button {padding-inline:5px}
   #studio-workbench .studio-brand strong {font-size:14px}
   #studio-workbench .studio-header {gap:3px}
@@ -1278,6 +1279,40 @@ body.workbench-page {margin:0;max-width:none;padding:0;background:#fff;}
 #studio-workbench .pcb-lamp{pointer-events:none;background:#ff4638;box-shadow:0 0 15px 7px #ff493c, inset 0 0 6px #fff;opacity:0}
 #studio-workbench .pcb-switch{border:2px solid white;background:#40536a;box-shadow:0 1px 5px #001a3d}
 #studio-workbench .pcb-switch[aria-pressed=true]{background:#0c97f5}
+
+/* On narrow tablets the editor occupies part of the viewport. Keep the entire
+   wiring toolbar available even with both panes open. */
+@media(max-width:414px),(min-width:751px) and (max-width:840px){
+  #studio-workbench[data-live-web] .canvas-toolbar{gap:4px;padding:10px 6px}
+  #studio-workbench .canvas-toolbar .history{padding:0;border:0}
+  #studio-workbench .canvas-toolbar .history button{min-width:30px}
+  #studio-workbench .part-library>summary{padding:7px 8px;font-size:13px}
+  #studio-workbench [data-pcb]{padding:5px 7px;font-size:13px}
+  #studio-workbench [data-pcb] span{display:none}
+  #studio-workbench .canvas-actions{gap:3px}
+  #studio-workbench .canvas-zoom button[aria-label]{min-width:30px;min-height:32px}
+  #studio-workbench .canvas-zoom output{min-width:36px}
+}
+@media(max-width:377px){
+  #studio-workbench .canvas-zoom output{position:absolute;clip-path:inset(50%);width:1px;min-width:0;overflow:hidden;pointer-events:none}
+}
+@media(max-width:349px){
+  #studio-workbench .part-library>summary span{display:none}
+  #studio-workbench .part-library>summary{padding-inline:5px}
+  #studio-workbench [data-pcb]{padding-inline:5px}
+}
+
+#studio-workbench .wiring-footer > :is(button,[data-device-total],.pin-inspector){flex-shrink:0}
+@media(min-width:751px) and (max-width:1024px){
+  #studio-workbench[data-live-web] .wiring-footer{padding:7px 10px;flex-wrap:wrap;gap:5px 8px}
+  #studio-workbench .wiring-footer [data-wire-note]{order:6;flex-basis:100%;margin:0}
+}
+@media(max-width:349px){
+  #studio-workbench[data-live-web] .wiring-footer{padding-inline:7px;column-gap:4px}
+}
+
+#studio-workbench [data-current-file] [data-tab-draft]:not([hidden]){display:flex;align-items:center;gap:7px;color:#39587d;font-size:13px;margin:8px 0}
+#studio-workbench [data-current-file] [data-tab-draft] input{margin:0;width:17px;height:17px;min-height:0;flex:none}
 
 /* Keep the hit area still while the artwork moves. */
 #studio-workbench .assistant-avatar {display:block;flex:none;width:46px;height:46px}
@@ -7617,10 +7652,86 @@ if (!changes[revision+delta]) return;
 restore(JSON.parse(changes[revision+=delta]));
 scheduleSave();
 }
+// Pages has no account storage. Keep project data in the tab, never in the URL
+// or history state. Separate visits to the same blank canvas start independently.
+let tabDraft=null;
+function setupTabDraft(){
+if(!fileMode||owner||["trainer","lab","practice","challenge","exercise","cloud"].some(k=>query.has(k)))return;
+const prefix="xc.bench.tab.v1.";
+const status=$("file-status"),indicator=$("save-status"),control=$("tab-draft");
+const setStatus=(short,message)=>{indicator.textContent=short;status.textContent=message};
+const prior=history.state?.xcTab;
+const id=typeof prior==="string"&&/^[a-z0-9-]{8,80}$/i.test(prior)?prior:projectKey();
+const key=prefix+id,route=location.pathname+location.search;
+let timer,scheduled=false,enabled=!history.state?.xcTabDisabled;
+const off="本页暂存已关闭，离开前请导出项目。";
+const regular="仅在此标签页保留最近 3 个编辑页的草稿。关闭前请导出 JSON 文件。";
+function failed(){
+setStatus("草稿未保存","临时存储不可用或空间不足。请立即导出项目，刷新可能丢失更改。");
+note("草稿未暂存，请通过「项目」导出备份。");
+}
+function flush(){
+clearTimeout(timer);
+if(!scheduled||!enabled||!editing)return;
+scheduled=false;
+try{
+const doc=changes[revision];
+if(!doc)throw Error();
+// Drop only the oldest workbench entries. Do not touch course records.
+const others=Object.keys(sessionStorage).filter(k=>k.startsWith(prefix)&&k!==key)
+.map(k=>[k,Number(sessionStorage.getItem(k).split("\n",1)[0])||0]).sort((a,b)=>b[1]-a[1]);
+for(const [k] of others.slice(2))sessionStorage.removeItem(k);
+sessionStorage.setItem(key,Date.now()+"\n"+route+"\n"+doc);
+setStatus("本页暂存",regular);
+}catch{
+// An older snapshot must not silently replace a newer, oversized edit.
+try{sessionStorage.removeItem(key)}catch{}
+failed();
+}
+}
+function schedule(){
+if(!enabled)return;
+scheduled=true;clearTimeout(timer);timer=setTimeout(flush,240);
+}
+try{
+history.replaceState({...history.state,xcTab:id},"");
+const raw=enabled&&sessionStorage.getItem(key);
+if(raw&&!pendingFile){
+const [,url,snapshot]=raw.split("\n");
+if(url===route){
+const data=JSON.parse(snapshot);
+checked(data);pendingFile=data;
+}
+}
+}catch{
+try{sessionStorage.removeItem(key)}catch{}
+failed();return;
+}
+control.hidden=false;
+const toggle=control.querySelector("input");
+toggle.checked=enabled;
+toggle.onchange=()=>{
+enabled=toggle.checked;
+try{history.replaceState({...history.state,xcTabDisabled:!enabled},"")}catch{failed()}
+if(enabled){schedule();flush();return}
+scheduled=false;clearTimeout(timer);
+try{sessionStorage.removeItem(key);setStatus("暂存已关闭",off)}
+catch{failed()}
+};
+addEventListener("pagehide",flush);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)flush()});
+const recovered=!!pendingFile&&!query.has("handoff");
+if(enabled)status.textContent=regular;
+else setStatus("暂存已关闭",off);
+tabDraft={schedule,flush,recovered,get enabled(){return enabled}};
+}
 function scheduleSave(){
 if (!hosted) return;
 changeNo++;dirty=true;root.dispatchEvent(new Event("studio-edit"));
-if(!owner){$("save-status").textContent=fileMode?"未导出":"未登录 · 未保存";return;}
+if(!owner){
+$("save-status").textContent=fileMode?(tabDraft?.enabled!==false?"未导出":"暂存已关闭"):"未登录 · 未保存";
+tabDraft?.schedule();return;
+}
 $("save-status").textContent="保存中";
 clearTimeout(saveTimer);saveTimer=setTimeout(saveProject,400);
 }
@@ -7745,6 +7856,7 @@ catch{location.replace("/projects?missing=1");return}
 }
 $("files").onclick=manage;
 accountUI();
+setupTabDraft();
 const loginDialog=find(".save-login");
 $("dismiss-login").onclick=()=>loginDialog.close();
 loginDialog.onclose=()=>{authPending=false;loginDialog.querySelector("iframe").removeAttribute("src")};
@@ -7780,7 +7892,7 @@ $("load").value="";
 };
 $("export").onclick=()=>{
 const data=serialize();download(JSON.stringify(data,null,2),data.name+".json","application/json");
-if(fileMode){dirty=false;$("save-status").textContent="已导出"}
+if(fileMode){tabDraft?.flush();dirty=false;$("save-status").textContent="已导出"}
 };
 $("code-download").onclick=()=>download(editor.value,environments[ide.value].file.split("/").at(-1));
 $("bom").onclick=()=>{
@@ -7844,6 +7956,10 @@ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"&&!e.target.matches("input,t
 function finishStudio(){
 if(pendingFile){restore(pendingFile);$("save-status").textContent=query.has("cloud")?"已同步":"已导入";}
 changes=[JSON.stringify(serialize())];revision=0;editing=true;updateCanvas();
+if(tabDraft?.recovered){
+$("save-status").textContent="已恢复草稿";
+note("已恢复本页接线和程序，运行前请重新烧录。");
+}else if(pendingFile)tabDraft?.schedule();
 if(!pendingFile&&projectType==="create"&&models.has(query.get("part"))){
 addModel(withSpec(models.get(query.get("part"))));fitView();markChange();
 }

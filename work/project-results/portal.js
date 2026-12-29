@@ -58,13 +58,16 @@ function updateUser(result){
  account=result.user;mode=result.mode;space="account";
  login.textContent=account?account.phone:"登录 / 注册";login.prepend(icon("user"));
  if(Academy.pages){
+   $("[data-save-guide]").textContent="在工作台点击「项目 → 导出项目」下载 JSON。下次从首页「导入项目」继续编辑。普通工作台支持刷新恢复，关闭标签页前请导出。";
+   $("[data-account-notice]").textContent="当前预览站无需登录。个人中心展示本机学习进度，多台设备之间请用文件交接项目。";
+   $("[data-storage-notice]").textContent="公开预览版没有账号存储。普通工作台在当前标签页暂存最近 3 个编辑页的接线、程序和项目内容，刷新可恢复。在「项目」中取消勾选可清除当前页草稿。课程练习请按教学提示保存记录。跨设备或关闭页面前，请导出项目文件。";
    login.textContent="个人中心";login.prepend(icon("user"));$(".edition").hidden=false;
  }
  if(page==="projects")showProjects();
  window.dispatchEvent(new Event("account-update"));
  if(page==="login"&&account)parent.postMessage({type:"studio-auth",user:account},location.origin);
 }
-const ready=vault.request("/api/account").then(updateUser).catch(()=>{
+const ready=(Academy.pages?Promise.resolve({user:null}):vault.request("/api/account")).then(updateUser).catch(()=>{
  notify("账号服务暂时不可用，可先试用工作台。");if(page==="projects")showProjects();
 });
 function authMode(next){

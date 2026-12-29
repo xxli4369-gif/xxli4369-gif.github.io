@@ -398,6 +398,22 @@ export function coachTools(api, ui) {
     q("[data-report-help]").onclick = () =>
       question("请分析以下实验记录，区分观测和推断，指出需要补测的内容。\n" + q("textarea").value.slice(-1400));
   }
+  function lessonLinks(u) {
+    const track=Academy.trackFor(u);
+    const title=track?track.name+" · "+u.title:u.title;
+    const lesson='<a target="_blank" rel="noopener" href="'+course(u)+'">'+Academy.esc(title)+'</a>';
+    const value=read(api.owner(),u).setting;
+    let href,label;
+    if(u.pcb){
+      href=Academy.pcb.link(u,value);label=Academy.pcb.label(u);
+    }else if(u.trainer||u.program){
+      const practice=Academy.practice(u,value);
+      href=practice.exercise||practice.url;label="进入工作台练习";
+    }else if(u.route&&u.experiment!==false){
+      href=Academy.launch(u,true);label="缺线挑战";
+    }
+    return "<p>"+lesson+(href?' · <a target="_blank" rel="noopener" href="'+Academy.esc(href)+'">'+Academy.esc(label)+' ↗</a>':"")+"</p>";
+  }
   function study() {
     const counts = history(),
       wrong = units.filter((u) => read(api.owner(), u).wrong),
@@ -409,7 +425,7 @@ export function coachTools(api, ui) {
         ...cards.map(([, re, key]) => Academy.lookup(key)),
         ...units.filter((u) => !done.includes(u)),
       ]),
-    ].slice(0, 4);
+    ].filter(Boolean).slice(0, 4);
     output(
       tile(
         "学习分析 · 本机",
@@ -424,18 +440,7 @@ export function coachTools(api, ui) {
       ) +
         tile(
           "针对性练习",
-          targets
-            .map(
-              (u) =>
-                '<p><a target="_blank" rel="noopener" href="' +
-                course(u) +
-                '">' +
-                u.title +
-                '</a> · <a target="_blank" rel="noopener" href="' +
-                Academy.launch(u, true) +
-                '">缺线挑战 ↗</a></p>',
-            )
-            .join("") || "<p>已完成所有自测，试试自由创作。</p>",
+          targets.map(lessonLinks).join("") || "<p>已完成所有自测，试试自由创作。</p>",
         ),
     );
   }

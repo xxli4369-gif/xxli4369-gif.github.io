@@ -210,7 +210,7 @@ body.workbench-page {margin:0;max-width:none;padding:0;background:#fff;}
   #studio-workbench .device-caption button {display:block}
 }
 @media(max-width:385px){
-  #studio-workbench [data-files] svg,#studio-workbench [data-monitor-toggle] svg,#studio-workbench .history [data-redo],#studio-workbench [data-clear]{display:none}
+  #studio-workbench [data-files] svg,#studio-workbench [data-monitor-toggle] svg{display:none}
   #studio-workbench .studio-header-actions button {padding-inline:5px}
   #studio-workbench .studio-brand strong {font-size:14px}
   #studio-workbench .studio-header {gap:3px}
@@ -572,3 +572,37 @@ body.workbench-page {margin:0;max-width:none;padding:0;background:#fff;}
 #studio-workbench .pcb-lamp{pointer-events:none;background:#ff4638;box-shadow:0 0 15px 7px #ff493c, inset 0 0 6px #fff;opacity:0}
 #studio-workbench .pcb-switch{border:2px solid white;background:#40536a;box-shadow:0 1px 5px #001a3d}
 #studio-workbench .pcb-switch[aria-pressed=true]{background:#0c97f5}
+
+/* On narrow tablets the editor occupies part of the viewport. Keep the entire
+   wiring toolbar available even with both panes open. */
+@media(max-width:414px),(min-width:751px) and (max-width:840px){
+  #studio-workbench[data-live-web] .canvas-toolbar{gap:4px;padding:10px 6px}
+  #studio-workbench .canvas-toolbar .history{padding:0;border:0}
+  #studio-workbench .canvas-toolbar .history button{min-width:30px}
+  #studio-workbench .part-library>summary{padding:7px 8px;font-size:13px}
+  #studio-workbench [data-pcb]{padding:5px 7px;font-size:13px}
+  #studio-workbench [data-pcb] span{display:none}
+  #studio-workbench .canvas-actions{gap:3px}
+  #studio-workbench .canvas-zoom button[aria-label]{min-width:30px;min-height:32px}
+  #studio-workbench .canvas-zoom output{min-width:36px}
+}
+@media(max-width:377px){
+  #studio-workbench .canvas-zoom output{position:absolute;clip-path:inset(50%);width:1px;min-width:0;overflow:hidden;pointer-events:none}
+}
+@media(max-width:349px){
+  #studio-workbench .part-library>summary span{display:none}
+  #studio-workbench .part-library>summary{padding-inline:5px}
+  #studio-workbench [data-pcb]{padding-inline:5px}
+}
+
+#studio-workbench .wiring-footer > :is(button,[data-device-total],.pin-inspector){flex-shrink:0}
+@media(min-width:751px) and (max-width:1024px){
+  #studio-workbench[data-live-web] .wiring-footer{padding:7px 10px;flex-wrap:wrap;gap:5px 8px}
+  #studio-workbench .wiring-footer [data-wire-note]{order:6;flex-basis:100%;margin:0}
+}
+@media(max-width:349px){
+  #studio-workbench[data-live-web] .wiring-footer{padding-inline:7px;column-gap:4px}
+}
+
+#studio-workbench [data-current-file] [data-tab-draft]:not([hidden]){display:flex;align-items:center;gap:7px;color:#39587d;font-size:13px;margin:8px 0}
+#studio-workbench [data-current-file] [data-tab-draft] input{margin:0;width:17px;height:17px;min-height:0;flex:none}

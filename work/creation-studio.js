@@ -261,10 +261,86 @@
     restore(JSON.parse(changes[revision+=delta]));
     scheduleSave();
   }
+  // Pages has no account storage. Keep project data in the tab, never in the URL
+  // or history state. Separate visits to the same blank canvas start independently.
+  let tabDraft=null;
+  function setupTabDraft(){
+    if(!fileMode||owner||["trainer","lab","practice","challenge","exercise","cloud"].some(k=>query.has(k)))return;
+    const prefix="xc.bench.tab.v1.";
+    const status=$("file-status"),indicator=$("save-status"),control=$("tab-draft");
+    const setStatus=(short,message)=>{indicator.textContent=short;status.textContent=message};
+    const prior=history.state?.xcTab;
+    const id=typeof prior==="string"&&/^[a-z0-9-]{8,80}$/i.test(prior)?prior:projectKey();
+    const key=prefix+id,route=location.pathname+location.search;
+    let timer,scheduled=false,enabled=!history.state?.xcTabDisabled;
+    const off="本页暂存已关闭，离开前请导出项目。";
+    const regular="仅在此标签页保留最近 3 个编辑页的草稿。关闭前请导出 JSON 文件。";
+    function failed(){
+      setStatus("草稿未保存","临时存储不可用或空间不足。请立即导出项目，刷新可能丢失更改。");
+      note("草稿未暂存，请通过「项目」导出备份。");
+    }
+    function flush(){
+      clearTimeout(timer);
+      if(!scheduled||!enabled||!editing)return;
+      scheduled=false;
+      try{
+        const doc=changes[revision];
+        if(!doc)throw Error();
+        // Drop only the oldest workbench entries. Do not touch course records.
+        const others=Object.keys(sessionStorage).filter(k=>k.startsWith(prefix)&&k!==key)
+          .map(k=>[k,Number(sessionStorage.getItem(k).split("\n",1)[0])||0]).sort((a,b)=>b[1]-a[1]);
+        for(const [k] of others.slice(2))sessionStorage.removeItem(k);
+        sessionStorage.setItem(key,Date.now()+"\n"+route+"\n"+doc);
+        setStatus("本页暂存",regular);
+      }catch{
+        // An older snapshot must not silently replace a newer, oversized edit.
+        try{sessionStorage.removeItem(key)}catch{}
+        failed();
+      }
+    }
+    function schedule(){
+      if(!enabled)return;
+      scheduled=true;clearTimeout(timer);timer=setTimeout(flush,240);
+    }
+    try{
+      history.replaceState({...history.state,xcTab:id},"");
+      const raw=enabled&&sessionStorage.getItem(key);
+      if(raw&&!pendingFile){
+        const [,url,snapshot]=raw.split("\n");
+        if(url===route){
+          const data=JSON.parse(snapshot);
+          checked(data);pendingFile=data;
+        }
+      }
+    }catch{
+      try{sessionStorage.removeItem(key)}catch{}
+      failed();return;
+    }
+    control.hidden=false;
+    const toggle=control.querySelector("input");
+    toggle.checked=enabled;
+    toggle.onchange=()=>{
+      enabled=toggle.checked;
+      try{history.replaceState({...history.state,xcTabDisabled:!enabled},"")}catch{failed()}
+      if(enabled){schedule();flush();return}
+      scheduled=false;clearTimeout(timer);
+      try{sessionStorage.removeItem(key);setStatus("暂存已关闭",off)}
+      catch{failed()}
+    };
+    addEventListener("pagehide",flush);
+    document.addEventListener("visibilitychange",()=>{if(document.hidden)flush()});
+    const recovered=!!pendingFile&&!query.has("handoff");
+    if(enabled)status.textContent=regular;
+    else setStatus("暂存已关闭",off);
+    tabDraft={schedule,flush,recovered,get enabled(){return enabled}};
+  }
   function scheduleSave(){
     if (!hosted) return;
     changeNo++;dirty=true;root.dispatchEvent(new Event("studio-edit"));
-    if(!owner){$("save-status").textContent=fileMode?"未导出":"未登录 · 未保存";return;}
+    if(!owner){
+      $("save-status").textContent=fileMode?(tabDraft?.enabled!==false?"未导出":"暂存已关闭"):"未登录 · 未保存";
+      tabDraft?.schedule();return;
+    }
     $("save-status").textContent="保存中";
     clearTimeout(saveTimer);saveTimer=setTimeout(saveProject,400);
   }
@@ -389,6 +465,7 @@
       }
       $("files").onclick=manage;
       accountUI();
+      setupTabDraft();
       const loginDialog=find(".save-login");
       $("dismiss-login").onclick=()=>loginDialog.close();
       loginDialog.onclose=()=>{authPending=false;loginDialog.querySelector("iframe").removeAttribute("src")};
@@ -424,7 +501,7 @@
       };
       $("export").onclick=()=>{
         const data=serialize();download(JSON.stringify(data,null,2),data.name+".json","application/json");
-        if(fileMode){dirty=false;$("save-status").textContent="已导出"}
+        if(fileMode){tabDraft?.flush();dirty=false;$("save-status").textContent="已导出"}
       };
       $("code-download").onclick=()=>download(editor.value,environments[ide.value].file.split("/").at(-1));
       $("bom").onclick=()=>{
@@ -488,6 +565,10 @@
   function finishStudio(){
     if(pendingFile){restore(pendingFile);$("save-status").textContent=query.has("cloud")?"已同步":"已导入";}
     changes=[JSON.stringify(serialize())];revision=0;editing=true;updateCanvas();
+    if(tabDraft?.recovered){
+      $("save-status").textContent="已恢复草稿";
+      note("已恢复本页接线和程序，运行前请重新烧录。");
+    }else if(pendingFile)tabDraft?.schedule();
     if(!pendingFile&&projectType==="create"&&models.has(query.get("part"))){
       addModel(withSpec(models.get(query.get("part"))));fitView();markChange();
     }

@@ -223,7 +223,10 @@ async function serve(request,response,remote) {
   response.setHeader("Referrer-Policy","no-referrer");
   response.setHeader("X-Content-Type-Options","nosniff");
   try {
-    const path = new URL(request.url,"http://localhost").pathname;
+    const pathname = new URL(request.url,"http://localhost").pathname;
+    // Accept shared Pages links locally, without changing API or asset URLs.
+    const page = pathname.endsWith("/") ? pathname.slice(0,-1) : pathname;
+    const path = request.method==="GET" && assets.get(page)?.[1].startsWith("text/html") ? page : pathname;
     response.setHeader("X-Frame-Options","SAMEORIGIN");
     if (remote) {
       const viewing = request.method === "GET" && (viewerFiles.has(path) ||

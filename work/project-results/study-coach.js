@@ -155,8 +155,8 @@
     try{const pos=JSON.parse(localStorage.getItem(key));if(pos?.length===2&&pos.every(Number.isFinite))position=pos}catch{}
     function place(){
       const w=document.documentElement.clientWidth,h=innerHeight,size=pet.offsetWidth;
-      const x=limit(position?position[0]*w:w-size-24,8,w-size-8);
-      const y=limit(position?position[1]*h:w<=650?72:h-pet.offsetHeight-26,8,h-pet.offsetHeight-8);
+      const x=limit(position?position[0]*w:w-size-(w<=650?16:24),8,w-size-8);
+      const y=limit(position?position[1]*h:w<=650?90:h-pet.offsetHeight-26,8,h-pet.offsetHeight-8);
       pet.style.left=x+"px";pet.style.top=y+"px";
       dialog.style.setProperty("--coach-x",limit(x+size/2<w/2?x+size+16:x-dialog.offsetWidth-14,10,w-dialog.offsetWidth-10)+"px");
       dialog.style.setProperty("--coach-y",limit(y+size-dialog.offsetHeight,10,h-dialog.offsetHeight-10)+"px");
