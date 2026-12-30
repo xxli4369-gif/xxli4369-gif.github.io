@@ -50,6 +50,25 @@ svg.ws-icon{display:block;width:19px;height:19px;stroke:currentColor;stroke-widt
 #ws-rail .ws-account{display:flex;gap:3px;align-items:center;margin:0 12px;padding:11px 0 max(11px,env(safe-area-inset-bottom));border-top:1px solid var(--ws-edge)}
 #ws-rail .ws-account :is(a:not(.ws-button),.identity){flex:1;min-width:0;padding:0 6px;gap:10px;margin:0;font-size:13px;white-space:nowrap;overflow:hidden}
 #ws-rail .ws-account :is(a:not(.ws-button),.identity) svg{color:var(--ws-link);background:var(--ws-soft);width:29px;height:29px;padding:6px;border-radius:50%;fill:none;stroke:currentColor;flex:none}
+#ws-rail .ws-theme{display:none}
+.ws-appearance{display:flex;gap:3px;flex:none;padding:3px;border-radius:11px;background:var(--ws-hover)}
+#ws-rail .ws-appearance{margin:10px 14px}
+:is(#ws-rail,#profile) .ws-appearance button{
+  display:flex;align-items:center;justify-content:center;gap:7px;flex:1;padding:0;min-height:34px;
+  border:0;border-radius:8px;color:var(--ws-dim);background:none;font:inherit;font-size:13px;font-weight:500;cursor:pointer
+}
+:is(#ws-rail,#profile) .ws-appearance button:hover{color:var(--ws-text)}
+:is(#ws-rail,#profile) .ws-appearance button[aria-pressed=true]{
+  background:var(--ws-bg);color:var(--ws-text);box-shadow:0 1px 3px #0002,0 0 0 1px var(--ws-edge)
+}
+.ws-appearance .ws-icon{width:16px;height:16px}
+.ws-appearance button[aria-pressed=true] svg{color:var(--ws-link)}
+.ws-profile-appearance{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;padding:0 0 22px;margin:0 0 24px;border-bottom:1px solid var(--ws-edge)}
+.ws-profile-appearance .ws-appearance{width:min(100%,215px)}
+#profile .ws-profile-appearance p{font-size:13px;margin:4px 0 0;color:var(--ws-dim)}
+@media(pointer:coarse){
+  :is(#ws-rail,#profile) .ws-appearance button{min-height:44px}
+}
 #ws-shade{position:fixed;inset:0;background:#0008;z-index:39}
 html[data-drawer]{overflow:hidden}
 #ws-finder{position:fixed;margin:min(14vh,145px) auto auto;padding:0;width:min(570px,94vw);border:1px solid var(--ws-edge);background:var(--ws-panel);box-shadow:0 20px 80px #0005;border-radius:18px}
@@ -81,6 +100,8 @@ html[data-shell] .top{position:sticky;top:0;z-index:5}
   [data-folded] #ws-rail :is(.brand,.studio-brand,details,kbd,nav h2,nav span,.ws-search span,.ws-account span){display:none}
   [data-folded] #ws-rail .ws-search{margin:0 0 18px;justify-content:center;padding:0}
   [data-folded] #ws-rail .ws-account{flex-direction:column}
+  [data-folded] #ws-rail .ws-theme{display:inline-flex}
+  [data-folded] #ws-rail .ws-appearance{display:none}
   [data-folded] #ws-rail .ws-account .identity{font-size:0;gap:0;min-height:36px;flex:none}
   [data-folded] #main-menu a{justify-content:center;padding:0}
   [data-folded] #main-menu a:nth-of-type(6){margin-top:22px}

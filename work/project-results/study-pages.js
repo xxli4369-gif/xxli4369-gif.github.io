@@ -347,6 +347,12 @@
       '<div class="study-stats">'+stats.map(([label,key])=>'<div><strong>'+records.filter(u=>state(u)[key]).length+'</strong>'+label+'</div>').join("")+'</div>'+
       '<div class="study-heading"><h2>学习足迹</h2><a class="primary" href="'+course(suggested(false))+'">继续学习 →</a></div>'+
       '<div class="study-records"></div><div class="study-actions"><button data-backup class="secondary">导出学习笔记</button><button data-reset>清除本机学习记录</button></div>';
+    if(window.createThemePicker){
+      const appearance=el("div",null,"ws-profile-appearance");
+      appearance.innerHTML="<div><strong>界面主题</strong><p>在当前浏览器中记住你的选择</p></div>";
+      appearance.append(window.createThemePicker());
+      area.querySelector(".study-stats").before(appearance);
+    }
     if($("#auth-link"))$("#auth-link").onclick=openAuth;
     const recordsBox=$(".study-records");
     if(!records.length)empty(recordsBox,"还没有学习记录，从第一个实验开始吧。","进入虚拟实验室","/lab");

@@ -7,7 +7,29 @@
   const path=location.pathname.replace(/\/+$/,"").split("/").pop().replace(/\.html$/,"");
   const bench=["create","weather","car","signals"].includes(path);
   const key=!path||path==="index"?"home":bench?"create":path;
-  html.dataset.theme=read("theme")==="light"?"light":"dark";
+  const storedTheme=()=>read("theme")==="light"?"light":"dark";
+  html.dataset.theme=storedTheme();
+  function applyTheme(value){
+    html.dataset.theme=value;
+    for(const button of doc.querySelectorAll(".ws-appearance [data-scheme]")){
+      button.setAttribute("aria-pressed",String(button.dataset.scheme===value));
+    }
+    const toggle=doc.querySelector("#ws-rail .ws-theme");
+    if(toggle){
+      const dark=value==="dark";
+      toggle.title=dark?"切换浅色模式":"切换深色模式";
+      toggle.setAttribute("aria-label",toggle.title);
+      toggle.innerHTML=icon(dark?"sun":"moon");
+    }
+  }
+  function chooseTheme(value){
+    save("theme",value);
+    applyTheme(value);
+  }
+  addEventListener("storage",e=>{
+    if(e.key==="xc.ui.theme"||e.key===null)applyTheme(storedTheme());
+  });
+  addEventListener("pageshow",e=>{if(e.persisted)applyTheme(storedTheme())});
   if(key==="login")return;
   html.dataset.shell=bench?"bench":"portal";
   const mq=matchMedia(bench?"(max-width:1179px)":"(max-width:960px)");
@@ -34,6 +56,22 @@
     route:"m2 9 10-5 10 5-10 5Zm4 2v6q6 5 12 0v-6m4-2v7"
   };
   const icon=id=>'<svg aria-hidden="true" class="ws-icon" viewBox="0 0 24 24"><path d="'+icons[id]+'"/></svg>';
+  window.createThemePicker=()=>{
+    const group=doc.createElement("div");
+    group.className="ws-appearance";
+    group.setAttribute("role","group");
+    group.setAttribute("aria-label","界面主题");
+    for(const [value,name,glyph] of [["light","浅色","sun"],["dark","深色","moon"]]){
+      const button=doc.createElement("button");
+      button.type="button";
+      button.dataset.scheme=value;
+      button.setAttribute("aria-pressed",String(html.dataset.theme===value));
+      button.innerHTML=icon(glyph)+name;
+      button.onclick=()=>chooseTheme(value);
+      group.append(button);
+    }
+    return group;
+  };
   const entries=[["home","首页","/"],["create","创作工作台","/create"],["projects","我的项目","/projects"],["pcb","PCB 设计","/create?pcb=schematic"],["library","器件库","/library"],
     ["lab","虚拟实验室","/lab"],["learn","AI 学习中心","/learn"],["explore","项目广场","/explore"],["team","团队协作","/team"]];
   const tracks=[["stm32","STM32"],["8051","51 单片机"],["esp32","ESP32"],["pcb","电路与 PCB"]].map(([k,t])=>["route",t,"/learn?track="+k]);
@@ -75,12 +113,9 @@
     const search=rail.querySelector(".ws-search"),theme=rail.querySelector(".ws-theme");
     search.title="搜索页面和课程 (Ctrl K)";search.setAttribute("aria-label","搜索页面和课程");
     const label=(btn,title)=>{btn.title=title;btn.setAttribute("aria-label",title)};
-    function paint(){
-      const dark=html.dataset.theme==="dark";
-      label(theme,dark?"切换浅色模式":"切换深色模式");theme.innerHTML=icon(dark?"sun":"moon");
-    }
-    paint();
-    theme.onclick=()=>{html.dataset.theme=html.dataset.theme==="dark"?"light":"dark";save("theme",html.dataset.theme);paint()};
+    rail.querySelector(".ws-account").before(window.createThemePicker());
+    applyTheme(html.dataset.theme);
+    theme.onclick=()=>chooseTheme(html.dataset.theme==="dark"?"light":"dark");
     function sync(open=false){
       const drawer=mq.matches,shown=drawer&&open;
       const expanded=drawer?shown:!html.hasAttribute("data-folded");

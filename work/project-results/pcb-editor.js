@@ -15,7 +15,10 @@ function sample(){
 }
 window.openBoardEditor=function({insert,initial,example,schematic,owner}){
   const host=document.createElement("div"),shadow=host.attachShadow({mode:"open"});
-  host.dataset.theme=document.documentElement.dataset.theme||"light";
+  const syncTheme=()=>{host.dataset.theme=document.documentElement.dataset.theme||"light"};
+  syncTheme();
+  const themeObserver=new MutationObserver(syncTheme);
+  themeObserver.observe(document.documentElement,{attributeFilter:["data-theme"]});
   document.body.append(host);
   const tools={select:"选择",pad:"通孔",smd:"贴片",via:"过孔",trace:"布线",pan:"平移"};
   const icons={select:"M5 3l14 10-7 1-3 7z",pad:"M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18m0 6a3 3 0 1 1 0 6 3 3 0 1 1 0-6",smd:"M4 7h16v10H4zM7 10h10v4H7z",via:"M2 5h7l3 3m0 8 3 3h7M12 8a4 4 0 1 1 0 8 4 4 0 1 1 0-8",trace:"M3 16h7l7-8h4M2 14h3v4H2zm17-8h3v4h-3z",pan:"M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"};
@@ -274,7 +277,7 @@ window.openBoardEditor=function({insert,initial,example,schematic,owner}){
   q("#snap").onchange=frame;
   all("[data-mode]").forEach(el=>el.onclick=()=>{tool(el.dataset.mode);selected="";refresh("props")});
   all("[data-tab]").forEach(el=>el.onclick=guard(()=>refresh(el.dataset.tab)));
-  const close=()=>{dialog.close();host.remove()};
+  const close=()=>{themeObserver.disconnect();dialog.close();host.remove()};
   on("close",()=>{if(!dirty||confirm("未保存的修改将丢失，退出设计吗？"))close()});
   dialog.oncancel=e=>{e.preventDefault();if(mode!=="select")tool("select");else q("#close").click()};
   dialog.onkeydown=e=>{
