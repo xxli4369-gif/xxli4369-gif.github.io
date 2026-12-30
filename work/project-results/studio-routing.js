@@ -1,4 +1,4 @@
-import {namedIO,inferController,softPorts,inputPad,deviceAddress,noContacts,routeByRole} from "./studio-pin-planner.js";
+import {namedIO,inferController,softPorts,inputPad,deviceAddress,noContacts,routeByRole,sourcePins,adcPinEdit} from "./studio-pin-planner.js";
 import {bindFirmware} from "./studio-firmware.js";
 
 // A route is a pair of live pin objects. No generated text is executed or treated as HTML.
@@ -127,6 +127,12 @@ function validate(api,c,rows){
     if(io.length&&devices.some(t=>/^(?:OUT[1-4]|1A|1B|2A|2B)$/.test(t.id)&&/^(?:l298n|uln2003|a4988)$/.test(t.p.model.key)))return "电机驱动输出不能直接连接 GPIO";
     if(io.some(t=>!["uno","mega","nano","at89s52"].includes(keyOf(t.p)))&&devices.some(t=>t.p.model.signal?.[5]>3.3&&t.p.model.signal.slice(1,3).includes(t.id)))return "5 V 传感器输出需要分压或电平转换";
     if(io.length&&(g||v))return "不能把 GPIO 直接接到电源或地";
+    if(api.classicAdc&&devices.some(t=>t.id===api.analogPad(t.p.model))){
+      for(const t of io)if(keyOf(t.p)==="esp"){
+        const n=api.classicGpio(t.id);
+        if(n!=null&&!api.classicAdc.has(n))return "GPIO "+n+" 不支持 ADC，请改用空闲的 ADC1 引脚";
+      }
+    }
     if(io.length>1&&io.some(t=>t.p===io[0].p&&t.id!==io[0].id))return "同一主控的多个 GPIO 被并接";
     if(io.length&&devices.some(t=>/^(?:M[12] |A[+-]$|B[+-]$|A 阳极|K 阴极)/.test(t.id)||t.p.model.io==="led"||t.id==="ECHO"&&!io.every(x=>["uno","mega","nano","at89s52"].includes(keyOf(x.p)))))
       return "检查驱动、限流或电平转换，不能直接接 GPIO";
@@ -305,15 +311,14 @@ function propose(api,c,goal=""){
     }
     if(keyOf(board)==="esp"){
       // Read numeric pin declarations locally. No source is sent by this planner.
-      const src=api.editor.value.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,"");
-      const defs=new Map([...src.matchAll(/(?:#\s*define\s+|\b(?:int|byte|uint8_t|auto)\s+)(\w+)\s*(?:=\s*)?(\d+)\b/g)].map(m=>[m[1],m[2]]));
+      const {clean:src,val}=sourcePins(api.editor.value);
       const m=src.match(/\bWire\.begin\(\s*(\w+)\s*,\s*(\w+)\s*\)/);
       if(m)for(let i=0;i<2;i++){
-        const t=boardPin("D"+(defs.get(m[i+1])||m[i+1]));
+        const t=boardPin("D"+val(m[i+1]));
         if(t&&/^D\d+$/.test(c.pinName(t))&&+c.pinName(t).slice(1)<34)map.i2c[i]=t
       }
       const dht=src.match(/\bDHT\s+\w+\s*\(\s*(\w+)/)?.[1];
-      if(dht)map.dht=boardPin("D"+(defs.get(dht)||dht))
+      if(dht)map.dht=boardPin("D"+val(dht))
     }
     const has=(p,s)=>!!get(p,s);
     const logic=(p,t="VCC")=>{
@@ -459,6 +464,44 @@ function propose(api,c,goal=""){
       }
     }
   }
+  // Honor a single unambiguous ADC assignment in either a request or a
+  // sketch. Never assume the order of two different sensors or rewire a net.
+  if(board?.model.key==="esp"&&api.analogPad&&api.classicAdc){
+    const pads=candidates.flatMap(p=>{
+      const id=api.analogPad(p.model);
+      if(!id||p.model.signal?.[5]>3.3||p.model.signal&&inputPad(p,goal).kind!=="analog")return [];
+      const t=get(p,id);
+      return t?[t]:[];
+    });
+    if(pads.length===1){
+      const pad=pads[0],part=api.parts.get(pad.part);
+      const names=[...goal.matchAll(/(?:^|[^A-Za-z0-9_])(?:GPIO\s*|D)(\d{1,2})(?!\d)|(?:^|\D)(\d{1,2})\s*号(?:引)?脚/gi)];
+      const direct=names.length===1&&/(?:读取|采集|采样|模拟量|ADC|analogRead)/i.test(goal)&&
+        (candidates.length===1||/(?:模拟量|ADC|analogRead|AOUT|电位器|土壤|水位)/i.test(goal))&&
+        !/(?:别用|不用|不要|不能|避免|除外|不接|更换|改掉|换掉|不使用|引脚冲突|SDA|SCL|PWM|舵机|电机|LED|串口引脚|数字量)/i.test(goal);
+      const gpio=direct?Number(names[0][1]||names[0][2]):sourcePins(api.editor.value).adc;
+      if(gpio!=null){
+        const requested=pins(board).find(t=>api.classicGpio(t.id)===gpio);
+        const reason=(direct?"需求":"原程序")+"指定 GPIO "+gpio;
+        const row=rows.find(r=>r.pair.includes(pad)&&r.pair.some(t=>t.part===board.id));
+        const current=seen.get(net(pad));
+        if(current&&current!==requested)note(part,reason+"，保留已有 "+c.ref(current)+"，请核对代码。");
+        else if(row){
+          const index=row.pair.findIndex(t=>t.part===board.id);
+          if(!requested||!api.classicAdc.has(gpio)||requested!==row.pair[index]&&occupied(requested)){
+            const why=!requested?"本板未引出该引脚":!api.classicAdc.has(gpio)?"此脚不支持 ADC":"该引脚已占用";
+            row.why=reason+"，"+why+"。请核对备选引脚后勾选。";
+            row.confirm=true;
+            note(part,row.why);
+          }else{
+            requirements.delete(row.pair[index].key);
+            row.pair[index]=requested;need(requested);
+            row.why=reason+(gpio<32?" · ADC2 与 Wi-Fi 可能冲突":"");
+          }
+        }
+      }
+    }
+  }
   const result=validate(api,c,rows);
   for(const {pair:[a,b],reason} of result.blocked)notes.add(c.ref(a)+" → "+c.ref(b)+" · "+reason);
   return {rows:result.added,notes:[...notes],requirements}
@@ -473,7 +516,8 @@ export function routing(api,ui,host,log){
   const info=(goal="")=>{
     const c=read(api),r=propose(api,c,goal);
     const open=c.parts.filter(p=>p.model.contacts.length&&!c.pins(p).some(t=>c.actual.has(c.net(t))));
-    return {notes:[...r.notes,...c.parts.filter(p=>!p.model.contacts.length).map(p=>c.name(p)+" · "+noContacts(p))],lines:r.rows.map(({pair:[a,b]})=>c.ref(a)+" → "+c.ref(b)),
+    const faults=api.espInputAudit?.(c.board,c.graph).issues||[];
+    return {notes:[...faults.map(issue=>issue.text),...r.notes,...c.parts.filter(p=>!p.model.contacts.length).map(p=>c.name(p)+" · "+noContacts(p))],lines:r.rows.map(({pair:[a,b]})=>c.ref(a)+" → "+c.ref(b)),
       connections:r.rows.map(({pair:[a,b]})=>({state:"待接",text:c.label(a)+" → "+c.label(b)})),
       isolated:open.map(c.name)}
   };
@@ -562,19 +606,22 @@ export function routing(api,ui,host,log){
     const hint=tag("p","","route-warn");
     panel.append(bar,buildCode,hint,choices);
     const lines=[];
+    const fw=bindFirmware(api,c);
     function update(){
       const checked=lines.filter(l=>l.cb.checked);
       const {added,blocked}=validate(api,c,checked);
       for(const l of lines)l.el.classList.remove("blocked");
       for(const l of blocked)l.el.classList.add("blocked");
       apply.textContent="确认补接 "+added.length+" 条";
-      apply.disabled=!!blocked.length||!added.length||ai.disabled;
+      apply.disabled=!!blocked.length||!added.length||ai.disabled||fw.inputIssues.some(i=>i.kind==="voltage");
       buildCode.hidden=!api.assistantEditorContext()||!added.length;
-      buildCode.disabled=apply.disabled||ui.q("[data-assistant-send]").disabled;
+      const waitForPin=r.rows.some(row=>row.confirm&&!checked.some(l=>l.pair.includes(row.pair.find(t=>t.part!==c.board.id))));
+      buildCode.disabled=apply.disabled||waitForPin||!!fw.inputIssues.length||ui.q("[data-assistant-send]").disabled;
+      if(!fw.inputIssues.length)buildCode.title=waitForPin?"请先选择兼容的模拟输入引脚":"";
       jumpToList.textContent=lines.length?"查看 "+lines.length+" 条待接建议"+(blocked.length?" · 存在冲突":""):"没有更多待接建议，指定引脚";
       jumpToList.onclick=()=> (lines.length?panel:manual).scrollIntoView({block:"start"});
       panel.firstChild.textContent="待接导线 · "+lines.length+" 条建议";
-      hint.textContent=blocked.length?blocked[0].reason+"，请取消勾选冲突项。":!lines.length?"没有更多可靠的自动建议。可补充目标后请小芯分析，或在下方指定两端。":"按编号核对同型号器件。可取消勾选，在线和自选端点请复核后再选。"
+      hint.textContent=fw.inputIssues.some(i=>i.kind==="voltage")?"请先断开存在过压风险的导线。":blocked.length?blocked[0].reason+"，请取消勾选冲突项。":!lines.length?"没有更多可靠的自动建议。可补充目标后请小芯分析，或在下方指定两端。":"按编号核对同型号器件。可取消勾选，在线和自选端点请复核后再选。"
     }
     function add(pair,why,checked=false){
       const [a,b]=pair;
@@ -609,7 +656,7 @@ export function routing(api,ui,host,log){
     for(const pair of pairs)add(pair,"按你的指定接线",true);
     for(const row of r.rows){
       if(pairs.some(pair=>pair.some(t=>!isBoard(api.parts.get(t.part))&&!ground(t.id)&&!supply(t.id)&&row.pair.includes(t))))continue;
-      add(row.pair,row.why,!explicit&&!row.review)
+      add(row.pair,row.why,!explicit&&!row.review&&!row.confirm)
     }
     if(explicit)response.textContent="指定 "+pairs.length+" 条，已导通的线自动跳过。"+(skipped?"有 "+skipped+" 条无法唯一匹配，请核对器件编号和引脚名。":"");
     if(r.rows.some(row=>row.review)){
@@ -654,7 +701,6 @@ export function routing(api,ui,host,log){
     for(const s of r.notes)warnings.append(tag("p",s));
     for(const p of isolated)if(!covered.has(p.id))warnings.append(tag("p",c.name(p)+" · "+(p.model.contacts.length?unknown:noContacts(p))));
     warnings.append(tag("p","仅作仿真建议。实机请核对电平、供电、限流、驱动和总线地址。"));
-    const fw=bindFirmware(api,c);
     if(fw.lines.length){
       const nets=tag("details","");
       nets.append(tag("summary","实际信号映射 · "+(fw.lines.length-1)));
@@ -662,6 +708,69 @@ export function routing(api,ui,host,log){
       top.insertBefore(nets,tools)
     }
     for(const problem of fw.problems)top.append(tag("p",problem,"route-warn"));
+    if(fw.inputIssues.length){
+      write.disabled=true;
+      buildCode.title=write.title="请先处理现有输入接线错误";
+      // Move a single controller-side endpoint only if this entire net has no
+      // other load or driver. Shared strips, PCB copper and dividers need review.
+      if(c.board?.model.key==="esp")for(const fault of fw.inputIssues){
+        if(fault.kind!=="adc")continue;
+        const source=c.get(api.parts.get(fault.sensor),fault.pad),old=c.get(c.board,fault.name);
+        const net=c.desc.get(fault.net);
+        if(!old||!source||!net||net.some(t=>t.pin!==old&&t.pin!==source&&!t.p.model.breadboard))continue;
+        const links=api.wires.filter(w=>w.includes(old));
+        if(links.length!==1)continue;
+        const wire=links[0],i=wire.indexOf(old);
+        const candidates=boards.esp[5].split(" ").map(s=>c.get(c.board,s)).filter(t=>t&&!c.actual.has(c.net(t)));
+        if(!candidates.length)continue;
+        const fix=tag("div","","kit-line");
+        const select=tag("select","");
+        select.setAttribute("aria-label",c.ref(source)+" 改接 ADC1");
+        for(const t of candidates)select.add(new Option(c.ref(t),t.key));
+        const accept=tag("button","确认改接");
+        accept.dataset.repairAdc="";
+        fix.append(tag("span",c.ref(source)+" · 将 "+c.ref(old)+" 改为"),select,accept);
+        top.append(fix,tag("p","只改主控端的一条导线，保留原程序。改接后请重新生成代码或同步修改引脚。"));
+        accept.onclick=()=>{
+          if(!current()||!api.wires.includes(wire)||wire[i]!==old)return say(stale);
+          if(api.running()||api.active())return say("请先停止仿真并关闭演示空间。");
+          const next=candidates.find(t=>t.key===select.value);
+          const live=read(api);
+          if(!next||live.actual.has(live.net(next))||live.net(source)!==live.net(old))return say(stale);
+          const index=api.wires.indexOf(wire);
+          // Validate against the remaining circuit before making a single undoable edit.
+          api.wires.splice(index,1);
+          let result;
+          try{
+            const pair=[...wire];pair[i]=next;
+            result=validate(api,read(api),[{pair}]);
+          }finally{api.wires.splice(index,0,wire)}
+          if(!result.added.length)return say(result.blocked[0]?.reason||stale);
+          api.wires[index]=result.added[0].pair;
+          api.refresh();
+          show("",[],"已将 "+c.ref(old)+" 改接至 "+c.ref(next)+"。原程序未修改，可撤销。");
+          log("模拟输入已改接至 "+c.ref(next)+"，请核对程序引脚。");
+        }
+      }
+    }
+    if(fw.live&&c.board?.model.key==="esp"&&!fw.problems.length){
+      const inputs=fw.devices.filter(d=>d.role==="analog");
+      const edit=inputs.length===1&&!fw.unavailable.length&&adcPinEdit(api.editor.value,inputs[0].pin);
+      if(edit){
+        const match=tag("button","预览修改原程序");
+        match.dataset.adcEdit="";
+        top.append(tag("p",inputs[0].ref+" 实接 GPIO "+edit.to+"，原程序用 GPIO "+edit.from+" 采样。可在本机预览引脚修改。","route-warn"),match);
+        match.onclick=()=>{
+          if(!current())return say(stale);
+          if(ui.q("[data-assistant-send]").disabled)return say("请等待当前问答完成。");
+          ui.close();api.toggleAssistant(true);
+          api.askAssistant("按实际接线修改原程序的模拟输入引脚，先预览代码。",{
+            text:"已将模拟输入 GPIO "+edit.from+" 改为 GPIO "+edit.to+"，请对照原程序后确认填入。",
+            code:{label:"同步模拟输入引脚",content:edit.content}
+          });
+        }
+      }
+    }
     if(fw.live&&fw.devices.length&&!fw.problems.length){
       const quick=card("按实接生成采集程序");
       const jumpToCode=tag("button","采集与联动");
@@ -729,6 +838,8 @@ export function routing(api,ui,host,log){
       finally{ai.disabled=false;local.hidden=true;if(current())update()}
     };
     const generate=()=>{
+      const issue=firmware().inputIssues[0];
+      if(issue)return show("",[],issue.text);
       if(ui.q("[data-assistant-send]").disabled||ai.disabled)return say("请等当前分析结束后再生成代码。");
       if(!api.assistantEditorContext())return say("请先选择可编程主控与开发环境。");
       ui.close();api.toggleAssistant(true);
@@ -753,6 +864,8 @@ export function routing(api,ui,host,log){
         for(const row of added)api.wires.push(row.pair);
         const report=api.checkPresetWiring({devices:[],wires:[]});
         if(/^(检测到供电端|不同电压)/.test(report.text))throw Error(report.text);
+        const hazard=api.espInputAudit?.(c.board,api.circuitGraph()).issues.find(i=>i.kind==="voltage");
+        if(hazard)throw Error(hazard.text);
       }catch(e){api.wires.splice(n);say("接线已取消。"+e.message);return}
       api.refresh();log("画布补线 · "+added.length+" 条");
       if(withCode){generate();return}

@@ -428,6 +428,61 @@
     return {source,ide:ide.value,kind:"sketch",running:false,commands,sections,procedures,constants,servos,sensors,screen,drivers};
   }
 
+  // Exposed ADC channels on the classic ESP32 30-pin board (also its PCB model).
+  // Do not apply this map to the C3, S3 or boards from other families.
+  const classicAdc = new Set([2,4,12,13,14,15,25,26,27,32,33,34,35,36,39]);
+  function classicGpio(id){
+    const aliases={VP:36,VN:39,TX0:1,RX0:3,RX2:16,TX2:17};
+    return Object.hasOwn(aliases,id)?aliases[id]:/^D\d+$/.test(id)?Number(id.slice(1)):null;
+  }
+  function analogPad(m){
+    if(m.key==="pot10k")return "SIG";
+    if(m.behavior==="analog")return m.contacts[2]?.[0];
+    if(m.signal&&m.signal[6]!=="binary")return m.signal[1]||null;
+    return null;
+  }
+  function espInputAudit(board,link){
+    const issues=[],inputs=[],pinsByNet=new Map();
+    if(!board||!(board.model.key==="esp"||board.model.electrical?.cpu))return {issues,inputs};
+    const nets=(id,pin)=>pin?pinsByNet.get(link.net(id,pin))||[]:[];
+    for(const [name] of models.get("esp").contacts){
+      const gpio=classicGpio(name),net=link.net(board.id,name);
+      if(gpio==null||!net)continue;
+      if(!pinsByNet.has(net))pinsByNet.set(net,[]);
+      pinsByNet.get(net).push({gpio,name,net});
+    }
+    const risk=(pin,text)=>issues.push({...pin,kind:"voltage",text});
+    for(const s of powerSources())if(s.volts>3.3){
+      for(const pin of nets(s.id,s.positive))
+        risk(pin,"GPIO "+pin.gpio+" 与 "+s.volts+" V 电源直连，请断开并核对输入电平。");
+    }
+    for(const p of parts.values()){
+      const m=p.model,ao=analogPad(m);
+      let sensor=p.id,pad=ao;
+      if(m.signal?.[5]>3.3){
+        for(const output of m.signal.slice(1,3))for(const pin of nets(p.id,output)){
+          risk(pin,p.label+" · "+output+" 直连 GPIO "+pin.gpio+"。"+m.signal[5]+" V 模块的输出可能超过 3.3 V，请先分压或转换电平。");
+        }
+        const mid=dividerNode(p,ao,board.id,link);
+        if(!mid)continue;
+        sensor=mid.id;pad=mid.port;
+      }
+      if(m.key==="ldr"){
+        // The LDR is reversible. Identify the centre of the resistor pair, not a rail.
+        pad=m.contacts.find(([id])=>nets(p.id,id).length&&[...parts.values()].some(r=>
+          r.model.key==="resistor10k"&&r.model.contacts.some(([end])=>link(p.id,id,r.id,end))))?.[0];
+      }
+      if(!pad)continue;
+      for(const pin of nets(sensor,pad)){
+        const source={...pin,sensor,pad};
+        inputs.push(source);
+        if(!classicAdc.has(pin.gpio)){
+          issues.push({...source,kind:"adc",text:p.label+" · "+(ao||pad)+" 接到 GPIO "+pin.gpio+"，此 ESP32 引脚不支持 ADC。请改接空闲的 ADC1 引脚，如 D34、D35、D32、D33、VP 或 VN。"});
+        }
+      }
+    }
+    return {issues,inputs};
+  }
   // Only recognize a complete 1:1 divider. A shorted or open leg never
   // counts as an attenuator. The same topology is used by code generation.
   function dividerNode(p,ao,board,link){
@@ -456,7 +511,7 @@
       if(drawing.length>=1024)throw new Error("OLED 单帧绘图过多，请在每帧开始调用 clearDisplay()");
       drawing.push(cmd);
     }
-    let pc=0,buffer="",serial="",timeUs=0,connected,onRise,moved;
+    let pc=0,buffer="",serial="",timeUs=0,connected,rails,onRise,moved;
     let loopDelayed=false,polling=false;
     function writeOutput(pin,level){
       const rising=level>=0.5&&!(config.levels[pin]>=0.5);
@@ -472,10 +527,14 @@
     const peripherals=setupPeripheralIO(board,config,pinFor,value);
     function readPin(n,analog) {
       const pin=pinFor(n,true);
+      if(analog&&!classicAdc.has(n))throw Error("GPIO "+n+" 不支持 ADC，请改用 ADC 引脚并同步修改接线与 analogRead。");
       const has=(p,id,pad,target="GND-R")=>connected(p.id,id,pad,target);
       const match=(p,id)=>has(p,id,board,pin);
       const rail=(p,id)=>has(p,id,board,"3V3");
       const low=(p,id)=>has(p,id,board);
+      rails??=powerSources();
+      const excess=rails.find(s=>s.volts>3.3&&connected(board,pin,s.id,s.positive));
+      if(excess)throw Error("GPIO "+n+" 与 "+excess.volts+" V 电源直连，请断开并核对输入电平。");
       if (connected(board,pin,board,"GND-R")) return 0;
       if (connected(board,pin,board,"3V3")) return analog?4095:1;
       for (const p of parts.values()) {
@@ -483,7 +542,7 @@
         let v;
         const spec=globalThis.deviceSpecs?.[key];
         if(spec?.thermal&&analog&&match(p,"OUT")&&low(p,"GND")){
-          const supply=railVoltage(connected,powerSources(),p.id,"VCC","GND");
+          const supply=railVoltage(connected,rails,p.id,"VCC","GND");
           const measured=stageClimate.get(p.id);
           const volts=measured?measured.outV:spec.thermal.zero+24*spec.thermal.slope;
           if(supply>=spec.vmin&&supply<=spec.vmax&&Number.isFinite(volts))v=Math.max(0,Math.min(1,volts/3.3));
@@ -493,7 +552,9 @@
         }
         if(p.model.signal){
           const [,ao,dout,vcc,gnd,supply,mode]=p.model.signal;
-          if(analog&&supply===5&&ao&&low(p,gnd)&&Math.abs(railVoltage(connected,powerSources(),p.id,vcc,gnd)-5)<0.31){
+          if(supply>3.3&&(ao&&match(p,ao)||dout&&match(p,dout)))
+            throw Error(p.label+" 直连 GPIO "+n+"，请先分压或转换电平。");
+          if(analog&&supply===5&&ao&&low(p,gnd)&&Math.abs(railVoltage(connected,rails,p.id,vcc,gnd)-5)<0.31){
             const divider=dividerNode(p,ao,board,connected);
             if(divider&&connected(board,pin,divider.id,divider.port)){
               const sensed=stageLevels.get(p.id)??p.level;
@@ -503,7 +564,7 @@
             }
           }
           if(((ao&&match(p,ao))||(dout&&match(p,dout))) && low(p,gnd) &&
-            Math.abs(railVoltage(connected,powerSources(),p.id,vcc,gnd)-supply)<0.31){
+            Math.abs(railVoltage(connected,rails,p.id,vcc,gnd)-supply)<0.31){
             const sensed=stageLevels.get(p.id)??p.level;
             const level=mode==="binary"?Number(!!sensed):sensed/100;
             if(analog&&ao&&match(p,ao)&&p.calibration)return calibratedAdc(p.calibration,sensed);
@@ -734,7 +795,7 @@
       if(timeUs>until)return;
       if(polling){timeUs=until;polling=false;}
       try {
-        connected=circuitGraph();
+        connected=circuitGraph();rails=undefined;
         onRise=trial?null:stepperOutputs(board,connected);
         moved=false;
         const before=JSON.stringify([config.levels,config.tones,config.angles,config.serial,config.value]);

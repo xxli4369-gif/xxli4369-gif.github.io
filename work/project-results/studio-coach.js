@@ -214,7 +214,7 @@ export function coachTools(api, ui) {
           wires.push([l, r]);
         }
         const check = api.checkPresetWiring({ devices: [], wires: [] });
-        if (check.items?.length && /短接|不同电压/.test(check.text)) throw Error(check.text);
+        if (check.inputFault || check.items?.length && /短接|不同电压/.test(check.text)) throw Error(check.text);
         const applied = api.followCanvasPins(plan.reference || plan);
         api.savePlan(applied);
         api.refresh();

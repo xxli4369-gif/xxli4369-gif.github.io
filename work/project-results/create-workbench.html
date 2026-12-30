@@ -2599,6 +2599,61 @@ if (sections.loop===undefined) fail("需要 void setup() 和 void loop()");
 return {source,ide:ide.value,kind:"sketch",running:false,commands,sections,procedures,constants,servos,sensors,screen,drivers};
 }
 
+// Exposed ADC channels on the classic ESP32 30-pin board (also its PCB model).
+// Do not apply this map to the C3, S3 or boards from other families.
+const classicAdc = new Set([2,4,12,13,14,15,25,26,27,32,33,34,35,36,39]);
+function classicGpio(id){
+const aliases={VP:36,VN:39,TX0:1,RX0:3,RX2:16,TX2:17};
+return Object.hasOwn(aliases,id)?aliases[id]:/^D\d+$/.test(id)?Number(id.slice(1)):null;
+}
+function analogPad(m){
+if(m.key==="pot10k")return "SIG";
+if(m.behavior==="analog")return m.contacts[2]?.[0];
+if(m.signal&&m.signal[6]!=="binary")return m.signal[1]||null;
+return null;
+}
+function espInputAudit(board,link){
+const issues=[],inputs=[],pinsByNet=new Map();
+if(!board||!(board.model.key==="esp"||board.model.electrical?.cpu))return {issues,inputs};
+const nets=(id,pin)=>pin?pinsByNet.get(link.net(id,pin))||[]:[];
+for(const [name] of models.get("esp").contacts){
+const gpio=classicGpio(name),net=link.net(board.id,name);
+if(gpio==null||!net)continue;
+if(!pinsByNet.has(net))pinsByNet.set(net,[]);
+pinsByNet.get(net).push({gpio,name,net});
+}
+const risk=(pin,text)=>issues.push({...pin,kind:"voltage",text});
+for(const s of powerSources())if(s.volts>3.3){
+for(const pin of nets(s.id,s.positive))
+risk(pin,"GPIO "+pin.gpio+" 与 "+s.volts+" V 电源直连，请断开并核对输入电平。");
+}
+for(const p of parts.values()){
+const m=p.model,ao=analogPad(m);
+let sensor=p.id,pad=ao;
+if(m.signal?.[5]>3.3){
+for(const output of m.signal.slice(1,3))for(const pin of nets(p.id,output)){
+risk(pin,p.label+" · "+output+" 直连 GPIO "+pin.gpio+"。"+m.signal[5]+" V 模块的输出可能超过 3.3 V，请先分压或转换电平。");
+}
+const mid=dividerNode(p,ao,board.id,link);
+if(!mid)continue;
+sensor=mid.id;pad=mid.port;
+}
+if(m.key==="ldr"){
+// The LDR is reversible. Identify the centre of the resistor pair, not a rail.
+pad=m.contacts.find(([id])=>nets(p.id,id).length&&[...parts.values()].some(r=>
+r.model.key==="resistor10k"&&r.model.contacts.some(([end])=>link(p.id,id,r.id,end))))?.[0];
+}
+if(!pad)continue;
+for(const pin of nets(sensor,pad)){
+const source={...pin,sensor,pad};
+inputs.push(source);
+if(!classicAdc.has(pin.gpio)){
+issues.push({...source,kind:"adc",text:p.label+" · "+(ao||pad)+" 接到 GPIO "+pin.gpio+"，此 ESP32 引脚不支持 ADC。请改接空闲的 ADC1 引脚，如 D34、D35、D32、D33、VP 或 VN。"});
+}
+}
+}
+return {issues,inputs};
+}
 // Only recognize a complete 1:1 divider. A shorted or open leg never
 // counts as an attenuator. The same topology is used by code generation.
 function dividerNode(p,ao,board,link){
@@ -2627,7 +2682,7 @@ function draw(cmd){
 if(drawing.length>=1024)throw new Error("OLED 单帧绘图过多，请在每帧开始调用 clearDisplay()");
 drawing.push(cmd);
 }
-let pc=0,buffer="",serial="",timeUs=0,connected,onRise,moved;
+let pc=0,buffer="",serial="",timeUs=0,connected,rails,onRise,moved;
 let loopDelayed=false,polling=false;
 function writeOutput(pin,level){
 const rising=level>=0.5&&!(config.levels[pin]>=0.5);
@@ -2643,10 +2698,14 @@ return name;
 const peripherals=setupPeripheralIO(board,config,pinFor,value);
 function readPin(n,analog) {
 const pin=pinFor(n,true);
+if(analog&&!classicAdc.has(n))throw Error("GPIO "+n+" 不支持 ADC，请改用 ADC 引脚并同步修改接线与 analogRead。");
 const has=(p,id,pad,target="GND-R")=>connected(p.id,id,pad,target);
 const match=(p,id)=>has(p,id,board,pin);
 const rail=(p,id)=>has(p,id,board,"3V3");
 const low=(p,id)=>has(p,id,board);
+rails??=powerSources();
+const excess=rails.find(s=>s.volts>3.3&&connected(board,pin,s.id,s.positive));
+if(excess)throw Error("GPIO "+n+" 与 "+excess.volts+" V 电源直连，请断开并核对输入电平。");
 if (connected(board,pin,board,"GND-R")) return 0;
 if (connected(board,pin,board,"3V3")) return analog?4095:1;
 for (const p of parts.values()) {
@@ -2654,7 +2713,7 @@ const key=p.model.key;
 let v;
 const spec=globalThis.deviceSpecs?.[key];
 if(spec?.thermal&&analog&&match(p,"OUT")&&low(p,"GND")){
-const supply=railVoltage(connected,powerSources(),p.id,"VCC","GND");
+const supply=railVoltage(connected,rails,p.id,"VCC","GND");
 const measured=stageClimate.get(p.id);
 const volts=measured?measured.outV:spec.thermal.zero+24*spec.thermal.slope;
 if(supply>=spec.vmin&&supply<=spec.vmax&&Number.isFinite(volts))v=Math.max(0,Math.min(1,volts/3.3));
@@ -2664,7 +2723,9 @@ for(const pad of ["X","Z","HIT"])if(match(p,pad))v=stageLevels.get(p.id)?.[pad]?
 }
 if(p.model.signal){
 const [,ao,dout,vcc,gnd,supply,mode]=p.model.signal;
-if(analog&&supply===5&&ao&&low(p,gnd)&&Math.abs(railVoltage(connected,powerSources(),p.id,vcc,gnd)-5)<0.31){
+if(supply>3.3&&(ao&&match(p,ao)||dout&&match(p,dout)))
+throw Error(p.label+" 直连 GPIO "+n+"，请先分压或转换电平。");
+if(analog&&supply===5&&ao&&low(p,gnd)&&Math.abs(railVoltage(connected,rails,p.id,vcc,gnd)-5)<0.31){
 const divider=dividerNode(p,ao,board,connected);
 if(divider&&connected(board,pin,divider.id,divider.port)){
 const sensed=stageLevels.get(p.id)??p.level;
@@ -2674,7 +2735,7 @@ v=(mode==="reverse"?1-ratio:ratio)*2.5/3.3;
 }
 }
 if(((ao&&match(p,ao))||(dout&&match(p,dout))) && low(p,gnd) &&
-Math.abs(railVoltage(connected,powerSources(),p.id,vcc,gnd)-supply)<0.31){
+Math.abs(railVoltage(connected,rails,p.id,vcc,gnd)-supply)<0.31){
 const sensed=stageLevels.get(p.id)??p.level;
 const level=mode==="binary"?Number(!!sensed):sensed/100;
 if(analog&&ao&&match(p,ao)&&p.calibration)return calibratedAdc(p.calibration,sensed);
@@ -2905,7 +2966,7 @@ const until=Math.floor(now()*1000);
 if(timeUs>until)return;
 if(polling){timeUs=until;polling=false;}
 try {
-connected=circuitGraph();
+connected=circuitGraph();rails=undefined;
 onRise=trial?null:stepperOutputs(board,connected);
 moved=false;
 const before=JSON.stringify([config.levels,config.tones,config.angles,config.serial,config.value]);
@@ -5509,7 +5570,8 @@ function hwChecks(code){
 const board=parts.get(target.value),link=circuitGraph(),sources=powerSources(),all=[...parts.values()];
 const issues=new Set(),manual=new Set(),evidence=[];
 const topology=checkPresetWiring({devices:[],wires:[]});
-if(topology.items.length)issues.add(topology.text+" "+topology.items.join("、"));
+if(topology.inputFault){issues.add(topology.text);topology.items.forEach(issue=>issues.add(issue))}
+else if(topology.items.length)issues.add(topology.text+" "+topology.items.join("、"));
 if(code.signature&&code.signature!==hwSignature())issues.add("生成程序后器件、接线或实测记录已变更，请核对引脚和阈值，按需重新生成。");
 if(wrongFileType(code))issues.add("源码语法与当前语言不符，请检查开发环境或文件类型。");
 if(!code.content.trim())issues.add("编辑区为空，尚无可核对的程序。");
@@ -5518,7 +5580,7 @@ const constants=new Map();
 for(const m of src.matchAll(/(?:#\s*define\s+|\b(?:int|byte|uint8_t|auto|gpio_num_t)\s+|^\s*)(\w+)(?:\s*=\s*|[ \t]+)(?:GPIO_NUM_)?(0x[\da-f]+|\d+)\b/gim))constants.set(m[1],Number(m[2]));
 const value=v=>constants.get(v)??(/^(?:0x[\da-f]+|\d+)$/i.test(v)?Number(v):undefined);
 const eps=board?.model.key==="esp";
-const num=name=>hwGet({VP:36,VN:39,RX0:3,TX0:1,RX2:16,TX2:17},name)??(/^D\d+$/.test(name)?Number(name.slice(1)):null);
+const num=classicGpio;
 const ports=eps?board.model.contacts.map(([pin])=>pin).filter(pin=>num(pin)!==null):[];
 const group=key=>all.filter(p=>p.model.key===key);
 const verify=(part,signal,expected,asInput=false)=>{
@@ -5579,7 +5641,7 @@ const adcPins=ports.filter(pin=>link(id,output,board.id,pin));
 if(adcPins.length){
 verify(part,output,oneSensor&&analogReads.length===1?analogReads[0]:undefined,true);
 for(const pin of adcPins){
-if(![2,4,12,13,14,15,25,26,27,32,33,34,35,36,39].includes(num(pin)))
+if(!classicAdc.has(num(pin)))
 issues.add(label+" 接在 GPIO"+num(pin)+"，此 ESP32 引脚不支持 ADC。");
 else if(num(pin)<32&&/\b(?:WiFi|esp_wifi_start)\b/.test(src))issues.add(label+" 接在 ADC2，经典 ESP32 使用 Wi-Fi 时请优先使用 ADC1。");
 }
@@ -6544,6 +6606,10 @@ items:shorted.map(({id,positive,negative}) => parts.get(id).label + " " + positi
 const conflict=sources.flatMap((s,i)=>sources.slice(i+1).filter(t=>t.volts!==s.volts&&linked(s.id,s.positive,t.id,t.positive)).map(t=>
 parts.get(s.id).label+" · "+s.positive+" ("+s.volts+" V) ↔ "+parts.get(t.id).label+" · "+t.positive+" ("+t.volts+" V)"));
 if(conflict.length)return {text:"不同电压的电源正极接在同一节点，请断开检查。",items:conflict};
+const inputIssues=espInputAudit(parts.get(target.value),linked).issues;
+if(inputIssues.length)return {
+inputFault:true,text:inputIssues[0].text,items:inputIssues.slice(1).map(issue=>issue.text)
+};
 if(!preset.devices.length) {
 const isolated=boards.filter(p=>p.model.contacts.length&&!wires.some(pair=>pair.some(pin=>pin.part===p.id)));
 return {text:!boards.length?"画布还是空的。先添加主控和器件。":isolated.length?"以下器件尚未连接。":"已检查电源短接和孤立器件，未发现异常。自由接线还需核对程序引脚、工作电压和电流。",
@@ -6935,7 +7001,7 @@ syncAssistantEditor();
 
 function localCheck(){
 const check=checkPresetWiring({devices:[],wires:[]});
-return /^(检测到供电端|不同电压)/.test(check.text)?check:null;
+return check.inputFault||/^(检测到供电端|不同电压)/.test(check.text)?check:null;
 }
 function resolveAssistantReply(question,context){
 const flags=assistantIntent(question);
@@ -7019,7 +7085,7 @@ const specified=parts.size&&wireCoach?.specified(question);
 const review=parts.size&&(specified||intent.wiring||intent.check||intent.inspect||/查看当前画布|自动配线|哪些线/.test(question));
 const auto=review&&(specified||/(?:自动|一键|帮我|帮忙|帮我把.*)(?:接线|配线|布线|补线|连接|接好|接上|连起来|接起来)|补齐.*(?:线|连接)|帮我.*(?:接好|补上|接起来|连起来)/.test(question))&&!/(不要|不用|别|无需|先不).{0,5}(自动|接线|配线|布线|补线|连接)/.test(question);
 const action=localPreview?undefined:(review||intent.inventory||intent.env)&&!intent.code?undefined:programIntent(question,context);
-const audit=review?routeSummary(question):null;
+const audit=review&&!localPreview?routeSummary(question):null;
 const currentRequest=()=>previousCode===editor.value&&context?.identity===assistantEditorContext()?.identity&&
 original===JSON.stringify(assistantProviderContext(assistantEditorContext()));
 appendAssistantMessage("user",{text:question});
@@ -9614,7 +9680,7 @@ function selectCourse(id,value){
     root,query,editor,models,parts,wires,pins,serialize,checked,restore,refresh,fitView,monitorSnapshot,
     camera,world,scene,addModel,addPart,findSpace,withSpec,portKey,joinPins,circuitGraph,
     planFromQuestion,planFromCanvas,planOnCanvas,planWiring,planDevices,followCanvasPins,
-    target:()=>target.value,wireSignature:hwSignature,powerSources,dividerNode,oledSetting,askAssistant,askRoutes,askTerminals,
+    target:()=>target.value,wireSignature:hwSignature,powerSources,dividerNode,espInputAudit,analogPad,classicAdc,classicGpio,oledSetting,askAssistant,askRoutes,askTerminals,
     definePins(part,labels){
       if(parts.get(part.id)!==part||part.model.kind!=="pending"||part.model.contacts.length||!validTerminals(labels))return false;
       const order=[...parts.keys()];

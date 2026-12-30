@@ -139,6 +139,10 @@
     const conflict=sources.flatMap((s,i)=>sources.slice(i+1).filter(t=>t.volts!==s.volts&&linked(s.id,s.positive,t.id,t.positive)).map(t=>
       parts.get(s.id).label+" · "+s.positive+" ("+s.volts+" V) ↔ "+parts.get(t.id).label+" · "+t.positive+" ("+t.volts+" V)"));
     if(conflict.length)return {text:"不同电压的电源正极接在同一节点，请断开检查。",items:conflict};
+    const inputIssues=espInputAudit(parts.get(target.value),linked).issues;
+    if(inputIssues.length)return {
+      inputFault:true,text:inputIssues[0].text,items:inputIssues.slice(1).map(issue=>issue.text)
+    };
     if(!preset.devices.length) {
       const isolated=boards.filter(p=>p.model.contacts.length&&!wires.some(pair=>pair.some(pin=>pin.part===p.id)));
       return {text:!boards.length?"画布还是空的。先添加主控和器件。":isolated.length?"以下器件尚未连接。":"已检查电源短接和孤立器件，未发现异常。自由接线还需核对程序引脚、工作电压和电流。",
@@ -530,7 +534,7 @@
 
   function localCheck(){
     const check=checkPresetWiring({devices:[],wires:[]});
-    return /^(检测到供电端|不同电压)/.test(check.text)?check:null;
+    return check.inputFault||/^(检测到供电端|不同电压)/.test(check.text)?check:null;
   }
   function resolveAssistantReply(question,context){
     const flags=assistantIntent(question);
@@ -614,7 +618,7 @@
     const review=parts.size&&(specified||intent.wiring||intent.check||intent.inspect||/查看当前画布|自动配线|哪些线/.test(question));
     const auto=review&&(specified||/(?:自动|一键|帮我|帮忙|帮我把.*)(?:接线|配线|布线|补线|连接|接好|接上|连起来|接起来)|补齐.*(?:线|连接)|帮我.*(?:接好|补上|接起来|连起来)/.test(question))&&!/(不要|不用|别|无需|先不).{0,5}(自动|接线|配线|布线|补线|连接)/.test(question);
     const action=localPreview?undefined:(review||intent.inventory||intent.env)&&!intent.code?undefined:programIntent(question,context);
-    const audit=review?routeSummary(question):null;
+    const audit=review&&!localPreview?routeSummary(question):null;
     const currentRequest=()=>previousCode===editor.value&&context?.identity===assistantEditorContext()?.identity&&
       original===JSON.stringify(assistantProviderContext(assistantEditorContext()));
     appendAssistantMessage("user",{text:question});

@@ -119,3 +119,48 @@ export function routeByRole(p,ctx){
   }
   return false
 }
+
+// Read only literal pin declarations. A comment, string or a computed expression
+// must not reroute a user's project. Do not evaluate any C++ here.
+export function sourcePins(source){
+  // Preserve offsets for a local, user-reviewed pin edit.
+  const clean=source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,s=>s.replace(/[^\r\n]/g," "));
+  const defs=new Map();
+  const literal=s=>/^(?:\d+|0x[\da-f]+)$/i.test(s)?Number(s):/^GPIO_NUM_\d+$/.test(s)?Number(s.slice(9)):undefined;
+  for(const m of clean.matchAll(/(?:^[ \t]*#[ \t]*define[ \t]+(\w+)[ \t]+(\w+)[ \t]*$|\b(?:int|byte|uint8_t|uint16_t|uint32_t|auto|gpio_num_t)\s+(\w+)\s*=\s*(\w+)\s*;)/gm)){
+    const key=m[1]||m[3],value=literal(m[2]||m[4]);
+    defs.set(key,defs.has(key)&&defs.get(key)!==value?undefined:value)
+  }
+  const val=s=>defs.has(s)?defs.get(s):literal(s);
+  const reads=new Set([...clean.matchAll(/\banalogRead\s*\(\s*(\w+)\s*\)/g)].map(m=>val(m[1])));
+  return {clean,val,adc:reads.size===1?[...reads][0]:undefined};
+}
+
+// A local edit is offered only for one known analog source and a single,
+// unambiguous read pin. Leave shared identifiers and general C++ to the editor.
+export function adcPinEdit(source,to){
+  const {clean,val,adc:from}=sourcePins(source);
+  if(from==null||from===to||!Number.isInteger(to)||/^\s*#\s*(?:if|elif|else|undef)/m.test(clean))return;
+  const calls=[...clean.matchAll(/\banalogRead\s*\(\s*(\w+)\s*\)/g)];
+  if(!calls.length||calls.length!==(clean.match(/\banalogRead\s*\(/g)||[]).length)return;
+  const token=calls[0][1];
+  if(!calls.every(m=>m[1]===token))return;
+  const modes=[...clean.matchAll(/\bpinMode\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)/g)].filter(m=>val(m[1])===from);
+  if(modes.some(m=>m[1]!==token||m[2]!=="INPUT"))return;
+  const changes=[];
+  if(/^\d+$/.test(token)){
+    for(const m of [...calls,...modes])changes.push([m.index+m[0].indexOf(token),token.length]);
+  }else{
+    if(!/^[a-zA-Z_]\w*$/.test(token))return;
+    const words=clean.match(new RegExp("\\b"+token+"\\b","g"))||[];
+    if(words.length!==calls.length+modes.length+1)return;
+    const declaration=[...clean.matchAll(/(?:^[ \t]*#[ \t]*define[ \t]+|(?:\bconst|\bconstexpr)\s+(?:int|byte|uint8_t|uint16_t|uint32_t|auto)\s+)(\w+)(?:\s*=\s*|[ \t]+)(\d+)(?=[ \t]*(?:$|;))/gm)].filter(m=>m[1]===token);
+    if(declaration.length!==1||Number(declaration[0][2])!==from)return;
+    const [m]=declaration;
+    changes.push([m.index+m[0].length-m[2].length,m[2].length]);
+  }
+  let content=source;
+  for(const [i,n] of changes.sort((a,b)=>b[0]-a[0]))content=content.slice(0,i)+to+content.slice(i+n);
+  if(sourcePins(content).adc!==to)return;
+  return {from,to,content};
+}

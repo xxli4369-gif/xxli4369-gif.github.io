@@ -149,7 +149,8 @@
     const board=parts.get(target.value),link=circuitGraph(),sources=powerSources(),all=[...parts.values()];
     const issues=new Set(),manual=new Set(),evidence=[];
     const topology=checkPresetWiring({devices:[],wires:[]});
-    if(topology.items.length)issues.add(topology.text+" "+topology.items.join("、"));
+    if(topology.inputFault){issues.add(topology.text);topology.items.forEach(issue=>issues.add(issue))}
+    else if(topology.items.length)issues.add(topology.text+" "+topology.items.join("、"));
     if(code.signature&&code.signature!==hwSignature())issues.add("生成程序后器件、接线或实测记录已变更，请核对引脚和阈值，按需重新生成。");
     if(wrongFileType(code))issues.add("源码语法与当前语言不符，请检查开发环境或文件类型。");
     if(!code.content.trim())issues.add("编辑区为空，尚无可核对的程序。");
@@ -158,7 +159,7 @@
     for(const m of src.matchAll(/(?:#\s*define\s+|\b(?:int|byte|uint8_t|auto|gpio_num_t)\s+|^\s*)(\w+)(?:\s*=\s*|[ \t]+)(?:GPIO_NUM_)?(0x[\da-f]+|\d+)\b/gim))constants.set(m[1],Number(m[2]));
     const value=v=>constants.get(v)??(/^(?:0x[\da-f]+|\d+)$/i.test(v)?Number(v):undefined);
     const eps=board?.model.key==="esp";
-    const num=name=>hwGet({VP:36,VN:39,RX0:3,TX0:1,RX2:16,TX2:17},name)??(/^D\d+$/.test(name)?Number(name.slice(1)):null);
+    const num=classicGpio;
     const ports=eps?board.model.contacts.map(([pin])=>pin).filter(pin=>num(pin)!==null):[];
     const group=key=>all.filter(p=>p.model.key===key);
     const verify=(part,signal,expected,asInput=false)=>{
@@ -219,7 +220,7 @@
         if(adcPins.length){
           verify(part,output,oneSensor&&analogReads.length===1?analogReads[0]:undefined,true);
           for(const pin of adcPins){
-            if(![2,4,12,13,14,15,25,26,27,32,33,34,35,36,39].includes(num(pin)))
+            if(!classicAdc.has(num(pin)))
               issues.add(label+" 接在 GPIO"+num(pin)+"，此 ESP32 引脚不支持 ADC。");
             else if(num(pin)<32&&/\b(?:WiFi|esp_wifi_start)\b/.test(src))issues.add(label+" 接在 ADC2，经典 ESP32 使用 Wi-Fi 时请优先使用 ADC1。");
           }

@@ -1368,7 +1368,7 @@
     root,query,editor,models,parts,wires,pins,serialize,checked,restore,refresh,fitView,monitorSnapshot,
     camera,world,scene,addModel,addPart,findSpace,withSpec,portKey,joinPins,circuitGraph,
     planFromQuestion,planFromCanvas,planOnCanvas,planWiring,planDevices,followCanvasPins,
-    target:()=>target.value,wireSignature:hwSignature,powerSources,dividerNode,oledSetting,askAssistant,askRoutes,askTerminals,
+    target:()=>target.value,wireSignature:hwSignature,powerSources,dividerNode,espInputAudit,analogPad,classicAdc,classicGpio,oledSetting,askAssistant,askRoutes,askTerminals,
     definePins(part,labels){
       if(parts.get(part.id)!==part||part.model.kind!=="pending"||part.model.contacts.length||!validTerminals(labels))return false;
       const order=[...parts.keys()];

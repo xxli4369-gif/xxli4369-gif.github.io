@@ -1,5 +1,5 @@
 // Build code from the connected nets. Pending lines never enter this module.
-import {deviceAddress,inferController,softPorts} from "./studio-pin-planner.js";
+import {deviceAddress,inferController,softPorts,sourcePins} from "./studio-pin-planner.js";
 
 const number=id=>({VP:36,VN:39,TX2:17,RX2:16,TX0:1,RX0:3}[id]??(/^D\d+$/.test(id)?Number(id.slice(1)):undefined));
 const i2cDrivers={
@@ -27,7 +27,8 @@ export function bindFirmware(api,c){
   const peers=c.parts.filter(p=>p!==board&&!p.model.breadboard);
   let screen;
   const hints=[],lines=[],devices=[],outputs=[],unavailable=[],dhtPins=[],servoPins=[],adcPins=[],buses=[],uartPairs=[];
-  const addresses=new Map(),problems=[];
+  const audit=api.espInputAudit?.(board,c.graph)??{issues:[],inputs:[]};
+  const addresses=new Map(),problems=audit.issues.map(i=>i.text);
   if(board)for(const p of peers){
     const names=c.pins(p);
     const mapped=[];
@@ -125,9 +126,7 @@ export function bindFirmware(api,c){
   if(buses.some(([a,b])=>a!==bus[0]||b!==bus[1]))problems.push("检测到多组 I²C，单条 Wire 总线不能同时驱动，请核对总线分配");
   function verify(source){
     if(!live)return "";
-    const clean=source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"/g," ");
-    const defs=new Map([...clean.matchAll(/(?:#\s*define\s+|\b(?:int|byte|uint8_t|auto)\s+)(\w+)\s*(?:=\s*)?(\d+)\b/g)].map(m=>[m[1],+m[2]]));
-    const val=s=>/^\d+$/.test(s)?+s:defs.get(s);
+    const {clean,val}=sourcePins(source);
     function check(label,pattern,options){
       if(!options.length)return;
       for(const m of clean.matchAll(pattern)){
@@ -137,16 +136,17 @@ export function bindFirmware(api,c){
       }
     }
     const single=pins=>pins.map(n=>[n]);
-    const adc=new Set(adcPins);
-    for(const [n,t] of c.seen)if(t.part===board.id&&c.actual.has(n)){
+    const adc=new Set([...adcPins,...audit.inputs.map(t=>t.gpio)]);
+    // When no recognized sensor is present, keep custom circuits usable.
+    if(!adc.size)for(const [n,t] of c.seen)if(t.part===board.id&&c.actual.has(n)){
       const value=number(c.pinName(t));
-      if([0,2,4,12,13,14,15,25,26,27,32,33,34,35,36,39].includes(value))adc.add(value)
+      if(api.classicAdc?.has(value))adc.add(value)
     }
     return check("I²C SDA/SCL",/\bWire\.begin\(\s*(\w+)\s*,\s*(\w+)\s*[,)]/g,buses)||
       check("串口 RX/TX",/\.begin\(\s*\w+\s*,\s*SERIAL_\w+\s*,\s*(\w+)\s*,\s*(\w+)\s*[,)]/g,uartPairs)||
       check("DHT 数据",/\bDHT\s+\w+\s*\(\s*(\w+)\s*,/g,single(dhtPins))||
       check("舵机 PWM",/\b\w+\.attach\(\s*(\w+)\s*[,)]/g,single(servoPins))||
-      check("模拟输入",/\banalogRead\(\s*(\w+)\s*\)/g,single([...adc]))||
+      check("模拟输入",/\banalogRead\s*\(\s*(\w+)\s*\)/g,single([...adc]))||
       (buses.length&&/\bWire\.begin\(\s*\)/.test(clean)&&!buses.some(([a,b])=>a===21&&b===22)?"Wire.begin() 默认 GPIO 21/22 与实接不符，请显式传入 "+bus.join(", "):"")
   }
   const fields=devices.flatMap((d,i)=>{
@@ -206,5 +206,5 @@ export function bindFirmware(api,c){
     const label=chosen?(actuator.servo?"传感器联动舵机":"传感器联动指示灯"):"多路采集自检";
     return {text:"按实接生成独立程序，串口 115200。采集 "+devices.map(d=>d.ref+" "+d.label).join("、")+"。"+(screen?screen.ref+" OLED 显示前 8 项。":"")+(chosen?"用 "+chosen.ref+" 的"+chosen.unit+"控制 "+actuator.ref+"。":"")+"其余器件不在此程序内。",code:{content,label}}
   }
-  return {devices,fields,outputs,screen,live,lines,verify,sketch,problems,unavailable}
+  return {devices,fields,outputs,screen,live,lines,verify,sketch,problems,unavailable,inputIssues:audit.issues}
 }

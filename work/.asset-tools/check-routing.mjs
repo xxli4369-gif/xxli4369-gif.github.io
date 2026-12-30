@@ -259,6 +259,118 @@ try {
   assert.match(await q(".device.oled").innerText(),/RH%: 58/);
   console.log("Actual humidity output to OLED and servo passed");
 
+  // Digital-only GPIO must not produce a convincing ADC result, even when a
+  // wire was drawn manually or imported before planner checks were introduced.
+  const connect=async pairs=>p.evaluate(pairs=>{
+    for(const [a,b] of pairs)qa.joinPins(qa.pins.get(a),qa.pins.get(b))
+  },pairs);
+  await init("esp soil");
+  await p.evaluate(()=>qa.editor.value='#define IN 39\nvoid loop(){Serial.println("analogRead(32)");analogRead(IN); /* analogRead(18) */}');
+  await auto();
+  const analogLine=q(".route-line").filter({hasText:"AOUT"});
+  assert.match(await analogLine.innerText(),/VN .*AOUT/);
+  await close();
+  await q("[data-assistant-question]").fill("用 GPIO 35 读取土壤湿度");
+  await auto();
+  assert.match(await analogLine.innerText(),/D35 .*AOUT/);
+  await close();
+  await q("[data-assistant-question]").fill("用 GPIO18 读取土壤湿度");
+  await auto();
+  assert.match(await analogLine.innerText(),/不支持 ADC/);
+  assert.ok(!await analogLine.locator("input").isChecked());
+  assert.ok(await q("[data-route-build-code]").isDisabled());
+  await analogLine.locator("input").check();
+  assert.ok(await q("[data-route-build-code]").isEnabled());
+  await init("esp soil dht11");
+  await connect([["part-1:D32","part-3:DATA"]]);
+  await p.evaluate(()=>qa.editor.value="const uint8_t inputPin = 32; void loop(){analogRead(inputPin);}");
+  await auto();
+  assert.match(await analogLine.innerText(),/已占用/);
+  assert.ok(!await analogLine.locator("input").isChecked());
+  await init("esp soil");
+  await p.evaluate(()=>qa.editor.value="const int pinA=35+1; void loop(){analogRead(pinA);}");
+  await auto();
+  assert.doesNotMatch(await analogLine.innerText(),/原程序指定/);
+  console.log("Source ADC declarations, aliases, goal precedence and occupied pin checks passed");
+  const soilPower=[["part-1:3V3","part-2:VCC"],["part-1:GND-L","part-2:GND"]];
+  const badAdc=["part-1:D18","part-2:AOUT"];
+  await init("esp soil");
+  await ask("#1.D18 接 #2.AOUT");
+  assert.ok(await q("[data-build]").isDisabled());
+  assert.match(await q(".route-warn").innerText(),/GPIO 18 不支持 ADC/);
+  assert.equal((await wires()).length,0);
+  await close();
+  await connect([...soilPower,badAdc]);
+  const draft="void setup(){Serial.begin(115200);} void loop(){Serial.println(analogRead(18));delay(100);}";
+  await q("[data-sketch]").fill(draft);
+  await q("[data-start]").click();
+  assert.equal(await p.evaluate(()=>qa.running()),false);
+  assert.match(await q("[data-log]").innerText(),/GPIO 18 不支持 ADC/);
+  await q("[data-check]").click();
+  assert.match(await q("[data-check-message]").innerText(),/不支持 ADC/);
+  await q("[data-close-check]").click();
+  await auto();
+  assert.equal(await q("[data-sample-code]").count(),0);
+  assert.ok(await q("[data-route-code]").isDisabled());
+  const repair=q("[data-repair-adc]");
+  const oldWires=await wires();
+  await q('select[aria-label*="改接 ADC1"]').selectOption("part-1:D35");
+  await repair.click();
+  assert.equal(await q("[data-sketch]").inputValue(),draft);
+  assert.deepEqual((await wires()).slice(0,2),oldWires.slice(0,2));
+  assert.equal((await wires())[2],"part-1:D35 part-2:AOUT");
+  await close();await q("[data-undo]").click();
+  assert.deepEqual(await wires(),oldWires);
+  await q("[data-redo]").click();await auto();
+  await q("[data-adc-edit]").click();
+  assert.equal(await q("[data-sketch]").inputValue(),draft);
+  await q("[data-assistant-run]").click();
+  assert.equal(await q("[data-sketch]").inputValue(),draft.replace("18","35"));
+  await p.waitForFunction(()=>document.querySelector("[data-log]").innerText.includes("2048"));
+  await init("esp soil breadboard170 water");
+  await connect([...soilPower,["part-1:D18","part-3:A1"],["part-3:E1","part-2:AOUT"],["part-1:D34","part-4:S"]]);
+  await auto();
+  assert.equal(await q('select[aria-label*="改接 ADC1"] option[value="part-1:D34"]').count(),0);
+  await connect([["part-1:D35","part-3:A2"]]);
+  await repair.click();
+  assert.match(await q(".kit-status").innerText(),/已变化/);
+  assert.ok((await wires()).includes("part-1:D18 part-3:A1"));
+  await close();await auto();await repair.click();
+  assert.ok((await wires()).includes("part-1:D32 part-3:A1"));
+  assert.ok((await wires()).includes("part-3:E1 part-2:AOUT"));
+  await init("esp soil water");
+  await connect([...soilPower,badAdc,["part-1:D18","part-3:S"]]);
+  await auto();
+  assert.equal(await repair.count(),0,"Shared GPIO cannot be silently moved");
+  await init("esp rain");
+  await ask("#1.D18 接 #2.DO");
+  assert.ok(await q("[data-build]").isEnabled(),"Digital output remains compatible");
+  await init("esp mq2 usb5v");
+  await connect([["part-1:GND-L","part-3:GND"],["part-3:5V","part-2:VCC"],["part-3:GND","part-2:GND"],["part-1:D34","part-2:AO"]]);
+  await auto();
+  assert.match(await q(".route-card").first().innerText(),/分压或转换电平/);
+  assert.equal(await repair.count(),0);
+  await close();
+  await q("[data-sketch]").fill(draft.replace("18","34"));
+  await q("[data-start]").click();
+  assert.equal(await p.evaluate(()=>qa.running()),false);
+  assert.match(await q("[data-log]").innerText(),/分压或转换电平/);
+  const patch=await p.evaluate(async()=>{
+    const {adcPinEdit}=await import("/studio-pin-planner.js");
+    const source='#define PAD 18\n// analogRead(18)\nvoid loop(){Serial.print("analogRead(18)");Serial.println(analogRead(PAD));delay(180);}';
+    const skip=[
+      source+" void foo(){digitalWrite(PAD,HIGH);}",
+      "void loop(){analogRead(18);analogRead(35);}",
+      "void loop(){analogRead(18);analogRead(18+1);}",
+      "void setup(){pinMode(18,OUTPUT);}void loop(){analogRead(18);}",
+      "int pin=18; void loop(){pin=35;analogRead(pin);}",
+    ];
+    return {source,changed:adcPinEdit(source,35)?.content,ambiguous:skip.some(s=>adcPinEdit(s,35))};
+  });
+  assert.equal(patch.changed,patch.source.replace("PAD 18","PAD 35"));
+  assert.equal(patch.ambiguous,false);
+  console.log("Classic ESP32 ADC, live voltage checks, undoable correction, source-preserving edits and breadboard isolation passed");
+
   await init("esp mq2 usb5v resistor10k resistor10k");
   await auto();await apply();
   assert.equal((await wires()).length,7);
