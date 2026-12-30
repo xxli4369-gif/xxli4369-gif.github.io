@@ -4,19 +4,11 @@ window.attachBenchGuide=function({root,query,serialize,owner,monitorSnapshot,tog
 
   const {units,lookup,read,write,download,course,launch,esc}=Academy;
   const q=s=>root.querySelector(s);
-  const header=q(".studio-header"),links=q(".project-links"),brand=q(".studio-brand");
+  const header=q(".studio-header");
   const mount=(tag,cls,html)=>{
     const el=document.createElement(tag);el.className=cls;el.innerHTML=html;return el;
   };
-  const menu=mount("button","studio-menu","☰");
-  menu.setAttribute("aria-label","打开网站导航");menu.setAttribute("aria-expanded","false");
-  const list=mount("div","studio-menu-list",links.innerHTML);list.hidden=true;
-  const close=()=>{list.hidden=true;menu.setAttribute("aria-expanded","false")};
-  const left=mount("div","studio-left","");header.prepend(left);left.append(menu,brand,list);
-  menu.onclick=()=>{list.hidden=!list.hidden;menu.setAttribute("aria-expanded",String(!list.hidden))};
-  document.addEventListener("click",e=>{if(!menu.contains(e.target))close()});
-  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!list.hidden){close();menu.focus()}});
-  links.querySelector('a[href="/create"]').setAttribute("aria-current","page");
+  window.mountWorkspace?.();
   const start=mount("div","work-start",`<strong>从这里开始搭电路</strong><p>选好器件后，依次点两个引脚就能接线</p>
     <div><button data-starter="esp">加入 ESP32</button><button data-starter="file">导入项目</button>
     <button data-starter="rules">生成联动</button></div>

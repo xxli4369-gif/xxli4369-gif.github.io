@@ -1,13 +1,4 @@
-/* Portal navigation and teaching pages */
-.top .header-row{width:min(1400px,94%);height:74px;padding:0;flex-wrap:nowrap;gap:18px}
-.top .tools{gap:12px}
-.top nav{position:static;transform:none;order:0;width:auto;gap:clamp(15px,1.7vw,32px);font-size:14px;color:#394962}
-.top .identity{white-space:nowrap}
-.top .menu-btn{display:none;font-size:21px;width:39px;height:39px;border:1px solid var(--line);border-radius:12px}
-html[data-pages] .identity{display:none}
-html[data-pages] .header-row{justify-content:space-between}
-.top{position:relative;z-index:5;background:#fff}
-.quick{gap:16px;flex-wrap:wrap}
+/* Teaching pages */
 .edition{font-size:12px;color:#4f6a8f}
 .academy{flex:1;padding:clamp(32px,4.2vw,66px) 0 75px;line-height:1.65}
 .academy h1{font-size:clamp(29px,3vw,40px);letter-spacing:-.04em;line-height:1.24}
@@ -163,14 +154,9 @@ html[data-pages] .header-row{justify-content:space-between}
 .study-records section>a{font-size:14px;margin-top:10px;display:inline-block}
 .study-records p{white-space:pre-line}
 @media(max-width:1140px){
- .top .menu-btn{display:block}
- .top nav{display:none}
- .top nav.opened{display:grid;position:absolute;top:100%;left:0;width:100%;height:auto;background:white;grid-template-columns:repeat(3,1fr);padding:13px;box-shadow:0 13px 29px #0d315819;gap:5px;border:1px solid var(--line);border-radius:18px}
- .top nav a{min-height:46px}
  .study-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:820px){
- .top .header-row{height:64px;width:91%}
  .study-columns,.team-stage{grid-template-columns:1fr}
  .study-side{position:static}
  .study-heading{align-items:flex-start;flex-wrap:wrap}
@@ -183,15 +169,11 @@ html[data-pages] .header-row{justify-content:space-between}
  .study-inputs{width:100%}
  .study-stats{grid-template-columns:1fr 1fr;gap:10px}
  .edition{display:none}
- .quick{gap:10px;font-size:13px}
  .study-progress{display:flex;align-items:center;gap:5px;width:100%}
  .study-progress progress{width:auto;flex:1;margin:0 0 0 10px}
  .study-progress strong{font-size:16px}
 }
 @media(max-width:610px){
- .top .tools{gap:7px}
- .top .identity{font-size:12px;padding:9px}
- .top nav.opened{font-size:13px;padding:9px}
  .academy h1{font-size:28px}
  .study-heading p,.study-feature p{font-size:14px}
  .study-grid{grid-template-columns:1fr;gap:13px}
@@ -219,12 +201,6 @@ html[data-pages] .header-row{justify-content:space-between}
 
 
 /* Hosted workbench */
-#studio-workbench .studio-left{display:flex;align-items:center;gap:12px;position:relative}
-#studio-workbench .studio-header .studio-menu{padding:0;font-size:18px;min-width:34px;min-height:34px;border:1px solid #dce7f6;background:white;color:#456487;border-radius:10px}
-#studio-workbench .studio-menu-list{display:grid;position:absolute;top:calc(100% + 10px);left:0;background:white;box-shadow:0 10px 40px #01254821;border:1px solid #dae6f8;border-radius:16px;padding:9px;width:192px;max-height:76dvh;overflow:auto;z-index:30}
-#studio-workbench .studio-menu-list a{color:#22364e;border-radius:9px;padding:10px 16px;font-size:14px;text-decoration:none}
-#studio-workbench .studio-menu-list a:hover{color:#075fcf;background:#eff6ff}
-#studio-workbench .studio-header .project-links a:not([href="/create"],[href="/lab"],[href="/learn"]){display:none}
 #studio-workbench .scene .empty-canvas{gap:18px}
 #studio-workbench .scene .empty-canvas [data-all-parts]{position:relative;background:#0869ed;color:white;border:none;box-shadow:0 6px 16px #075ad123;padding:13px 23px;border-radius:13px;font-size:15px}
 #studio-workbench .work-start{display:grid;gap:12px;justify-items:center;max-width:100%;color:#223652}
@@ -261,7 +237,6 @@ html[data-pages] .header-row{justify-content:space-between}
  #studio-workbench .studio-header .project-links{display:none}
 }
 @media(max-width:720px){
- #studio-workbench .studio-left{gap:6px}
  #studio-workbench .experiment-strip{padding:6px 11px;gap:8px;font-size:13px}
  #studio-workbench .experiment-strip span{display:none}
  .experiment-manual{padding:18px}
@@ -269,8 +244,6 @@ html[data-pages] .header-row{justify-content:space-between}
  #studio-workbench .work-start button{padding:7px 9px}
 }
 @media(max-width:490px){
- #studio-workbench .studio-left .studio-brand strong{display:none}
- #studio-workbench .studio-left .studio-brand{gap:0}
  #studio-workbench .work-start strong{font-size:18px}
  #studio-workbench .work-start p{font-size:13px}
 }

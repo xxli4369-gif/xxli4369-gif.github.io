@@ -2,16 +2,7 @@
 (() => {
   "use strict";
   const {units,lookup,course,launch,esc,read,write,download,pages,review,validDoc,handoff}=Academy;
-  const menu=$(".menu-btn"),nav=$("#main-menu");
-  function toggle(open){
-    menu.setAttribute("aria-expanded",open);
-    menu.setAttribute("aria-label",open?"收起导航":"展开导航");
-    nav.classList.toggle("opened",open);
-    menu.textContent=open?"×":"☰";
-  }
-  menu.onclick=()=>toggle(!nav.classList.contains("opened"));
-  document.addEventListener("click",e=>{if(!menu.contains(e.target))toggle(false)});
-  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&nav.classList.contains("opened")){toggle(false);menu.focus()}});
+  window.mountWorkspace?.();
   const area=$("#"+page);
   if(!area?.classList.contains("academy"))return;
   const state=u=>read(account,u);

@@ -18,12 +18,13 @@
       const size=pet.offsetWidth, w=hosted?document.documentElement.clientWidth:root.clientWidth;
       const h=hosted?window.innerHeight:root.clientHeight;
       const top=Math.min(header.offsetHeight+6,Math.max(8,h-size-20));
-      return {size,w,h,left:8,top,right:Math.max(8,w-size-8),bottom:Math.max(top,h-size-12)};
+      const inset=hosted?root.getBoundingClientRect().left:0;
+      return {size,w,h,inset,left:inset+8,top,right:Math.max(inset+8,w-size-8),bottom:Math.max(top,h-size-12)};
     };
     function positionPanel(){
       if(!hosted||panel.hidden||drag?.moving)return;
-      const {w,h,size}=bounds(),margin=w<=650?8:16;
-      const rightSpace=w-margin-x-size-14,leftSpace=x-margin-14;
+      const {w,h,size,inset}=bounds(),margin=w<=650?8:16;
+      const rightSpace=w-margin-x-size-14,leftSpace=x-inset-margin-14;
       // Prefer the editor side when the default pet is beside the circuit.
       const useRight=rightSpace>=leftSpace||rightSpace>=433||(!preferred&&rightSpace>=344);
       const room=useRight?rightSpace:leftSpace;
@@ -35,10 +36,10 @@
       let left=useRight?x+size+14:x-pw-14;
       let top=clamp(y+size/2-ph+32,minY,maxY);
       if(!beside){
-        left=(w-pw)/2;
+        left=(w+inset-pw)/2;
         top=y+size+14<=maxY?y+size+14:minY;
       }
-      panel.style.left=Math.round(clamp(left,margin,w-pw-margin))+"px";
+      panel.style.left=Math.round(clamp(left,inset+margin,w-pw-margin))+"px";
       panel.style.top=Math.round(top)+"px";
       // The portrait chat already has an animated avatar. Avoid a second,
       // partially obscured copy peeking out from behind its edge.

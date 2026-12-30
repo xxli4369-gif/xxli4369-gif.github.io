@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 900 150" preserveAspectRatio="none" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>桌面气象站、双轮智能小车与机械臂</title>
+  <defs>
+    <pattern id="slots" width="7.5" height="7" patternUnits="userSpaceOnUse"><rect width="4.8" height="4.1" y="1.5" x="1.5" rx=".8" fill="#102839" stroke="#66b6df" stroke-width=".7"/></pattern>
+    <pattern id="slat" width="6" height="8" patternUnits="userSpaceOnUse"><path d="M0 3h6" stroke="#a6b3cf" stroke-width="1"/></pattern>
+    <g id="nut"><circle r="3.5" fill="#111921"/><path d="M-1.5 0h3"/></g>
+    <g id="eye" stroke="#7bdac9" fill="#193f3c">
+      <path d="M1-12h-8a9 12 0 0 0 0 24h8"/><ellipse rx="9.5" ry="12" fill="#34615d"/><ellipse rx="7.5" ry="10" fill="#122b2d"/><ellipse rx="5.5" ry="8" stroke-dasharray="1.2 2.3"/>
+    </g>
+    <g id="wheel" stroke="#83d7ca">
+      <path d="M4-24h-17c-11 0-20 10-20 24s9 24 20 24H4Z" fill="#162d31"/>
+      <path d="M-7-23h-14m9 4h-14m10 5h-14m11 6h-13m12 6h-13m13 6h-12m14 6h-13m16 5h-14m19 5h-14"/>
+      <ellipse rx="19" ry="24" fill="#102125"/><ellipse rx="13" ry="18" fill="#234642"/><ellipse rx="9" ry="13"/><ellipse rx="5" ry="7" fill="#72cdbb"/><path d="M-1-12v5m0 14v5M4 0h5m-18 0h4"/>
+    </g>
+    <g id="joint" stroke="#c3abfc"><circle r="15" fill="#392f56"/><circle r="11" fill="#28203e"/><circle r="6" fill="#7962a3"/><circle r="2" fill="#d2bcff"/></g>
+  </defs>
+  <g transform="translate(2 -3)" stroke="#82c9ff" stroke-width="1.4">
+    <path d="M47 112h33l10 10h89l15-15h56M38 120h29l14 14h99l12-12h61" opacity=".45"/>
+    <g transform="translate(62 48) skewY(-10)">
+      <rect width="119" height="79" rx="7" fill="#2d5275"/><path d="m3 2 9-6h107q6 0 6 6v67l-7 7V8Z" fill="#223d59"/>
+      <rect x="5" y="5" width="109" height="69" rx="4" fill="#15283c"/>
+      <rect x="13" y="12" width="93" height="55" rx="3" fill="#0d1c2a"/>
+      <g stroke-width="1"><use xlink:href="#nut" x="8" y="8"/><use xlink:href="#nut" x="111" y="8"/><use xlink:href="#nut" x="8" y="71"/><use xlink:href="#nut" x="111" y="71"/></g>
+      <path stroke="#9cd7ff" stroke-width="2" d="M28 36a8 8 0 1 1 12 3M36 20v-3m0 29v-3M22 31h-3m31 0h3M26 21l-2-2m22 2 2-2M22 46h24a5 5 0 1 0-2-10 9 9 0 0 0-16 2q-8-1-6 8Z" fill="#15283c"/>
+      <text x="59" y="37" font-family="Consolas,monospace" font-size="19" font-weight="bold" fill="#b9e4ff" stroke="none">24°C</text>
+      <text x="68" y="56" font-family="Consolas,monospace" font-size="13" fill="#8fceff" stroke="none">56 %</text>
+      <path d="M20 59h29m8-8q-6 8 0 8t0-8" stroke-width="1"/>
+    </g>
+    <path d="M174 106v13q0 21 26 8l15-7q10-5 10-17M181 101v15q0 16 18 7l11-6q8-4 8-14M187 93v21q0 10 11 5l7-4q6-3 6-12"/>
+    <g transform="translate(194 52) skewY(-10)">
+      <path d="M0 3 7-2h39v60l-7 4Z" fill="#30567a"/><rect width="40" height="62" rx="3" fill="#356b9a"/>
+      <rect x="5" y="6" width="30" height="46" rx="1" fill="url(#slots)"/><path d="M7 62v13m9-13v13m9-13v13m9-13v13" stroke-width="2"/>
+    </g>
+  </g>
+  <g transform="translate(300 0)" stroke="#85decc" stroke-width="1.45">
+    <path d="m35 93 95 44 136-52M55 115l54 25m83-17 63-28" opacity=".45"/>
+    <use xlink:href="#wheel" transform="translate(89 84) rotate(-12)"/>
+    <path d="m69 82 106-40 65 24v7l-110 50-61-34Z" fill="#21524d"/>
+    <path d="m69 82 106-40 65 24-110 50Z" fill="#173832"/>
+    <path d="M85 77V59m12 23V64m47 43V85m80-15V53M111 97V80" stroke-width="4"/>
+    <path d="m63 62 99-40q9-3 15-1l62 25v7l-99 44q-8 4-17 0L63 69Z" fill="#305e58"/>
+    <path d="m63 62 99-40q9-3 15-1l62 25-99 44q-8 4-17 0Z" fill="#1d3937"/>
+    <path d="M80 63l30-12 32 12-31 13Zm13 0 18-7 18 7-18 7Zm39-21 21-9 28 11-22 9Z" fill="#407065"/>
+    <path d="M90 55 118 44m-21 14 26-10m2 28 25-10m-20 14 26-11m-62 18q-7 23 22 18" stroke-width="1.2"/>
+    <path d="M153 39q-25-32-35-4t21 22M168 35q-27-38-40-8t14 28"/>
+    <use xlink:href="#wheel" transform="translate(181 102) rotate(14)"/>
+    <g transform="translate(179 25) skewY(19)">
+      <rect x="-5" y="-4" width="57" height="32" rx="3" fill="#143330"/><rect x="0" y="-6" width="57" height="32" rx="3" fill="#24534e"/>
+      <use xlink:href="#eye" x="21" y="9"/><use xlink:href="#eye" x="49" y="9"/>
+      <path d="M13 27v9m5-9v9m5-9v9m5-9v9"/>
+    </g>
+  </g>
+  <g transform="translate(600 1)" stroke="#ba9bed" stroke-width="1.45">
+    <path d="M41 124h61m28 0h117M166 118h56l11-11h28M51 130h37m64 0h53" opacity=".45"/>
+    <path d="M74 115v8a43 10 0 0 0 86 0v-8l-12-10H86Z" fill="#433361"/>
+    <ellipse cx="117" cy="115" rx="43" ry="10" fill="#261f39"/>
+    <path d="M87 97v14a30 8 0 0 0 60 0V97Z" fill="#49376d"/><ellipse cx="117" cy="97" rx="30" ry="8" fill="#211b31"/>
+    <path d="M101 97 77 44q-4-11 11-17t24 8l24 56v6Z" fill="#3f3659"/>
+    <path d="m114 88-19-45 10-4 20 45Z" fill="#6b548a"/>
+    <use xlink:href="#joint" x="122" y="91"/>
+    <path d="M104 87Q57 50 76 25q12-17 44-5l67 20"/>
+    <path d="M93 24q6-8 18-4l72 21q17 6 7 19l-6 6-91-25Z" fill="#43365f"/>
+    <path d="m102 25 78 22-7 17-80-23Z" fill="#624c84"/>
+    <path d="m114 33 48 14-3 7-48-14Z" fill="#2c2242"/>
+    <use xlink:href="#joint" x="96" y="37"/><use xlink:href="#joint" transform="translate(180 55) scale(.84)"/>
+    <path d="m188 56 16 9-6 15-17-13Z" fill="#503b71"/>
+    <g transform="translate(202 75) rotate(-33)" fill="#302744">
+      <rect x="-14" y="-7" width="28" height="15" rx="3" fill="#664f90"/>
+      <path d="M-9 8v5l-10 9 6 11 4-2-3-8 10-8V8ZM9 8v5l10 9-6 11-4-2 3-8-10-8V8Z"/>
+      <circle r="2.6" fill="#b294df"/>
+    </g>
+  </g>
+</svg>

@@ -109,3 +109,23 @@ footer{font-size:12px;padding:5px 9px;max-height:60px;overflow:auto}
  .sheet{flex:1}
  #sch-info{max-height:23dvh}
 }
+
+/* The editor is a modal shadow tree. Keep the board layers and net colors. */
+:host([data-theme=dark]) {
+  color-scheme:dark;
+  & dialog{--ink:var(--ws-text);--border:var(--ws-edge);--blue:var(--ws-link);background:var(--ws-bg)}
+  & :is(button,select,input,.zoom,.stage small,.tabs,.designbar button,#title){background:var(--ws-panel);border-color:var(--ws-edge);color:var(--ws-sub)}
+  & :is(.stage,.sheet){background:radial-gradient(#34373c 1px,transparent 1px) 0 0/18px 18px #131416}
+  & #diagram{fill:var(--ws-text)}
+  & #diagram [data-part-ref] rect{fill:#232830;stroke:#65788e}
+  & #diagram .chosen rect{stroke:#9ac7ff}
+  & #diagram [data-part-ref] path{stroke:#a7c4ed}
+  & #diagram path[stroke="#fbfcfe"]{stroke:#131416}
+  & #diagram [data-wire-index]{filter:brightness(1.6) saturate(.88)}
+  & :is(p,small,label,footer,#shelf small){color:var(--ws-dim)}
+  & :is(.tabs .active,.active,button.net,#schematic,button:hover){color:var(--ws-link);background:var(--ws-soft);border-color:#39577e}
+  & button.primary{background:var(--ws-button);color:var(--ws-bg)}
+  & :is(.error,#remove){color:#ff9f97}
+  & #layer,& p.warn{background:#412e1d;color:#ffcf93}
+  & #layer:has(option[value="2"]:checked){background:#1e334e;color:#afcdff}
+}

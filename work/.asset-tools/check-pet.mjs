@@ -44,7 +44,8 @@ try{
   near(start.y+start.height,scene.y+scene.height-24);
   const animations=await t.evaluate(e=>e.getAnimations({subtree:true}).map(a=>a.animationName));
   for(const name of ["xiao-bob","xiao-orbit","xiao-blink","xiao-shadow"])assert.ok(animations.includes(name));
-  await p.mouse.move(92,182);
+  const edge=(await p.locator(root).boundingBox()).x;
+  await p.mouse.move(scene.x+92,scene.y+60);
   await p.waitForFunction(()=>parseFloat(document.querySelector("[data-assistant-toggle]").style.getPropertyValue("--look-x"))<0);
   await shot(p,"desktop");
   const zoom=await p.locator("[data-zoom-level]").textContent();
@@ -60,10 +61,10 @@ try{
   await shot(p,"open");
   await t.click();
   await check(p);
-  await drag(p,160,230);
+  await drag(p,edge+160,230);
   await check(p);
   const moved=await t.boundingBox();
-  near(moved.x+moved.width/2,160);near(moved.y+moved.height/2,230);
+  near(moved.x+moved.width/2,edge+160);near(moved.y+moved.height/2,230);
   await p.reload();
   assert.deepEqual(await t.boundingBox(),moved);
   await t.focus();
@@ -78,7 +79,7 @@ try{
   await drag(p,1,1);
   await check(p);
   const corner=await t.boundingBox();
-  near(corner.x,8);
+  near(corner.x,edge+8);
   assert.ok(corner.y>=58);
   await t.click();
   await drag(p,1430,896);

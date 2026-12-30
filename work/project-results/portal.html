@@ -6,35 +6,46 @@
   <meta name="description" content="在浏览器里搭建电路、连接引脚、编写程序并运行仿真。用芯创工坊从空白画布或完整项目开始创作。">
   <link rel="icon" type="image/svg+xml" href="/brand.svg"><link rel="stylesheet" href="/portal.css">
   <link rel="stylesheet" href="/academy.css"><link rel="stylesheet" href="/study-coach.css">
+  <link rel="stylesheet" href="/workspace.css"><script src="/workspace.js"></script>
   <script defer src="/vault.js"></script><script defer src="/academy.js"></script><script defer src="/mcu-tracks.js"></script>
   <script defer src="/pcb-engine.js"></script><script defer src="/pcb-design.js"></script><script defer src="/pcb-course.js"></script>
   <script defer src="/portal.js"></script><script defer src="/study-coach.js"></script><script defer src="/study-pages.js"></script>
 </head>
 <body>
-<header class="top"><div class="shell header-row">
-  <a class="brand" href="/" aria-label="芯创工坊首页"><img class="brand-mark" src="/brand.svg" width="40" height="40" alt="">芯创工坊</a>
-  <nav id="main-menu" aria-label="网站导航"><a href="/">首页</a><a href="/create">创作工作台</a><a href="/projects">我的项目</a><a href="/library">器件库</a><a href="/lab">虚拟实验室</a><a href="/learn">AI 学习中心</a><a href="/team">团队协作</a><a href="/explore">项目广场</a><a href="/profile">个人中心</a></nav>
-  <div class="tools"><button class="identity" data-login data-icon="user">登录 / 注册</button><button class="menu-btn" aria-expanded="false" aria-controls="main-menu" aria-label="展开导航">☰</button></div>
-</div></header>
+<header class="top">
+  <a class="brand" href="/" aria-label="芯创工坊首页"><img class="brand-mark" src="/brand.svg" width="32" height="32" alt="">芯创工坊</a>
+  <button class="identity" data-login data-icon="user">登录 / 注册</button>
+  <button data-guide data-top-guide>使用指南</button>
+</header>
 <main id="learn" class="shell academy" hidden><h1>AI 学习中心</h1></main>
 <main id="lab" class="shell academy" hidden><h1>虚拟实验室</h1></main>
 <main id="team" class="shell academy" hidden><h1>团队协作</h1></main>
 <main id="profile" class="shell academy" hidden><h1>个人中心</h1></main>
 <main id="login" hidden></main>
-<main class="shell stage" id="home" hidden>
-  <section class="start">
-    <h1>动手做个实验吧</h1>
-    <div class="entries">
-      <a href="/create" class="entry main-entry"><span class="glyph" data-icon="plus"></span><div><strong>创作工作台</strong><small>打开空白画布，自由搭建电路</small></div><i data-icon="arrow"></i></a>
-      <a href="/lab" class="entry"><span class="glyph" data-icon="lab"></span><div><strong>虚拟实验室</strong><small>跟着步骤做实验，挑战接线排错</small></div><i data-icon="arrow"></i></a>
-      <a href="/learn" class="entry"><span class="glyph" data-icon="book"></span><div><strong>AI 学习中心</strong><small>推算电路参数，练习并验证你的想法</small></div><i data-icon="arrow"></i></a>
+<main class="shell" id="home" hidden>
+  <section class="ws-hero">
+    <div>
+      <h1>动手做个实验吧</h1>
+      <p>从一块开发板开始，搭建电路、编写代码，实时观察仿真效果。</p>
+      <div class="ws-start"><a class="main-entry" href="/create" data-ws-icon="plus">新建项目</a><button data-import data-ws-icon="upload">导入项目</button></div>
     </div>
-    <div class="quick"><button data-import data-icon="import">导入项目</button><span></span><a href="/projects" data-icon="folder">我的项目</a><span></span><a href="/explore" data-icon="grid">项目广场</a></div>
+    <img src="/portal-board.svg" alt="芯创工坊无线开发板线稿" width="900" height="600" fetchpriority="high">
   </section>
-  <section class="intro">
-    <img src="/portal-board.svg" width="900" height="600" alt="蓝色线描开发板，带两排引脚、USB-C 接口及板载天线">
-    <h2>在线搭电路，<em>实时看仿真</em></h2>
-    <p>芯创工坊是一个在线电子仿真平台。选择主控和器件，连接引脚，<br>编写并运行程序，在画布上直接看到屏幕亮起、电机转动。</p>
+  <section class="ws-shortcuts">
+    <h2>快速开始</h2>
+    <div class="ws-tiles">
+      <a href="/create?pcb=schematic"><i data-ws-icon="pcb"></i><div><strong>PCB 设计</strong><small>绘制原理图与电路板</small></div><span data-ws-icon="forward"></span></a>
+      <a href="/lab"><i data-ws-icon="lab"></i><div><strong>虚拟实验室</strong><small>动手接线，验证电路</small></div><span data-ws-icon="forward"></span></a>
+      <a href="/learn"><i data-ws-icon="learn"></i><div><strong>AI 学习中心</strong><small>跟着小芯学单片机</small></div><span data-ws-icon="forward"></span></a>
+    </div>
+  </section>
+  <section class="ws-featured">
+    <div class="ws-title"><h2>精选项目</h2><a href="/explore">查看全部<span data-ws-icon="arrow"></span></a></div>
+    <div class="ws-tiles">
+      <a href="/weather"><div class="ws-sketch ws-weather"></div><div><strong>桌面气象站</strong><small>温湿度采集与 OLED 显示</small></div><span data-ws-icon="arrow"></span></a>
+      <a href="/car"><div class="ws-sketch ws-rover"></div><div><strong>智能小车</strong><small>红外遥控与双电机驱动</small></div><span data-ws-icon="arrow"></span></a>
+      <a href="/create?example=pca9685&amp;stage=arm"><div class="ws-sketch ws-arm"></div><div><strong>机械臂演示</strong><small>双关节控制与轨迹跟踪</small></div><span data-ws-icon="arrow"></span></a>
+    </div>
   </section>
 </main>
 <main class="shell collection" id="explore" hidden>
@@ -53,7 +64,7 @@
     <label class="search" data-icon="search"><input type="search" placeholder="搜索项目名称" aria-label="搜索项目名称"></label></div>
   <div class="project-list"></div>
 </main>
-<footer class="shell"><a class="edition" href="/profile" hidden>公开预览 · 本机学习记录</a><span>© 2026 芯创工坊</span><div><button data-guide>使用指南</button><button data-privacy>隐私与数据</button></div></footer>
+<footer class="shell"><a class="edition" href="/profile" hidden>公开预览 · 本机学习记录</a><span>© 2026 芯创工坊</span><div><button data-privacy>隐私与数据</button></div></footer>
 <input id="import" type="file" accept=".json,application/json" hidden>
 <dialog id="auth" aria-labelledby="auth-title">
   <button data-close data-icon="close" aria-label="关闭"></button>

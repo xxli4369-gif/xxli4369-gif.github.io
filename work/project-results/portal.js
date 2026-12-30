@@ -41,7 +41,6 @@ if(location.hash==="#examples"&&page==="home")location.replace("/explore");
 $("#"+page).hidden=false;
 if(page==="login")document.body.classList.add("embedded-login");
 else if(page!=="home")document.title=$("#"+page+" h1").textContent+" · 芯创工坊";
-for(const n of all("nav a"))if(n.pathname===(page==="home"?"/":"/"+page))n.setAttribute("aria-current","page");
 for(const n of all("[data-icon]"))n.prepend(icon(n.dataset.icon));
 for(const btn of all("[data-close]"))btn.onclick=()=>btn.closest("dialog").close();
 for(const d of all("dialog"))d.onclick=e=>{
@@ -252,6 +251,7 @@ if(page==="explore"){
 }
 if(page==="library"){
  const area=$(".components"),search=$("#library input"),group=$("#library select"),more=$(".more");
+ search.value=(new URLSearchParams(location.search).get("q")||"").slice(0,120);
  vault.request("/catalog.json").then(data=>{
   group.add(new Option("全部主控","@boards"));
   for(const status of ["参数参与计算","供电检查","资料参考","待核实"])group.add(new Option(status,"#"+status));

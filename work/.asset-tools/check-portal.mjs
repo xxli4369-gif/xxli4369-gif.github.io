@@ -16,6 +16,7 @@ const snap=(p,n)=>p.screenshot({path:"work/qa-portal-"+n+".png"});
 const guest=await make();
 const phone=()=>"199"+String(randomInt(10000000,99999999)),one=phone(),two=phone(),password="test-login-"+randomInt(99999999);
 async function sign(p,num,register){
+ if(!await p.locator("[data-login]").isVisible())await p.click(".menu-btn");
  await p.click("[data-login]");
  if(register)await p.click("#switch-auth");
  await p.fill('[name="phone"]',num);
@@ -35,7 +36,8 @@ try{
  await guest.click("[data-all-parts]");await guest.locator("[data-library][open]").waitFor();
  await guest.goto(base+"/explore");await expectNoPet(guest);await snap(guest,"square");
  const cards=await guest.locator(".example").evaluateAll(nodes=>nodes.map(n=>n.href));
- assert.equal(cards.length,23);
+ assert.equal(cards.length,25);
+ assert.equal(new Set(cards).size,cards.length);
  await guest.fill("#explore input","气象站");assert.equal(await guest.locator(".example").count(),1);
  await guest.click(".example");await guest.waitForURL("**/weather");
  await guest.click("[data-files]");await guest.fill("[data-title]","本机天气");const download=guest.waitForEvent("download");await guest.click("[data-export]");
@@ -93,7 +95,7 @@ try{
   await guest.locator("[data-assistant-toggle]").waitFor();
   assert.ok(await guest.locator(".device[data-part]").count(),href);
  }
- assert.deepEqual(errors,[]);console.log("All 23 example routes populated. No page errors.");
+ assert.deepEqual(errors,[]);console.log("All",cards.length,"example routes populated. No page errors.");
 }finally{
  if(errors.length)console.log(errors.slice(0,8));
  await snap(guest,"last");await b.close();
