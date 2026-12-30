@@ -98,7 +98,7 @@ for (const model of extendedModels) {
 
 // Guest-only responses for the read-only demo. GitHub Pages answers POSTs with
 // 405, which the app catches: sharing, sign-in and cloud saving stay disabled.
-await write("api/account", JSON.stringify({ mode: "disabled", user: null }));
+await write("api/account", JSON.stringify({ mode: "disabled", user: null, providers: { sms: false, email: false } }));
 // Public Q&A uses the HTTPS Worker directly. No pretend chat API on Pages.
 await write(".nojekyll", "");
 console.log(`GitHub Pages build: ${output} (${webps.length} photos, ${extendedModels.length} controller diagrams)`);

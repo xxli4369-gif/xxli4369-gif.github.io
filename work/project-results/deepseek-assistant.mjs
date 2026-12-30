@@ -130,7 +130,7 @@ export function createDeepSeekAssistant({
   const clients = new Map();
   let pending = 0;
 
-  async function ask(input,client) {
+  async function ask(input,client,observe=()=>{}) {
     if (!enabled) throw error(503);
     const messages = requestMessages(input);
     const now = Date.now();
@@ -140,18 +140,38 @@ export function createDeepSeekAssistant({
     usage.count++;
     clients.set(client,usage);
     pending++;
+    let reported=false;
+    const report=(value)=>{if(reported)return;reported=true;try{observe(value)}catch{}};
     try {
-      const response = await request("https://api.deepseek.com/chat/completions",{
-        method:"POST",
-        headers:{"Content-Type":"application/json",Authorization:"Bearer " + apiKey},
-        body:JSON.stringify({model,messages,stream:false,max_tokens:6500,thinking:{type:"disabled"},response_format:{type:"json_object"}}),
-        signal:AbortSignal.timeout(58_000),
-      });
+      let response;
+      try{
+        response = await request("https://api.deepseek.com/chat/completions",{
+          method:"POST",
+          headers:{"Content-Type":"application/json",Authorization:"Bearer " + apiKey},
+          body:JSON.stringify({model,messages,stream:false,max_tokens:6500,thinking:{type:"disabled"},response_format:{type:"json_object"}}),
+          signal:AbortSignal.timeout(58_000),
+        });
+      }catch(cause){
+        report({status:"error",model,error:cause?.name==="TimeoutError"?"timeout":"network"});
+        throw error(502,cause?.name==="TimeoutError"?"timeout":"upstream");
+      }
       if (!response.ok) {
         const reason=({401:"provider_auth",402:"balance",403:"provider_denied",429:"busy",503:"busy"})[response.status];
+        report({status:"error",model,error:reason||"upstream"});
         throw error(reason==="busy"?503:502,reason||"upstream");
       }
-      const upstream = await response.json();
+      let upstream;
+      try{upstream=await response.json()}catch{
+        report({status:"error",model,error:"upstream"});
+        throw error(502,"upstream");
+      }
+      const billing=upstream.usage||{};
+      const inputTokens=Number(billing.prompt_tokens)||0,outputTokens=Number(billing.completion_tokens)||0;
+      report({
+        status:"ok",model:text(upstream.model,80)||model,inputTokens,outputTokens,
+        totalTokens:Number(billing.total_tokens)||inputTokens+outputTokens,
+        cachedTokens:Number(billing.prompt_cache_hit_tokens??billing.prompt_tokens_details?.cached_tokens)||0,
+      });
       const content = upstream.choices?.[0]?.message?.content;
       const answer = JSON.parse(content?.trim().replace(/^```(?:json)?\s*|\s*```$/gi,""));
       if (typeof answer?.text !== "string" || !answer.text.trim()) throw error(502);
@@ -167,6 +187,7 @@ export function createDeepSeekAssistant({
       return {text:text(answer.text,3800),inventory,connections,code};
     } catch (cause) {
       if(cause?.reason)throw cause;
+      if(!reported)report({status:"error",model,error:cause?.name==="TimeoutError"?"timeout":"upstream"});
       throw error(502,cause?.name==="TimeoutError"?"timeout":"upstream");
     } finally {
       pending--;

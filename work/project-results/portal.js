@@ -52,10 +52,21 @@ for(const btn of all("[data-guide],[data-privacy]"))btn.onclick=()=>{
  $("#guide").hidden=!guide;$("#privacy").hidden=guide;$("#info-title").textContent=guide?"使用指南":"隐私与数据";$("#info").showModal();
 };
 const dialog=$("#auth"),form=$("#signin"),login=$("[data-login]"),otp=$("#send-code");
-let account=null,mode="disabled",op="login",space="account",cooldown=0;
+let account=null,mode="disabled",providers={sms:false,email:false},op="login",space="account",cooldown=0,cooldownTimer;
+function identifierType(value){
+ const text=String(value||"").trim();
+ return text.includes("@")||/[^\d\s()+\-]/.test(text)?"email":"phone";
+}
+function codeChannels(){
+ return mode!=="local"&&mode!=="disabled"&&(providers.sms||providers.email);
+}
 function updateUser(result){
- account=result.user;mode=result.mode;space="account";
- login.textContent=account?account.phone:"登录 / 注册";login.prepend(icon("user"));
+ account=result.user;mode=result.mode||mode;providers=result.providers||providers;space="account";
+ login.textContent=account?account.name:"登录 / 注册";login.prepend(icon("user"));
+ if(account){
+  $("#signed-note").textContent="当前账号："+account.name+" · "+account.contact+" · 新项目会自动保存至此账号。";
+  $("#display-name").value=account.name;
+ }
  if(Academy.pages){
    $("[data-save-guide]").textContent="在工作台点击「项目 → 导出项目」下载 JSON。下次从首页「导入项目」继续编辑。普通工作台支持刷新恢复，关闭标签页前请导出。";
    $("[data-account-notice]").textContent="当前预览站无需登录。个人中心展示本机学习进度，多台设备之间请用文件交接项目。";
@@ -71,23 +82,31 @@ const ready=(Academy.pages?Promise.resolve({user:null}):vault.request("/api/acco
 });
 function authMode(next){
  op=next;
- const isLogin=op==="login",isReset=op==="reset",verify=!isLogin&&mode==="sms";
+ const isLogin=op==="login",isCode=op==="login-code",isReset=op==="reset",isRegister=op==="register";
+ const hasCode=codeChannels(),verify=(isRegister||isReset||isCode)&&mode!=="local"&&mode!=="disabled";
  form.hidden=!!account;$(".signed").hidden=!account;
- $("#auth-title").textContent=account?"我的账号":isLogin?"登录芯创工坊":isReset?"重设密码":"注册芯创工坊";
- $("#auth-note").textContent=account?account.phone+" · 新项目自动保存至此账号。":isLogin?"登录后可保存作品，并在其他设备继续创作。":isReset?"验证手机号后设置新密码。":"使用中国大陆手机号创建账号。";
+ $("#auth-title").textContent=account?"我的账号":isLogin?"登录芯创工坊":isCode?"验证码登录":isReset?"重设密码":"注册芯创工坊";
+ $("#auth-note").textContent=account?account.name+" · "+account.contact+" · 新项目自动保存至此账号。":isLogin?"使用手机号或邮箱和密码登录，登录后可保存作品并在其他设备继续创作。":isCode?"向已注册的手机号或邮箱发送一次性验证码，验证后登录。":isReset?"验证手机号或邮箱后设置新密码。":"使用手机号或邮箱创建账号，并设置一个用于展示的名字。显示名称不能用于登录。";
+ $("#name-label").hidden=!isRegister;form.elements.name.disabled=!isRegister;form.elements.name.required=isRegister;
  $("#verify").hidden=!verify;form.elements.code.required=verify;form.elements.code.disabled=!verify;
- $("#forgot-password").hidden=!isLogin||mode!=="sms";
+ if(!verify)form.elements.code.value="";
+ $("#verify-label").textContent=identifierType(form.elements.identifier.value)==="email"?"邮箱验证码":"短信验证码";
+ $("#pass-wrap").hidden=isCode;form.elements.password.disabled=isCode;form.elements.password.required=!isCode;
+ $("#forgot-password").hidden=!isLogin||!hasCode;
+ $("#code-login").hidden=!(isLogin||isCode)||!hasCode;
+ $("#code-login").textContent=isCode?"使用密码登录":"验证码登录";
  $("#pass-label").textContent=isLogin?"密码":isReset?"新密码":"设置密码";
  form.elements.password.placeholder=isLogin?"请输入密码":"至少 8 个字符";
  form.elements.password.autocomplete=isLogin?"current-password":"new-password";
- $("#switch-auth").textContent=isLogin?"没有账号？立即注册":"已有账号？返回登录";
- $(".error").textContent="";$(".submit").textContent=isLogin?"登录":isReset?"重设并登录":"注册并登录";
- $("#mode-note").textContent=mode==="local"?"本机预览使用独立账号库，手机号仅作为登录名，不发送短信。":mode==="sms"?"手机号仅用于账号验证，请勿向他人提供验证码。":"公开注册尚未开启。登录需通过本机或正式 HTTPS 地址访问。";
+ $("#switch-auth").textContent=isLogin||isCode?"没有账号？立即注册":"已有账号？返回登录";
+ $(".error").textContent="";$(".submit").textContent=isLogin?"登录":isCode?"验证码登录":isReset?"重设并登录":"注册并登录";
+ const open=[providers.email?"邮箱":null,providers.sms?"手机":null].filter(Boolean).join(" / ");
+ $("#mode-note").textContent=mode==="local"?"本机预览使用独立账号库，手机号或邮箱仅作为登录名，不发送验证码。":mode==="disabled"?"公开注册尚未开启。登录需通过本机或正式 HTTPS 地址访问。":"已开启 "+open+" 验证码；验证码 5 分钟内有效，请勿向他人提供。";
 }
 async function openAuth(){
  await ready;
  if(Academy.pages){if(page==="login")parent.postMessage({type:"studio-cancel"},location.origin);else location.href="/profile";return}
- form.reset();authMode("login");if(!dialog.open)dialog.showModal();if(!account)form.elements.phone.focus();
+ form.reset();authMode("login");if(!dialog.open)dialog.showModal();if(!account)form.elements.identifier.focus();
 }
 login.onclick=openAuth;
 if(page==="projects"){
@@ -96,21 +115,28 @@ if(page==="projects"){
  if(params.has("missing"))notify("项目不存在、格式错误或当前账号没有访问权限。");
  if(params.has("login")||params.has("missing"))history.replaceState(null,"","/projects");
 }
-$("#switch-auth").onclick=()=>authMode(op==="login"?"register":"login");
+$("#switch-auth").onclick=()=>authMode(["login","login-code"].includes(op)?"register":"login");
+$("#code-login").onclick=()=>authMode(op==="login-code"?"login":"login-code");
 $("#forgot-password").onclick=()=>authMode("reset");
 dialog.onclose=()=>{form.reset();if(page==="login"&&!account)parent.postMessage({type:"studio-cancel"},location.origin);};
 if(page==="login")ready.then(()=>{if(!account)openAuth()});
+form.elements.identifier.addEventListener("input",()=>{
+ $("#verify-label").textContent=identifierType(form.elements.identifier.value)==="email"?"邮箱验证码":"短信验证码";
+});
 otp.onclick=async()=>{
- const phone=form.elements.phone;
- if(!phone.reportValidity()||Date.now()<cooldown)return;
+ const identifier=form.elements.identifier;
+ if(!identifier.reportValidity()||Date.now()<cooldown)return;
  otp.disabled=true;
+ const type=identifierType(identifier.value),purpose=op==="register"?"register":op==="reset"?"reset":"login";
  try{
-  await vault.request("/api/account/code","POST",{phone:phone.value});
+  await vault.request("/api/account/code","POST",{identifier:identifier.value,purpose});
   cooldown=Date.now()+60000;
-  $(".error").textContent="已发送，验证码 5 分钟内有效。";
-  const t=setInterval(()=>{
+  $(".error").textContent="已向该"+(type==="email"?"邮箱":"手机号")+"发送验证码，5 分钟内有效。";
+  otp.textContent="60 秒";
+  clearInterval(cooldownTimer);
+  cooldownTimer=setInterval(()=>{
    const remaining=Math.ceil((cooldown-Date.now())/1000);
-   if(remaining<=0){clearInterval(t);otp.disabled=false;otp.textContent="重新获取"}
+   if(remaining<=0){clearInterval(cooldownTimer);otp.disabled=false;otp.textContent="重新获取"}
    else otp.textContent=remaining+" 秒";
   },500);
  }catch(e){$(".error").textContent=e.message;otp.disabled=false}
@@ -120,8 +146,16 @@ form.onsubmit=async event=>{
  submit.disabled=true;$(".error").textContent="";
  try{
   const result=await vault.request("/api/account/"+op,"POST",Object.fromEntries(new FormData(form)));
-  dialog.close();updateUser(result);vault.announce(result.user.id);notify("已登录，新项目将自动保存到账号。");
+  dialog.close();updateUser(result);vault.announce(result.user.id);notify(op==="register"?"注册成功，已登录并自动保存新项目。":"已登录，新项目将自动保存到账号。");
  }catch(e){$(".error").textContent=e.message}finally{submit.disabled=false}
+};
+$("#profile-form").onsubmit=async event=>{
+ event.preventDefault();const submit=event.currentTarget.querySelector("button"),error=$("#profile-error");
+ submit.disabled=true;error.textContent="";
+ try{
+  const result=await vault.request("/api/account/profile","POST",{name:$("#display-name").value});
+  updateUser(result);notify("显示名称已保存。");
+ }catch(e){error.textContent=e.message}finally{submit.disabled=false}
 };
 $("#logout").onclick=async()=>{
  try{await vault.request("/api/account/logout","POST",{});dialog.close();updateUser({mode,user:null});vault.announce(null);notify("已退出登录。")}
@@ -170,7 +204,7 @@ async function showProjects(){
  if(!cloud&&(!canMigrate||!vault.claim(account.id))){
    space="account";return showProjects();
  }
- $("#access").textContent=cloud?(account?"已登录 "+account.phone+"，这里的项目可以跨设备打开。":"登录后查看与此手机号关联的项目。"):"仅保存在当前浏览器中。清理浏览器数据前请先导出备份。";
+ $("#access").textContent=cloud?(account?"已登录 "+account.name+"（"+account.contact+"），这里的项目可以跨设备打开。":"登录后查看与此账号关联的项目。"):"仅保存在当前浏览器中。清理浏览器数据前请先导出备份。";
  for(const b of all("[data-space]")){
   b.classList.toggle("active",b.dataset.space===space);
   b.onclick=()=>{space=b.dataset.space;$("#projects input").value="";showProjects()};
@@ -285,4 +319,3 @@ if(page!=="login"){
  vault.watch(()=>account?.id,()=>{account=null;$(".project-list").replaceChildren();location.reload()});
  addEventListener("pageshow",event=>{if(event.persisted)location.reload()});
 }
-

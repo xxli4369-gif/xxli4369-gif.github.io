@@ -14,16 +14,17 @@ async function make(viewport={width:1440,height:900},mobile=false){
 }
 const snap=(p,n)=>p.screenshot({path:"work/qa-portal-"+n+".png"});
 const guest=await make();
-const phone=()=>"199"+String(randomInt(10000000,99999999)),one=phone(),two=phone(),password="test-login-"+randomInt(99999999);
+ const phone=()=>"199"+String(randomInt(10000000,99999999)),one=phone(),two=phone(),password="test-login-"+randomInt(99999999);
 async function sign(p,num,register){
  if(!await p.locator("[data-login]").isVisible())await p.click(".menu-btn");
  await p.click("[data-login]");
  if(register)await p.click("#switch-auth");
- await p.fill('[name="phone"]',num);
- await p.fill('[name="password"]',password);
+ if(register)await p.fill('#signin [name="name"]',"测试用户"+num.slice(-4));
+ await p.fill('#signin [name="identifier"]',num);
+ await p.fill('#signin [name="password"]',password);
  await p.click("#auth .submit");
  await p.waitForSelector("#auth",{state:"hidden"});
- assert.match(await p.locator("[data-login]").textContent(),/\*\*\*\*/);
+ assert.match(await p.locator("[data-login]").textContent(),new RegExp("测试用户"+num.slice(-4)));
 }
 async function expectNoPet(p){assert.equal(await p.locator("[data-assistant-toggle]").count(),0)}
 try{
@@ -59,7 +60,7 @@ try{
  }
  console.log("Landing, blank workshop, example search, guest gating and export, component library and mobile layouts passed.");
  if(!process.env.SKIP_AUTH){
-  assert.equal(base,"http://127.0.0.1:8771","Use isolated test server for registrations");
+  assert.equal(new URL(base).hostname,"127.0.0.1","Use isolated test server for registrations");
   assert.equal((await guest.evaluate(()=>window.studioVault.request("/api/account"))).mode,"local");
   await guest.goto(base+"/projects");await sign(guest,one,true);
   guest.once("dialog",d=>d.accept());await guest.locator("[data-space=local]").click();

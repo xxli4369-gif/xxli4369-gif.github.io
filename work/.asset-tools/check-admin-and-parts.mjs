@@ -2,8 +2,8 @@ import {chromium} from "playwright-core";
 import {readFile} from "node:fs/promises";
 import {randomInt} from "node:crypto";
 import assert from "node:assert/strict";
-const base="http://127.0.0.1:8771",url=p=>base+p;
-const secret=(await readFile("work/.asset-tools/cache/ops-check/admin-local-key.txt","utf8")).trim();
+const base=process.env.TEST_BASE||"http://127.0.0.1:8771",url=p=>base+p;
+const secret=(await readFile(process.env.ADMIN_KEY_FILE||"work/.asset-tools/cache/ops-check/admin-local-key.txt","utf8")).trim();
 const b=await chromium.launch({executablePath:"C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",args:["--disable-gpu"]});
 const errors=[];
 async function page(){
@@ -52,9 +52,9 @@ try{
  assert.equal(await p.locator("[data-recents] a").count(),0);
  await p.fill("[data-title]","树莓派与 STM32 联调");
  await p.click("[data-save]");
- const frame=p.frameLocator('.save-login iframe');
- await frame.locator("#switch-auth").click();
- await frame.locator("[name=phone]").fill(num);await frame.locator("[name=password]").fill(password);
+  const frame=p.frameLocator('.save-login iframe');
+  await frame.locator("#switch-auth").click();
+  await frame.locator("#signin [name=name]").fill("测试用户");await frame.locator("#signin [name=identifier]").fill(num);await frame.locator("#signin [name=password]").fill(password);
  await frame.locator(".submit").click();
  await p.waitForURL("**/create?cloud=*");
  await p.reload();
@@ -65,7 +65,7 @@ try{
  await p.goto(url("/projects"));await p.getByText("树莓派与 STM32 联调").waitFor();
  await p.click("[data-login]");await p.click("#logout");await p.getByText("还未登录，请先登录或注册。").waitFor();
  assert.equal(await p.locator(".project-row").count(),0);
- await p.click("[data-login]");await p.fill("[name=phone]",num);await p.fill("[name=password]",password);await p.click("#signin .submit");await p.getByText("树莓派与 STM32 联调").waitFor();
+ await p.click("[data-login]");await p.fill("[name=identifier]",num);await p.fill("[name=password]",password);await p.click("#signin .submit");await p.getByText("树莓派与 STM32 联调").waitFor();
  console.log("Login wall, mobile-number registration in workspace, chip wiring, custom terminals, save, restore, logout, project access passed.");
  await ops.goto(url("/admin"));
  await ops.locator("form input").fill(secret);
@@ -82,7 +82,7 @@ try{
  assert.equal((await p.request.post(url("/api/account/login"),{data:{phone:num,password}})).status(),403);
  ops.once("dialog",d=>d.accept());await ops.locator("tbody").getByText("启用").click();
  await ops.locator(".danger").waitFor();
- await ops.locator('[data-tab="events"]').click();await ops.getByText("查阅手机号",{exact:true}).first().waitFor({state:"attached"});
+ await ops.locator('[data-tab="events"]').click();await ops.getByText("查阅联系方式",{exact:true}).first().waitFor({state:"attached"});
  await ops.locator('[data-tab="files"]').click();await ops.getByText("树莓派与 STM32 联调").first().waitFor();
  await ops.click("#logout");assert.equal((await ops.request.get(url("/api/admin/overview"))).status(),401);
  console.log("Separate admin authentication, event history, project totals, lookup, reveal, disable, revoke, re-enable and logout passed.");

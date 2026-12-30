@@ -10,9 +10,9 @@
 <div id="stats"></div>
 <section class="insights"><div><h2>近 14 天</h2><p><i></i>登录次数　<i></i>新增用户</p><div class="chart"></div></div>
 <div><h2>系统状态</h2><dl></dl></div></section>
-<section class="records"><div class="bar"><div class="tabs"><button data-tab="users">用户管理</button><button data-tab="files">项目统计</button><button data-tab="events">操作日志</button></div><button id="export" class="secondary">导出脱敏用户表</button></div>
-<div class="filterbar"><input id="search" type="search" autocomplete="off" placeholder="输入手机号或用户 ID" aria-label="搜索记录"><select id="state" aria-label="筛选记录"></select></div>
+<section class="records"><div class="bar"><div class="tabs"><button data-tab="users">用户管理</button><button data-tab="usage">API 调用与 Token</button><button data-tab="files">项目统计</button><button data-tab="events">操作日志</button></div><button id="export" class="secondary">导出脱敏用户表</button><button id="export-usage" class="secondary" hidden>导出脱敏用量表</button></div>
+<div class="filterbar"><input id="search" type="search" autocomplete="off" placeholder="名称、手机号、邮箱或用户 ID" aria-label="搜索记录"><select id="state" aria-label="筛选记录"></select></div>
 <div class="table"><table><thead></thead><tbody></tbody></table></div>
 <div class="pager"><span id="total"></span><button id="prev">上一页</button><span id="number"></span><button id="next">下一页</button></div></section>
-<small>按北京时间统计。活跃用户指近 5 分钟有访问记录且会话有效的账号。注册与重设密码后的自动登录计入登录次数。日志保留 90 天。</small>
+<small>按北京时间统计。活跃用户指近 5 分钟有访问记录且会话有效的账号。注册与重设密码后的自动登录计入登录次数。操作日志保留 90 天，API 用量保留 180 天；用量表只统计发送到这台完整 Node.js 后端的小芯/视觉调用，不含独立静态问答服务的调用。未登录访客的调用单列。</small>
 </main><div id="toast" role="status" hidden></div></body></html>

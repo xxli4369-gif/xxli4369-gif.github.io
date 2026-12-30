@@ -42,6 +42,13 @@ node work/build-stocked-workbench.mjs
 - 为便于队员克隆，仓库保留网站运行所需的优化后器件图（`work/front-renders` 中的 WebP/JPG）、`work/inline-renders`、构建后的 `work/project-results`、器件数据与源码；体积很大的 `work/image-sources/**/*.png` 原始生成图、`work/front-renders/*.png` 中间原稿、`work/assistant/preview/` 录屏与 `outputs/*.zip` 归档只留在本地工作目录，不纳入 Git。若确实需要把原始素材纳入版本管理，请先与所有者商定 Git LFS 或其他大文件存储方案，不要直接强制提交。
 - `work/.asset-tools` 的图片处理与界面测试依赖独立安装：`npm ci --prefix work/.asset-tools`。已有测试脚本与依赖位于同一目录。
 
+## 验证账号、验证码与后台用量
+
+- `check-identity.mjs` 验证手机号/邮箱解析和显示名称约束；`check-accounts.mjs` 用注入的模拟 SMS/邮件发送器验证注册、验证码登录、重置、改名、会话与通道关闭行为；`check-account-migration.mjs` 验证旧 phone-only 数据库迁移保留密码、项目、会话和外键。
+- `check-assistant-usage.mjs` 验证上游 Token 回报与失败记录；`check-usage-admin.mjs` 验证后台调用/Token 汇总、筛选与脱敏导出；`check-server-usage.mjs` 启动真实 HTTP 服务并用模拟 DeepSeek 响应验证“注册 → 小芯调用 → SQLite → 管理后台”闭环。
+- 启动隔离的本地完整服务（测试端口 8772、独立 `WORKBENCH_DATA_DIR`）后运行 `check-auth-admin-ui.mjs`（设置 `TEST_BASE`、`AUTH_DATA_DIR`），真实浏览器注册邮箱账号、修改显示名并确认管理后台的 API/Token 页。
+- `accounts.mjs` 和 `admin-api.mjs` 仅用于完整 Node 服务，不进入公开 Pages 构建；`identity.mjs` 必须包含在部署包清单。GitHub Pages 静态预览没有账号/管理后台。正式环境的外部验证码配置及成本见[账号系统与后台说明](outputs/账号系统与后台说明.md)。
+
 ## 验证 CAD 特征、材料与设计检查
 
 - `cad-review.js` 是浏览器与 Node 测试共用的材料/质量/OBB 干涉计算模块；新增浏览器运行时文件时请同步三个白名单（Pages 构建、站点打包、MIME 表）。

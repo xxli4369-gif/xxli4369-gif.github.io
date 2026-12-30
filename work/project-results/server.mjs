@@ -238,8 +238,8 @@ async function serve(request,response,remote) {
       const input = request.method === "POST" && /^\/api\/projects\/[\w-]{24}\/(command|verify|readings)$/.test(path);
       if (!viewing && !input) throw bad(404);
     }
-    if(path.startsWith("/api/admin/"))return await accounts.admin(request,response,path.slice(11),{shares:projects.size,assistant:assistant.enabled,up:Math.floor(process.uptime())});
-    if(/^\/api\/account(?:\/[a-z]+)?$/.test(path))return await accounts.auth(request,response,path.split("/")[3]);
+    if(path.startsWith("/api/admin/"))return await accounts.admin(request,response,path.slice(11),{shares:projects.size,assistant:assistant.enabled,providers:accounts.providers(),up:Math.floor(process.uptime())});
+    if(/^\/api\/account(?:\/[a-z-]+)?$/.test(path))return await accounts.auth(request,response,path.split("/")[3]);
     if(/^\/api\/files(?:\/[\w-]+)?$/.test(path))return await accounts.files(request,response,path.split("/")[3]);
     const diagram=path.match(/^\/(diagrams|overlays)\/([\w-]+)\.svg$/);
     if(diagram&&request.method==="GET"){
@@ -271,7 +271,12 @@ async function serve(request,response,remote) {
     if(request.method==="POST"&&path==="/api/vision/analyze"){
       checkOrigin(request);
       if(!canUseAssistant(request,true))throw bad(403);
-      const result=await vision.analyze(await json(request,3000000),accounts.member(request)?.id||request.socket.remoteAddress);
+      const uid=accounts.member(request)?.id||null,started=Date.now();let telemetry=null,recorded=false;
+      const record=()=>{if(recorded||!telemetry)return;recorded=true;accounts.recordUsage({uid,kind:"vision-analyze",endpoint:"/api/vision/analyze",...telemetry,durationMs:Date.now()-started});};
+      let result;
+      try{result=await vision.analyze(await json(request,3000000),uid||request.socket.remoteAddress,value=>{telemetry=value;});}
+      catch(error){record();throw error;}
+      record();
       send(response,200,result);return;
     }
     if (request.method === "GET" && path === "/api/assistant/status") {
@@ -281,7 +286,12 @@ async function serve(request,response,remote) {
     if (request.method === "POST" && path === "/api/assistant/chat") {
       checkOrigin(request);
       if (!canUseAssistant(request)) throw bad(403);
-      const answer = await assistant.ask(await json(request),accounts.member(request)?.id||request.socket.remoteAddress);
+      const uid=accounts.member(request)?.id||null,started=Date.now();let telemetry=null,recorded=false;
+      const record=()=>{if(recorded||!telemetry)return;recorded=true;accounts.recordUsage({uid,kind:"assistant-chat",endpoint:"/api/assistant/chat",...telemetry,durationMs:Date.now()-started});};
+      let answer;
+      try{answer=await assistant.ask(await json(request),uid||request.socket.remoteAddress,value=>{telemetry=value;});}
+      catch(error){record();throw error;}
+      record();
       send(response,200,answer);
       return;
     }

@@ -70,9 +70,9 @@ node work/build-stocked-workbench.mjs
 
 ## 首页与账号
 
-在[首页](http://localhost:8765/)可打开空白工作台、我的项目、项目广场和器件库。本机预览可以注册手机号与密码，未验证手机号，仅允许从回环地址登录。访客可试用和导出项目，查看项目与账号保存需登录。旧项目可在「我的项目 → 迁移旧项目」中复制到账号。
+在[首页](http://localhost:8765/)可打开空白工作台、我的项目、项目广场和器件库。账号只能用**手机号或邮箱**作为登录身份，注册时设置显示名称，登录后也能修改；显示名称不能登录。本机预览使用独立账号库可以直接注册（不实际发验证码），仅允许从回环地址登录。正式 HTTPS 服务则需配置阿里云短信和/或 Resend 邮箱验证码，注册、验证码登录和找回密码才能使用。访客仍可试用和导出项目，查看项目与账号保存需登录。旧项目可在「我的项目 → 迁移旧项目」中复制到账号。
 
-[管理后台](http://localhost:8765/admin) 使用独立密钥。本机首次启动时生成在 `%LOCALAPPDATA%\ElectronicsWorkbench\accounts\admin-local-key.txt`，正式环境请单独设置 WORKBENCH_ADMIN_SECRET。详见[上线说明](work/deploy/上线说明.md)。
+[运营管理后台](http://localhost:8765/admin) 使用独立密钥，可查看用户、显示名、打码联系方式、项目统计、操作日志，以及按用户统计的 API 调用次数、输入/输出/总 Token、耗时和失败原因。本机首次启动的管理密钥生成在 `%LOCALAPPDATA%\ElectronicsWorkbench\accounts\admin-local-key.txt`，正式环境请单独设置 WORKBENCH_ADMIN_SECRET。完整说明见[账号系统与后台说明](outputs/账号系统与后台说明.md)和[上线说明](work/deploy/上线说明.md)。**GitHub Pages 只是静态预览，不运行 Node/SQLite，因此真实注册、登录和管理后台必须部署完整服务后使用。**
 
 [网站部署说明](work/deploy/上线说明.md) · [部署包](outputs/芯创工坊-网站部署包.zip) · [首页预览](outputs/芯创工坊首页.png)
 

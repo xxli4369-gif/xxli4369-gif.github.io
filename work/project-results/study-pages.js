@@ -342,7 +342,7 @@
   function profile(){
     const records=units.filter(u=>state(u).updated).sort((a,b)=>state(b).updated-state(a).updated);
     const stats=[["自测通过","mastered"],["实验记录","passed"],["待复习","wrong"],["收藏","star"]];
-    area.innerHTML=intro("个人中心",pages?"公开预览 · 学习记录仅保存在当前浏览器，项目可通过 JSON 文件带走。":account?esc(account.phone)+" · 项目保存在账号中，学习记录保存在本机。":"访客 · 学习记录保存在本机，登录后可以保存项目。",
+    area.innerHTML=intro("个人中心",pages?"公开预览 · 学习记录仅保存在当前浏览器，项目可通过 JSON 文件带走。":account?esc(account.name)+" · "+esc(account.contact)+" · 项目保存在账号中，学习记录保存在本机。":"访客 · 学习记录保存在本机，登录后可以保存项目。",
       pages?'<a class="secondary" href="/projects">打开项目文件</a>':'<button class="secondary" id="auth-link">'+(account?"管理账号":"登录 / 注册")+"</button>")+
       '<div class="study-stats">'+stats.map(([label,key])=>'<div><strong>'+records.filter(u=>state(u)[key]).length+'</strong>'+label+'</div>').join("")+'</div>'+
       '<div class="study-heading"><h2>学习足迹</h2><a class="primary" href="'+course(suggested(false))+'">继续学习 →</a></div>'+

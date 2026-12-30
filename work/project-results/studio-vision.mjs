@@ -6,7 +6,7 @@ export function createVision(env = process.env, request = fetch) {
   const reject = (status) => {
     throw Object.assign(new Error("Vision request unavailable"), { status });
   };
-  async function analyze(input, owner) {
+  async function analyze(input, owner, observe=()=>{}) {
     if (!enabled) reject(503);
     if (
       input?.consent !== true ||
@@ -57,6 +57,8 @@ export function createVision(env = process.env, request = fetch) {
     } catch {
       reject(502);
     }
+    const usage=data?.usage||{},inputTokens=Number(usage.prompt_tokens)||0,outputTokens=Number(usage.completion_tokens)||0;
+    try{observe({status:"ok",model:data?.model||model,inputTokens,outputTokens,totalTokens:Number(usage.total_tokens)||inputTokens+outputTokens,cachedTokens:Number(usage.prompt_tokens_details?.cached_tokens)||0});}catch{}
     const value = data?.choices?.[0]?.message?.content;
     if (typeof value !== "string" || !value.trim()) reject(502);
     return { text: value.trim().slice(0, 1200) };

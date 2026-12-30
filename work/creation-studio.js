@@ -375,7 +375,7 @@
           checked(doc);
           const result=await vault.write(owner.id,currentKey,serverRevision,doc);
           serverRevision=result.revision;
-          if(serial===changeNo)return saved("已保存至账号 "+owner.phone+"。");
+          if(serial===changeNo)return saved("已保存至账号 "+(owner.name||owner.contact||"账号")+"。");
           clearTimeout(saveTimer);
         }while(dirty);
       }).catch(e=>saveFailed(e.name==="Error"?e.message:"同步失败，请检查网络或导出项目备份。"))
@@ -391,8 +391,8 @@
       $("save-status").textContent="文件模式";return;
     }
     $("save").textContent=owner?"保存到账号":"登录并保存";
-    $("storage-label").textContent=owner?"账号项目 · "+owner.phone:"登录后查看历史项目";
-    $("file-status").textContent=owner?"自动保存至 "+owner.phone:"访客项目未保存，关闭前请登录保存或导出文件。";
+    $("storage-label").textContent=owner?"账号项目 · "+(owner.name||owner.contact||"账号"):"登录后查看历史项目";
+    $("file-status").textContent=owner?"自动保存至 "+(owner.name||owner.contact||"账号"):"访客项目未保存，关闭前请登录保存或导出文件。";
     $("manage-space").textContent=owner?"查看我的项目":"登录 / 注册";
     $("manage-space").href="/projects";
   }

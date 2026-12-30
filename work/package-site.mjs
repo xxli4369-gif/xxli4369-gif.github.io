@@ -21,7 +21,7 @@ async function add(from,files,dest=""){
 await add(doc,["compose.yaml","Caddyfile","Dockerfile","env.example",".dockerignore","上线说明.md","演示指南.md","humidity-window.json"]);
 await add(work,["interactive-parts.mjs","generated-front-models.mjs","front-layouts.mjs","mapped-482.mjs","peripheral-catalog.mjs"]);
 await add(site,[...runtimeFiles,"admin-api.mjs","admin.js","admin.css","admin.html","controller-models.mjs","controllers.json",
-  "package.json","package-lock.json","server.mjs","accounts.mjs","deepseek-assistant.mjs","portal.html","viewer.html",
+  "package.json","package-lock.json","server.mjs","accounts.mjs","identity.mjs","deepseek-assistant.mjs","portal.html","viewer.html",
   "car-workbench.html","create-workbench.html","signal-workbench.html","workbench.html"],"project-results");
 await add(site,["studio-vision.mjs","studio-assets.mjs",...[...studioAssets.values()].filter(f=>!f.startsWith("node_modules/"))],"project-results");
 const photos=JSON.parse(await readFile(join(site,"catalog.json"),"utf8")).filter(row=>row[3]===1).map(row=>row[0]+".webp");

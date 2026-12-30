@@ -70,8 +70,10 @@ dialog label{display:grid;gap:8px;margin-top:18px;font-size:14px}
 .phone-field span{border-right:1px solid var(--line);padding-right:12px}
 .submit{width:100%;margin:16px 0;font-size:16px}
 .error{font-size:13px;color:#ab3544;margin-top:10px;line-height:1.6}
-.auth-options{justify-content:space-between}
+.auth-options{justify-content:space-between;gap:10px 14px;flex-wrap:wrap}
 .signed{align-items:stretch;flex-direction:column;gap:12px;margin-top:18px}
+#signed-note{margin:0;font-size:14px;line-height:1.7;color:var(--muted);overflow-wrap:anywhere}
+.signed form{margin:0}.signed form button{width:100%;justify-content:center;margin-top:8px}
 #mode-note{display:block;font-size:12px;line-height:1.7;color:#697b96;margin-top:17px}
 #info{width:min(510px,94vw)}
 #info a{margin-top:22px}
@@ -101,4 +103,3 @@ dialog label{display:grid;gap:8px;margin-top:18px;font-size:14px}
 .embedded-login #auth h2{margin-right:26px}
 .embedded-login #auth{margin:auto 0}
 .embedded-login{min-height:0}
-
