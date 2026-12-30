@@ -27,5 +27,10 @@ The KiCad libraries are provided in the hope that they will be useful, but are p
 The KiCad libraries are compiled by the KiCad community - if you find an error in the library data, please help the community and contribute a fix!
 
 Source: KiCad Community, https://gitlab.com/kicad/libraries/kicad-symbols/-/tree/9.0.6
+Additional source for pcb-library.json: KiCad Community, https://gitlab.com/kicad/libraries/kicad-footprints/-/tree/9.0.6
+
+The adapted library collection pcb-library.json is distributed under CC BY-SA 4.0 with the original KiCad exception above. It contains selected symbol names, keywords, inherited pin assignments, package associations and candidate matches, and normalized top-side copper pad positions and dimensions. Coordinates are centered, quarter turns are folded into pad sizes, tabs may be separately numbered and rounded rectangles simplified. This data omits artwork, 3D models, courtyards and independent paste apertures. See work/import-pcb-library.mjs for the transformation. No endorsement by KiCad is implied.
+
+Earlier controller library:
 Adapted under CC BY-SA 4.0 with the original exception above. Pin numbers and names extracted from MCU_Nordic, MCU_RaspberryPi, MCU_SiFive, MCU_Texas_MSP430, MCU_Microchip_PIC32, MCU_Module, RF_Module, MCU_Espressif. Inherited contacts resolved, identifiers simplified and repacked as sorted pin lists in ki-pins.json and the corresponding simulator contact tables. No symbol graphics used.
 

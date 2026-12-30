@@ -19,16 +19,94 @@ add("KEY","SW","常开按键 · 两脚 6.5 mm","key",[pin(1,-3.25,0),pin(2,3.25,
 add("DIODE","D","硅二极管 · 10.16 mm","diode",[pin("A",-5.08,0),pin("K",5.08,0)],.7,"V");
 for(let n=1;n<=20;n++)add("HDR"+n,"J","排针 1×"+n+" · 2.54 mm","header",Array.from({length:n},(_,i)=>pin(i+1,(i-(n-1)/2)*2.54,0,1.8,1.8,1)),0,"",6);
 for(const n of [8,14,16,18,20,24,28,40])add("DIP"+n,"U","DIP-"+n+" · 2.54 mm","passive",Array.from({length:n},(_,i)=>pin(i+1,(i<n/2?-1:1)*(n>=24?7.62:3.81),((i<n/2?i:n-1-i)-(n/2-1)/2)*2.54)),0,"",4);
+// Common module headers. These specify the mating pins only, not a module outline.
+for(const [id,name,pins] of [
+  ["OLED4","SSD1306 OLED 显示屏","GND VCC SCL SDA"],
+  ["BMP4","BME280 / BMP280 温湿度气压","VIN GND SCL SDA"],
+  ["GY521","MPU6050 GY-521 陀螺仪","VCC GND SCL SDA XDA XCL AD0 INT"],
+  ["SR04","HC-SR04 超声波测距","VCC TRIG ECHO GND"],
+  ["TOF6","VL53L0X 激光测距","VIN GND SCL SDA XSHUT INT"],
+  ["LCD4","LCD1602 I²C 液晶","GND VCC SDA SCL"],
+  ["UART4","GPS / 蓝牙串口","VCC GND TX RX"],
+  ["RC522","MFRC522 RFID 读卡器","SDA SCK MOSI MISO IRQ GND RST 3V3"],
+  ["STEPPER4","两相步进电机","A+ A- B+ B-"],
+  ["SERVO3","舵机 PWM","GND VCC SIG"],
+  ["MOTOR2","直流电机","M+ M-"],
+  ["L298N6","L298N 驱动控制","ENA IN1 IN2 IN3 IN4 ENB"],
+  ["TYPEC6","USB Type-C 转接板","VBUS GND D+ D- CC1 CC2"],
+  ["BAT2","电池供电","BAT+ BAT-"],
+  ["TP4056IO","TP4056 充电板输出","OUT+ OUT-"],
+  ["LM2596IO","LM2596 降压模块输出","OUT+ OUT-"],
+  ["RGB3","WS2812B 灯带","5V DIN GND"],
+  ["RS485","RS485 总线","A B GND"],
+  ["CANBUS","CAN 总线","CANH CANL GND"],
+  ["SWD","STM32 SWD 调试","3V3 SWDIO SWCLK GND"],
+  ["I2C4","I2C 扩展","GND VCC SDA SCL"],
+  ["SPI6","SPI 扩展","VCC GND SCK MISO MOSI CS"]
+]){
+  const names=pins.split(" ");
+  add(id,"J",name+" · 接口排针","header",names.map((n,i)=>pin(n,(i-(names.length-1)/2)*2.54,0,1.8,1.8,1)),0,"",6);
+  lib[id].socket=true;
+}
+for(const [id,name] of [["AT89C51","AT89C51"],["STC89C52","STC89C52RC"],["AT89S52","AT89S52"]]){
+  const labels="P1.0 P1.1 P1.2 P1.3 P1.4 P1.5 P1.6 P1.7 RST RXD/P3.0 TXD/P3.1 INT0/P3.2 INT1/P3.3 T0/P3.4 T1/P3.5 WR/P3.6 RD/P3.7 XTAL2 XTAL1 GND P2.0 P2.1 P2.2 P2.3 P2.4 P2.5 P2.6 P2.7 PSEN ALE EA P0.7 P0.6 P0.5 P0.4 P0.3 P0.2 P0.1 P0.0 VCC".split(" ");
+  add(id,"U",name+" · 51 单片机 DIP-40","passive",lib.DIP40.pins.map((p,i)=>({...p,label:labels[i]})),0,"",4)
+}
+add("LAXIAL","L","轴向电感 · 10.16 mm","l",[pin(1,-5.08,0),pin(2,5.08,0)],100,"µH");
 function assert(ok,msg="原理图数据无效。"){if(!ok)throw Error(msg)}
+// Board files store just the selected package and pin map. Reopening an old
+// board must never depend on a network request or a later library revision.
+const models={passive:[0,""],header:[0,""],r:[330,"Ω"],c:[100,"nF"],l:[100,"µH"],led:[2,"V"],diode:[.7,"V"],key:[0,""]};
+function spec(raw){
+  const text=(v,max)=>{assert(typeof v==="string"&&v.length<=max&&!/[\x00-\x1F\x7F]/.test(v),"器件名称或引脚文字无效。");return v.trim()};
+  const prefix=text(raw.prefix,5),title=text(raw.title,100),footprint=text(raw.footprint,200);
+  const kind=raw.kind;
+  assert(/^[A-Z]{1,5}$/.test(prefix)&&title&&footprint&&typeof kind==="string"&&Object.hasOwn(models,kind),"请核对型号、封装和位号前缀。");
+  assert(Array.isArray(raw.pins)&&raw.pins.length>0&&raw.pins.length<=256,"每个封装支持 1 至 256 个焊盘。");
+  if(!["passive","header"].includes(kind))assert(raw.pins.length===2,"基础电气模型需要两个焊盘。");
+  const seen=new Set();
+  const pins=raw.pins.map(({name,label="",x,y,w,h,d,shape})=>{
+    assert(typeof name==="string"&&/^[\w+-]{1,12}$/.test(name)&&!seen.has(name),"焊盘编号应唯一，仅可用字母、数字、加减号和下划线。");
+    seen.add(name);
+    assert([x,y,w,h,d].every(Number.isFinite)&&Math.max(Math.abs(x),Math.abs(y))<=300&&Math.min(w,h)>=.1&&Math.max(w,h)<=150&&d>=0&&d<Math.min(w,h)&&["circle","rect","oval"].includes(shape)&&!(shape==="circle"&&w!==h),"请检查焊盘坐标、外形和孔径。");
+    return {name,label:text(label,100),x:mm(x),y:mm(y),w:mm(w),h:mm(h),d:mm(d),shape}
+  });
+  const [value,unit]=models[kind];
+  return {id:"EXT",prefix,title,footprint,kind,pins,value,unit,height:pins.some(p=>p.d)?5:1.6}
+}
+const definition=p=>p.type==="EXT"?p.spec:lib[p.type];
+function libraryKind(db,index,symbol){
+  const [footprint,rows]=db.footprints[index],labels=symbol?db.labels[symbol[4]]:[];
+  const family=footprint.split(":")[0];
+  let kind="passive",prefix=symbol?.[2]||"U";
+  if(/^(Connector|TestPoint|TerminalBlock)/.test(family)){kind="header";if(!symbol)prefix="J"}
+  if(!symbol&&rows.length===2){
+    for(const [group,k,p] of [["Resistor_","r","R"],["Capacitor_","c","C"],["Inductor_","l","L"]]){
+      if(family.startsWith(group)){kind=k;prefix=p}
+    }
+  }
+  if(rows.length===2&&["K","A"].includes(labels[0])&&labels.includes("A")&&labels.includes("K")){
+    if(symbol[1]==="LED")kind="led";
+    else if(/^1N(4148|400[1-7])/.test(symbol[0]))kind="diode";
+  }
+  return {kind,prefix}
+}
+function libraryPart(db,index,symbol){
+  const {kind,prefix}=libraryKind(db,index,symbol);
+  const [footprint,rows]=db.footprints[index],labels=symbol?db.labels[symbol[4]]:[];
+  const pins=rows.map(([name,x,y,w,h,d,shape],i)=>({name,x,y,w,h,d,shape,label:labels[i]||""}));
+  if(["led","diode"].includes(kind)&&pins[0].label==="K")pins.reverse();
+  return spec({title:symbol?.[0]||footprint.split(":")[1].slice(0,100),footprint,prefix,kind,pins})
+}
 const padId=(p,n)=>p.ref+"."+n;
 function validate(raw){
   assert(Array.isArray(raw.parts)&&raw.parts.length<=60&&Array.isArray(raw.wires)&&raw.wires.length<=180);
-  const refs=new Set(),pins=new Set(),parts=raw.parts.map(({ref,type,x,y,value})=>{
-    const f=lib[type];
+  const refs=new Set(),pins=new Set(),parts=raw.parts.map(({ref,type,x,y,value,spec:source})=>{
+    const f=type==="EXT"?spec(source):lib[type];
     assert(typeof type==="string"&&f&&typeof ref==="string"&&new RegExp("^"+f.prefix+"[1-9][0-9]{0,3}$").test(ref)&&!refs.has(ref));
     assert([x,y,value].every(Number.isFinite)&&x>=0&&x<=6000&&y>=0&&y<=6000&&value<=1e8&&(f.unit?value>0:value===0));
     refs.add(ref);f.pins.forEach(t=>pins.add(ref+"."+t.name));
-    return {ref,type,x,y,value}
+    return {ref,type,x,y,value,...(type==="EXT"?{spec:f}:{})}
   });
   assert(parts.filter(p=>p.type==="ESP30").length<=1,"每块板暂支持一个可编程 ESP32。");
   return {parts,wires:raw.wires.map(([a,b])=>{assert(pins.has(a)&&pins.has(b)&&a!==b);return [a,b]})}
@@ -58,17 +136,18 @@ function layout(raw,name,layers=2){
   const chip=s.parts.find(p=>p.type==="ESP30");
   let x=chip?38:5,y=5,col=0,right=0,bottom=0;
   for(const p of s.parts){
-    const f=lib[p.type],[w,h]=dimensions(f);
+    const f=definition(p),[w,h]=dimensions(f);
     if(p!==chip&&y+h>60&&y>5){x+=col+5;y=5;col=0}
     const cx=p===chip?17:x+w/2,cy=p===chip?29:y+h/2;
     for(const t of f.pins){
       const id=padId(p,t.name);
-      b.pads.push(pad(id,cx+t.x,cy+t.y,t.w,t.h,t.d,t.d?0:1,t.d&&t!==f.pins[0]?"circle":"rect",0,net.get(id),["esp","header"].includes(f.kind)))
+      b.pads.push(pad(id,cx+t.x,cy+t.y,t.w,t.h,t.d,t.d?0:1,t.shape||(t.d&&t!==f.pins[0]?"circle":"rect"),0,net.get(id),["esp","header"].includes(f.kind)))
     }
     right=Math.max(right,cx+w/2);bottom=Math.max(bottom,cy+h/2);
     if(p!==chip){col=Math.max(col,w);y+=h+5}
   }
   b.w=Math.ceil(right+5);b.h=Math.ceil(bottom+5);
+  assert(b.pads.length<=8000&&b.w<=1500&&b.h<=1500,"超出单板尺寸或焊盘上限，请拆分设计。");
   return b
 }
 // Grid search with per-layer obstacle masks. A trace may change layers only at a plated endpoint.
@@ -139,7 +218,7 @@ function route(b){
 function bodies(b){
   const pads=new Map(b.pads.map(p=>[p.id,p]));
   return (b.sch?.parts||[]).map(p=>{
-    const f=lib[p.type],pins=f.pins.map(t=>pads.get(p.ref+"."+t.name));
+    const f=definition(p),pins=f.pins.map(t=>pads.get(p.ref+"."+t.name));
     if(!pins.every(Boolean))return;
     const [w,h]=dimensions(f);
     return {...p,f,pins,x:mm(pins[0].x-f.pins[0].x),y:mm(pins[0].y-f.pins[0].y),w,h}
@@ -169,6 +248,10 @@ function drc(b,space=.18,minWidth=.15,edge=.25){
     for(const c of models){
       if(c.pins.some((p,i)=>Math.hypot(p.x-c.x-c.f.pins[i].x,p.y-c.y-c.f.pins[i].y)>.001))errors.add(c.ref+" 焊盘间距与封装不符");
       if(c.f.kind==="passive")warn.add(c.ref+" 仅封装，无芯片运行模型");
+      for(const t of c.f.pins){
+        const mate=t.name.match(/^TAB(\d+)$/)?.[1];
+        if(mate&&ids.has(c.ref+"."+mate)&&ids.get(c.ref+"."+t.name)!==ids.get(c.ref+"."+mate))errors.add(c.ref+" 的散热片 "+t.name+" 需与 "+mate+" 脚同网");
+      }
       if(c.f.kind==="esp"){
         const g=ids.get(c.ref+".GND-R"),l=ids.get(c.ref+".GND-L"),v=ids.get(c.ref+".3V3"),w=ids.get(c.ref+".VIN");
         if([g,l].includes(v)||[g,l].includes(w)||v===w)errors.add("ESP32 电源轨短接")
@@ -199,7 +282,7 @@ function circuit(b,r){
   const node=(p,i)=>idx.get(p.pins[i].id);
   const names=new Map(cpu?.pins.map((t,i)=>[gpio[i],idx.get(t.id)]));
   const external=new Map(r.ports.map(p=>[p.id,idx.get(p.id)]));
-  const edges=parts.filter(p=>["r","c","led","diode","key"].includes(p.f.kind));
+  const edges=parts.filter(p=>["r","c","l","led","diode","key"].includes(p.f.kind));
   const byPin=(name)=>cpu?.ref+"."+name;
   const gpioNum=n=>({TX0:1,RX0:3,TX2:17,RX2:16,VP:36,VN:39}[n]??Number(n.slice(1)));
   const pinsFor=n=>[...names].find(([k,v])=>v===n&&/^(D\d+|TX[02]|RX[02])$/.test(k)&&gpioNum(k)<34)?.[0];
@@ -252,6 +335,7 @@ void loop() {
         if(kind==="r")g=1/Math.max(.001,value);
         if(kind==="key")g=pressed.has(ref)?10:1e-10;
         if(kind==="c"){g=value*1e-9/dt;e=state[ref]??0}
+        if(kind==="l"){g=dt/(value*1e-6);e=-(state[ref]??0)/g}
         if(kind==="led"||kind==="diode"){
           l.active=volt(a)-volt(z)>value;g=l.active?1/(kind==="led"?10:2):1e-10;e=l.active?value:0
         }
@@ -279,13 +363,14 @@ void loop() {
       const v=volt(l.a)-volt(l.z),ma=(v-l.e)*l.g*1000;
       currents[l.ref]=ma;
       if(l.kind==="c")state[l.ref]=v;
+      if(l.kind==="l")state[l.ref]=ma/1000;
       if(l.kind==="led"&&ma>20)faults.add(l.ref+" 超过 20 mA 教学警戒值");
       if(l.kind==="driver"&&Math.abs(ma)>30)faults.add(l.ref+" 输出电流过大");
       if(l.kind!=="driver")readings.push([l.ref,v.toFixed(2)+" V · "+ma.toFixed(2)+" mA"])
     }
     return {currents,readings,faults:[...faults],voltage:pin=>volt(id(names.get(pin)))}
   }
-  return {cpu,parts,aliases,names,external,solve,sketch,capacitive:edges.some(e=>e.f.kind==="c"),dynamic:edges.length>0}
+  return {cpu,parts,aliases,names,external,solve,sketch,capacitive:edges.some(e=>e.f.kind==="c"||e.f.kind==="l"),dynamic:edges.length>0}
 }
 function silk(b){
   return bodies(b).map(c=>{
@@ -294,9 +379,10 @@ function silk(b){
     let body="";
     if(f.kind==="esp")body=rect(x-11.5,y-23,23,46,"#182433")+rect(x-8,y-18,16,16,"#aebbc3")+rect(x-4,y+18,8,6,"#cad6dd")+`<text x="${x}" y="${y-9}" fill="#243242" font-size="3">ESP32</text>`;
     else if(f.kind==="led"||f.kind==="key")body=`<circle cx="${x}" cy="${y}" r="${f.kind==="key"?2.6:1.65}" fill="${f.kind==="key"?"#323c51":"#701919"}" stroke="white" stroke-width=".1"/>`;
+    else if(f.kind==="passive")body=rect(x-w*.32,y-h*.33,w*.64,h*.66,"#223145aa");
     else if(f.kind!=="header")body=rect(x-w*.32,y-1,w*.64,2,f.kind==="c"?"#d4a066":"#273144");
     return `<g text-anchor="middle" font-family="sans-serif" pointer-events="none">${body}<text x="${x}" y="${y+(f.kind==="esp"?6:3.4)}" fill="#eefded" font-size="${f.kind==="esp"?2.1:1.3}">${ref}</text></g>`
   }).join("")
 }
-window.XCDesign={lib,validate,demo,nets,bodies,layout,route,drc,circuit,silk};
+window.XCDesign={lib,spec,definition,libraryPart,libraryKind,validate,demo,nets,bodies,layout,route,drc,circuit,silk};
 })();

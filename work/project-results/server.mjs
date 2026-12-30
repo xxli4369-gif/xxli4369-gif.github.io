@@ -48,6 +48,7 @@ const assets = new Map([
   ["/portal.css",["portal.css","text/css; charset=utf-8"]],
   ["/vault.js",["vault.js","text/javascript; charset=utf-8"]],
   ["/catalog.json",["catalog.json","application/json; charset=utf-8"]],
+  ["/pcb-library.json",["pcb-library.json","application/json; charset=utf-8"]],
   ["/brand.svg",["brand.svg","image/svg+xml; charset=utf-8"]],
   ["/portal-board.svg",["portal-board.svg","image/svg+xml; charset=utf-8"]],
   ["/create", ["create-workbench.html","text/html; charset=utf-8"]],

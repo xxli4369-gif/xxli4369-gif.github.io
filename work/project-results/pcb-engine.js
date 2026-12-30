@@ -146,7 +146,7 @@ function imported(name){
   return {b,add,finish}
 }
 
-function parseKi(text,name){
+function kiTree(text){
   const stack=[[]];
   for(const m of text.matchAll(/"(?:[^"\\]|\\.)*"|[()]|[^\s()"]+/g)){
     const a=m[0],top=stack.at(-1);
@@ -154,7 +154,36 @@ function parseKi(text,name){
     else if(a===")"){check(stack.length>1);stack.pop()}
     else top.push(a.startsWith('"')?a.slice(1,-1).replace(/\\(["\\])/g,"$1"):a);
   }
-  const root=stack[0][0];check(stack.length===1&&root?.[0]==="kicad_pcb","KiCad 文件结构不完整。");
+  check(stack.length===1&&stack[0].length===1&&Array.isArray(stack[0][0]),"KiCad 文件结构不完整。");
+  return stack[0][0]
+}
+// A standalone footprint is a component template, never an entire PCB. Reject
+// unsupported geometry instead of quietly dropping part of a footprint.
+function readFootprint(text){
+  check(typeof text==="string"&&text.length<=2000000,"单个封装文件限 2 MB。");
+  const root=kiTree(text),child=(r,k)=>r.find(t=>Array.isArray(t)&&t[0]===k)||[];
+  check(["footprint","module"].includes(root[0])&&typeof root[1]==="string","请选择 KiCad .kicad_mod 封装文件。");
+  check(child(root,"layer")[1]==="F.Cu"&&!child(root,"zone").length,"暂仅支持不含区域的正面封装。");
+  const pins=[];
+  for(const p of root.filter(t=>Array.isArray(t)&&t[0]==="pad")){
+    const [,name,mode,form]=p,layers=child(p,"layers");
+    if(!name&&mode==="smd"&&layers.length>1&&layers.slice(1).every(l=>/\.(Paste|Mask)$/.test(l)))continue;
+    const [,x,y,a=0]=child(p,"at"),drill=child(p,"drill");
+    let [,w,h]=child(p,"size");
+    check((mode==="smd"&&layers.includes("F.Cu")&&!drill.length||mode==="thru_hole"&&layers.includes("*.Cu")&&drill.length===2&&+drill[1]>0)&&
+      ["rect","roundrect","circle","oval"].includes(form)&&Number(a)%90===0,"封装含特殊孔、角度或焊盘，暂不支持完整转换。");
+    if(a%180)[w,h]=[h,w];
+    pins.push({name,label:child(p,"pinfunction")[1]||"",x:+x,y:+y,w:+w,h:+h,d:+(drill[1]||0),shape:form==="roundrect"?"rect":form});
+    check(pins.length<=256,"单个封装最多 256 脚。")
+  }
+  for(const [axis,size] of [["x","w"],["y","h"]]){
+    const center=(Math.min(...pins.map(p=>p[axis]-p[size]/2))+Math.max(...pins.map(p=>p[axis]+p[size]/2)))/2;
+    for(const p of pins)p[axis]-=center;
+  }
+  return XCDesign.spec({title:root[1].slice(0,100),footprint:root[1],prefix:"U",kind:"passive",pins})
+}
+function parseKi(text,name){
+  const root=kiTree(text);check(root[0]==="kicad_pcb","KiCad 文件结构不完整。");
   const all=(a,k)=>a.filter(v=>Array.isArray(v)&&v[0]===k);
   const get=(a,k)=>all(a,k)[0]||[];
   const nets=new Map(all(root,"net").map(n=>[n[1],n[2]]));
@@ -363,5 +392,5 @@ async function load(file){
   const doc=JSON.parse(s);
   return [doc.format?validate(doc):standard(doc,name)]
 }
-window.XCBoard={primitive,touches,fresh,pad,line,inspect,validate,graphic,model,toKi,load,mm,esc};
+window.XCBoard={primitive,touches,fresh,pad,line,inspect,validate,graphic,model,toKi,load,readFootprint,mm,esc};
 })();

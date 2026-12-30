@@ -310,8 +310,8 @@ pcb.check=raw=>{
   const parts=new Map(b.sch.parts.map(p=>[p.ref,p]));
   const expect=(ref,kind,value)=>{
     const item=parts.get(ref);
-    require(item&&XCDesign.lib[item.type].kind===kind,"请按任务位号放置 "+ref+" 并核对封装。");
-    if(value)require(item.value===value,ref+" 应为 "+value+" "+XCDesign.lib[item.type].unit+"，请在原理图修改后重新生成。");
+    require(item&&XCDesign.definition(item).kind===kind,"请按任务位号放置 "+ref+" 并核对封装。");
+    if(value)require(item.value===value,ref+" 应为 "+value+" "+XCDesign.definition(item).unit+"，请在原理图修改后重新生成。");
   };
   expect("U1","esp");expect("R1","r",1000);expect("D1","led",2);expect("R2","r",10000);expect("SW1","key");expect("J1","header");
   const report=XCDesign.drc(b);

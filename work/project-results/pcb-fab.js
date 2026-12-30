@@ -22,10 +22,11 @@ const csv=rows=>"\ufeff"+rows.map(r=>r.map(v=>'"'+String(v).replace(/^[=+@]/,"'$
 function assembly(b){
   const groups=new Map(),pos=[["Ref","Footprint","Value","X_mm","Y_mm","Rotation_deg","Side"]];
   for(const c of bodies(b)){
-    const v=c.f.unit?c.value+" "+c.f.unit:"",id=c.type+" "+v;
-    if(!groups.has(id))groups.set(id,[c.type,c.f.title,v,[]]);
+    const v=c.f.unit?c.value+" "+c.f.unit:"",footprint=c.f.footprint||c.type;
+    const id=JSON.stringify([footprint,c.f.title,v]);
+    if(!groups.has(id))groups.set(id,[footprint,c.f.title,v,[]]);
     groups.get(id)[3].push(c.ref);
-    pos.push([c.ref,c.type,v,c.x,mm(b.h-c.y),0,"Top"])
+    pos.push([c.ref,footprint,v,c.x,mm(b.h-c.y),0,"Top"])
   }
   return {"BOM.csv":csv([["Footprint","Description","Value","Qty","Refs"],...[...groups.values()].map(([k,t,v,refs])=>[k,t,v,refs.length,refs.join(" ")])]),"Placement.csv":csv(pos)}
 }

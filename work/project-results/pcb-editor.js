@@ -94,7 +94,11 @@ window.openBoardEditor=function({insert,initial,example,schematic,owner}){
     function field(k,label,type="number"){
       return `<label>${label}<input data-key="${k}" value="${esc(o[k])}" type="${type}" step="any" maxlength="48"></label>`
     }
+    const component=p?.id&&b.sch?.parts.find(c=>p.id.startsWith(c.ref+"."));
+    const f=component&&XCDesign.definition(component);
+    const pin=f?.pins?.find(t=>component.ref+"."+t.name===p.id);
     info.innerHTML=`<h3>${!p?"板框":p.id?"焊盘":"铜线"} <small>mm</small></h3>`+
+      (pin?`<p class="pad-part"><strong>${esc(component.ref+" · "+f.title)}</strong><br>${esc(f.footprint||f.id)}<br>引脚 ${esc(pin.name+" "+(pin.label||""))}</p>`:"")+
       (!p?`<div class="pair">${field("w","宽度")}${field("h","高度")}</div>
        <h3>快捷封装</h3><div class="pair"><label>针数<input id="num" type="number" value="4" min="2" max="40"></label><label>间距<input id="pitch" type="number" step=".01" value="2.54"></label></div>
        <button id="header">放置单排排针</button><button id="dip">放置双列 DIP</button>
