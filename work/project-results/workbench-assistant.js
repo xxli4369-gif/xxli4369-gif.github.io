@@ -396,12 +396,20 @@
     const changes=programChanges(code);
     if(changes)card.append(changes);
     card.append(libraryCard(code),apply);
-    if(code.review&&!code.incompatible&&usesOledDemo()&&code.signature){
+    const lesson=code.environment==="lesson"&&chipLab?.active()?chipLab:null;
+    if(code.review&&!code.incompatible&&(usesOledDemo()||lesson)&&code.signature){
       const run=button("填入并烧录运行",()=>{
         if(activeStage||[...firmware.values()].some(f=>f.running))return assistantStatus("请先退出演示空间并停止正在运行的程序。");
         if(code.signature!==hwSignature()||assistantEditorContext()?.identity!==code.identity)return assistantStatus("接线或目标主控已改变，请按实接重新生成。");
-        const issue=validateCandidate(code,null);
-        if(issue)return assistantStatus("运行前检查未通过。"+issue);
+        if(lesson){
+          if(lesson!==chipLab||!lesson.active())return assistantStatus("课程已切换，请重新预览。");
+          const plan=lesson.wiringPlan();
+          if(plan.issue||plan.pairs.length)return assistantStatus(plan.issue||"请先完成本课接线，再运行参考程序。");
+          try{lesson.compile(code.content)}catch(e){return assistantStatus(e.message)}
+        }else{
+          const issue=validateCandidate(code,null);
+          if(issue)return assistantStatus("运行前检查未通过。"+issue);
+        }
         if(writeAssistantCode(code))find("[data-start]").click()
       });
       run.dataset.assistantRun="";bindProgram(run,code);card.append(run)
@@ -626,7 +634,7 @@
     assistantQuestion.value="";
     const routeFirst=intent.code&&!question.startsWith("请按当前画布实际接线、")&&
       (specified||audit?.lines.length||audit?.isolated.length)&&!/(?:只|仅)生成代码/.test(question);
-    if(auto&&audit&&!chipLab&&(routeFirst||!intent.code&&!intent.inventory&&!intent.env)&&!/为什么|能否|可以吗|对吗|会不会|解释|原理|[?？]/.test(question)){
+    if(auto&&audit&&(!chipLab||chipLab.active())&&(routeFirst||!intent.code&&!intent.inventory&&!intent.env)&&!/为什么|能否|可以吗|对吗|会不会|解释|原理|[?？]/.test(question)){
       appendAssistantMessage("assistant",{text:"已检查 "+parts.size+" 个器件和 "+wires.length+" 条导线。"+(routeFirst?"请核对待接导线，再点「确认补接并生成代码」。":"请在清单中确认要补接的线。"),routeReview:{signature:wireCoach.snapshot(),goal:question,remote:[]}});
       wireCoach.show(question,[],"",!specified&&question.length>9);
       return

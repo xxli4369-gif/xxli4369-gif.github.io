@@ -1376,6 +1376,7 @@
       for(const id of order){const p=parts.get(id);parts.delete(id);parts.set(id,p)}
       refresh();fitView();return true
     },
+    lessonWiring:()=>chipLab?.active()?chipLab.wiringPlan():null,
     registerRouting:service=>{wireCoach=service},
     running:()=>[...firmware.values()].some(c=>c.running),
     driverPlans:()=>{

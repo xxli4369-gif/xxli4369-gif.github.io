@@ -181,7 +181,7 @@ function selectCourse(id,value){
     <h3>2　编写并烧录</h3><p>${esc(instructions)}</p><p>${esc(meaning)}</p>
     <details><summary>查看参考写法 · 课堂参数 ${v}${esc(u.dial[5])}</summary><pre>${esc(reference)}</pre><button type="button" data-copy>填入参考程序</button></details>
     <h3>3　观察并调整</h3><p>${esc(u.formula)}。改变输入或修改程序，再次烧录，观察读数能否达到目标。</p><output></output>`;
-  function wiring(){
+  function wiring(preview=null){
     for(const [k,,,,spec] of devices){
       const p=part(k);
       if(!p)return "请补回 "+models.get(k).name+"。";
@@ -189,12 +189,14 @@ function selectCourse(id,value){
     }
     const link=circuitGraph(),pin=(k,p)=>pins.get(portKey(part(k).id,p));
     const connected=(a,b,c,d)=>link(part(a).id,b,part(c).id,d);
+    const g=t.id==="stm32"?"VSS":"GND",s=t.id==="stm32"?"VDD":"VCC";
     // Allow either orientation of a resistor or momentary switch.
-    const flip=part("resistor")&&edges.some(([a,b,c,d])=>c==="resistor"&&d==="1"&&connected(a,b,c,"2"));
-    const reverse=plan.key&&connected(board,t.input,"button6","B1");
+    const flip=part("resistor")&&edges.some(([a,b,c,d])=>
+      c==="resistor"&&connected(a,b,c,String(3-Number(d)))||
+      a==="resistor"&&connected(a,String(3-Number(b)),c,d));
+    const reverse=plan.key&&(connected(board,t.input,"button6","B1")||connected(board,g,"button6","A1"));
     const nets=edges.map(e=>e.map((p,i)=>i%2&&flip&&e[i-1]==="resistor"?String(3-Number(p)):
       i%2&&reverse&&e[i-1]==="button6"?(p==="A1"?"B1":"A1"):p));
-    const g=t.id==="stm32"?"VSS":"GND",s=t.id==="stm32"?"VDD":"VCC";
     if(connected(board,g,board,s))return "电源与地短接，请断开 "+s+" 和 "+g+" 之间的导线。";
     const held=plan.key&&part("button6").level;
     const terminals=[[board,g],[board,s]];
@@ -211,6 +213,29 @@ function selectCourse(id,value){
       const [a,b]=terminals[i],[c,d]=right;
       if(connected(a,b,c,d)&&!(held&&[b,d].includes(g)&&[b,d].includes(t.input)))
         return b+" 与 "+d+" 意外连通，请断开错误连线。";
+    }
+    if(preview){
+      if(held)return "请先松开按键，再检查按键两侧的接线。";
+      // A partial net is safe to extend only if every attached terminal belongs
+      // to the same lesson node. Breadboard holes may bridge endpoints.
+      const expected=new Map(),actual=new Map();
+      for(const group of terminals)for(let i=0;i<group.length;i+=2){
+        const p=pin(group[i],group[i+1]);
+        if(!p)return "课程端子缺失，请核对器件型号。";
+        expected.set(p,group);
+        if(group[i]==="button6")expected.set(pin("button6",p.id[0]+"2"),group);
+        const net=link.net(p.part,p.id);
+        if(actual.has(net)&&actual.get(net)!==group)return "不同节点意外连通，请先检查 "+p.id+" 附近的导线。";
+        actual.set(net,group);
+      }
+      for(const pair of wires)for(const p of pair){
+        const group=actual.get(link.net(p.part,p.id));
+        if(group&&expected.get(p)!==group&&!parts.get(p.part)?.model.breadboard)
+          return "实际接到 "+parts.get(p.part).label+" · "+p.id+"，与本课要求不符。请先删除错误导线。";
+      }
+      for(const [a,b,c,d] of nets)if(!connected(a,b,c,d))preview.pairs.push([pin(a,b),pin(c,d)]);
+      preview.lines=nets.map(line);
+      return "";
     }
     for(const e of nets)if(!connected(...e)){
       const [a,b,c,d]=e,first=pin(a,b),second=pin(c,d);
@@ -298,10 +323,15 @@ function selectCourse(id,value){
     const diagnostic=update();
     const feedback=strip.dataset.done==="true"?"已在规定条件下达标，可以回到课程继续学习。":strip.dataset.connected==="false"?"先完成高亮引脚之间的接线。":meaning;
     return {text:diagnostic+"\n"+feedback+" "+u.formula+"。"+(sample?"参考程序使用课堂参数，达标请自己计算。":""),
-      items:edges.map(line),matched:strip.dataset.connected==="true",code:sample&&active()?{label:u.lab,content:reference}:null};
+      items:wiringPlan().lines,matched:strip.dataset.connected==="true",code:sample&&active()?{label:u.lab,content:reference}:null};
   }
   const edit=()=>{if(active())updateDisplays()};
-  chipLab={u,v,starter,active,compile,flash,update,reply,dispose(){
+  function wiringPlan(){
+    const preview={id:u.id,title:u.lab,pairs:[],lines:edges.map(line),reference:()=>reply("参考程序")};
+    preview.issue=wiring(preview);
+    return preview;
+  }
+  chipLab={u,v,starter,active,compile,flash,update,reply,wiringPlan,dispose(){
     strip.remove();guide.remove();editor.removeEventListener("input",edit);
     if(native.length)supportedEnvironments[board]=native;else delete supportedEnvironments[board];
     delete environments.lesson;

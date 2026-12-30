@@ -96,7 +96,7 @@ function read(api){
   return {parts,board,refs,pins,get,net,name,ref,label,desc,seen,actual,graph,pinName,parse,mark,commands}
 }
 // Check complete proposed nets (including breadboards and PCB bridges), without touching the canvas.
-function validate(api,c,rows){
+function validate(api,c,rows,lesson=null){
   const groups=new Map(c.desc),parent=new Map(),added=[],blocked=[];
   const find=n=>{while(parent.has(n))n=parent.get(n);return n};
   const supplyNets=api.powerSources();
@@ -134,7 +134,12 @@ function validate(api,c,rows){
       }
     }
     if(io.length>1&&io.some(t=>t.p===io[0].p&&t.id!==io[0].id))return "同一主控的多个 GPIO 被并接";
-    if(io.length&&devices.some(t=>/^(?:M[12] |A[+-]$|B[+-]$|A 阳极|K 阴极)/.test(t.id)||t.p.model.io==="led"||t.id==="ECHO"&&!io.every(x=>["uno","mega","nano","at89s52"].includes(keyOf(x.p)))))
+    // The AT89S52 lab deliberately sinks LED current through P1.0. Only allow
+    // this exact pair in the verified 2.2 kΩ classroom circuit, never free mode.
+    const sink=io.length===1&&keyOf(io[0].p)==="at89s52"&&io[0].id==="P1.0"&&
+      devices.length===1&&devices[0].p.model.key==="redled"&&devices[0].id==="K 阴极"&&
+      lesson?.pairs.some(pair=>pair.includes(io[0].pin)&&pair.includes(devices[0].pin));
+    if(!sink&&io.length&&devices.some(t=>/^(?:M[12] |A[+-]$|B[+-]$|A 阳极|K 阴极)/.test(t.id)||t.p.model.io==="led"||t.id==="ECHO"&&!io.every(x=>["uno","mega","nano","at89s52"].includes(keyOf(x.p)))))
       return "检查驱动、限流或电平转换，不能直接接 GPIO";
     const signals=devices.map(busRole).filter(Boolean);
     if(signals.length&&devices.some(t=>!busRole(t)))return "总线不能和其他用途的信号共用一脚";
@@ -173,6 +178,12 @@ function validate(api,c,rows){
 }
 
 function propose(api,c,goal=""){
+  const lesson=api.lessonWiring?.();
+  if(lesson){
+    const rows=lesson.pairs.map(pair=>({pair,why:"实验手册 · "+lesson.title}));
+    const requirements=new Map(lesson.pairs.flat().map(t=>[t.key,t]));
+    return {rows,requirements,notes:lesson.issue?[lesson.issue]:[],lesson}
+  }
   const {board,parts,get,net,pins,actual,seen,name}=c;
   const notes=new Set(),rows=[],requirements=new Map(),addressed=new Map(),used=new Set(),processed=new Set();
   const note=(p,s)=>notes.add(name(p)+" · "+s);
@@ -529,7 +540,8 @@ export function routing(api,ui,host,log){
       const el=tag("section","","kit-card route-card");
       el.append(tag("h3",title));out.append(el);return el
     };
-    const top=card("全画布接线检查");
+    const {lesson}=r;
+    const top=card(lesson?"课程接线 · "+lesson.title:"全画布接线检查");
     const isolated=c.parts.filter(p=>p.model.contacts.length&&!c.pins(p).some(t=>c.actual.has(c.net(t))));
     const stats=tag("div","","route-stats");
     for(const [n,l] of [[c.parts.length,"器件"],[api.wires.length,"已有导线"],[isolated.length,"未接入"]]){
@@ -551,16 +563,22 @@ export function routing(api,ui,host,log){
     }
     top.append(summary);
     if(isolated.length)top.append(tag("p","未接入　"+isolated.slice(0,4).map(c.name).join("、")+(isolated.length>4?" 等 "+isolated.length+" 个":"")));
-    top.append(tag("p","备用脚可留空。可输入「#1.D18 接 #2.SDA」指定接线，多条用逗号分隔。"));
+    if(lesson)top.append(tag("p",lesson.issue||(!r.rows.length?"本课要求的端子已连通。可以预览参考程序，也可以自己编写。":"只补实验手册中缺少的导线。你可以逐条选择，已接好的线会保留。"),lesson.issue?"route-warn":""));
+    else top.append(tag("p","备用脚可留空。可输入「#1.D18 接 #2.SDA」指定接线，多条用逗号分隔。"));
     const tools=tag("div","","kit-line");
     const ai=tag("button","请小芯补全接线"),write=tag("button","按实接生成代码");
     ai.dataset.aiRoute="";write.dataset.routeCode="";
-    tools.append(ai,write);top.append(tools);
+    if(lesson){
+      write.textContent="预览本课参考程序";
+      write.disabled=!!lesson.issue||!!r.rows.length;
+      tools.append(write);
+    }else tools.append(ai,write);
+    top.append(tools);
     const response=tag("p",feedback,"route-result");top.append(response);
     const current=()=>session===id&&out.contains(top)&&box.open&&snapshot()===before;
     const stale="画布、主控或程序已变化，请重新按画布配线。";
     const empty=c.parts.filter(p=>!p.model.contacts.length);
-    if(empty.length){
+    if(empty.length&&!lesson){
       const pinsCard=card("未设置引脚 · "+empty.length);
       for(const p of empty){
         pinsCard.append(tag("p",c.name(p)+" · "+noContacts(p)));
@@ -601,15 +619,16 @@ export function routing(api,ui,host,log){
     const all=tag("button","全选"),none=tag("button","全不选"),apply=tag("button","","go");
     const buildCode=tag("button","确认补接并生成代码");
     buildCode.dataset.routeBuildCode="";
+    if(lesson)buildCode.textContent="确认补接并预览参考程序";
     const bar=tag("div","","kit-line route-controls");
     apply.dataset.build="";bar.append(all,none,apply);
     const hint=tag("p","","route-warn");
     panel.append(bar,buildCode,hint,choices);
     const lines=[];
-    const fw=bindFirmware(api,c);
+    const fw=lesson?{lines:[],problems:[],inputIssues:[]}:bindFirmware(api,c);
     function update(){
       const checked=lines.filter(l=>l.cb.checked);
-      const {added,blocked}=validate(api,c,checked);
+      const {added,blocked}=validate(api,c,checked,lesson);
       for(const l of lines)l.el.classList.remove("blocked");
       for(const l of blocked)l.el.classList.add("blocked");
       apply.textContent="确认补接 "+added.length+" 条";
@@ -618,6 +637,16 @@ export function routing(api,ui,host,log){
       const waitForPin=r.rows.some(row=>row.confirm&&!checked.some(l=>l.pair.includes(row.pair.find(t=>t.part!==c.board.id))));
       buildCode.disabled=apply.disabled||waitForPin||!!fw.inputIssues.length||ui.q("[data-assistant-send]").disabled;
       if(!fw.inputIssues.length)buildCode.title=waitForPin?"请先选择兼容的模拟输入引脚":"";
+      if(lesson){
+        jumpToList.hidden=!lines.length;
+        jumpToList.textContent="查看 "+lines.length+" 条待接导线";
+        jumpToList.onclick=()=>panel.scrollIntoView({block:"start"});
+        panel.hidden=!lines.length;
+        const partial=checked.length!==lines.length;
+        buildCode.disabled||=partial;
+        hint.textContent=blocked[0]?.reason||(partial?"可以先补接已选导线，完成全部接线后再预览参考程序。":"确认后可撤销接线。参考程序仅用于课程 C 子集仿真。");
+        return
+      }
       jumpToList.textContent=lines.length?"查看 "+lines.length+" 条待接建议"+(blocked.length?" · 存在冲突":""):"没有更多待接建议，指定引脚";
       jumpToList.onclick=()=> (lines.length?panel:manual).scrollIntoView({block:"start"});
       panel.firstChild.textContent="待接导线 · "+lines.length+" 条建议";
@@ -653,54 +682,62 @@ export function routing(api,ui,host,log){
     };
     const {pairs,skipped}=c.commands(text);
     const explicit=pairs.length||skipped||/#\d+\./.test(text);
+    if(lesson&&explicit){
+      response.textContent="当前按实验手册核对。指定端子请在画布手动连接，或切换到自由创作项目。";
+      pairs.length=0;
+    }
     for(const pair of pairs)add(pair,"按你的指定接线",true);
     for(const row of r.rows){
       if(pairs.some(pair=>pair.some(t=>!isBoard(api.parts.get(t.part))&&!ground(t.id)&&!supply(t.id)&&row.pair.includes(t))))continue;
       add(row.pair,row.why,!explicit&&!row.review&&!row.confirm)
     }
-    if(explicit)response.textContent="指定 "+pairs.length+" 条，已导通的线自动跳过。"+(skipped?"有 "+skipped+" 条无法唯一匹配，请核对器件编号和引脚名。":"");
+    if(explicit&&!lesson)response.textContent="指定 "+pairs.length+" 条，已导通的线自动跳过。"+(skipped?"有 "+skipped+" 条无法唯一匹配，请核对器件编号和引脚名。":"");
     if(r.rows.some(row=>row.review)){
       const include=tag("button","选用软件总线");
       include.onclick=()=>{for(const line of lines)if(line.why.startsWith("软件总线候选"))line.cb.checked=true;update()};
       bar.insertBefore(include,apply)
     }
-    if(remote.length)response.textContent=feedback+" "+parse(remote);
+    if(remote.length&&!lesson)response.textContent=feedback+" "+parse(remote);
     all.onclick=()=>{lines.forEach(l=>l.cb.checked=true);update()};
     none.onclick=()=>{lines.forEach(l=>l.cb.checked=false);update()};
     update();
-    const manual=card("指定任意两端");
-    manual.append(tag("p","可选择画布上的器件、外接 PCB 和面包板。自选线会先进入清单。"));
-    const ends=[0,1].map(i=>{
-      const line=tag("div","","route-select"),part=tag("select",""),pin=tag("select","");
-      part.setAttribute("aria-label",i?"终点器件":"起点器件");pin.setAttribute("aria-label",i?"终点引脚":"起点引脚");
-      for(const p of c.parts)part.add(new Option(c.name(p),p.id));
-      part.selectedIndex=Math.min(i,c.parts.length-1);
-      part.onchange=()=>{
-        pin.replaceChildren();
-        const p=api.parts.get(part.value);
-        if(p)for(const t of c.pins(p))pin.add(new Option(t.id+(c.actual.has(c.net(t))?" · 已接":""),t.key))
+    const manual=lesson?null:manualControls();
+    function manualControls(){
+      const manual=card("指定任意两端");
+      manual.append(tag("p","可选择画布上的器件、外接 PCB 和面包板。自选线会先进入清单。"));
+      const ends=[0,1].map(i=>{
+        const line=tag("div","","route-select"),part=tag("select",""),pin=tag("select","");
+        part.setAttribute("aria-label",i?"终点器件":"起点器件");pin.setAttribute("aria-label",i?"终点引脚":"起点引脚");
+        for(const p of c.parts)part.add(new Option(c.name(p),p.id));
+        part.selectedIndex=Math.min(i,c.parts.length-1);
+        part.onchange=()=>{
+          pin.replaceChildren();
+          const p=api.parts.get(part.value);
+          if(p)for(const t of c.pins(p))pin.add(new Option(t.id+(c.actual.has(c.net(t))?" · 已接":""),t.key))
+        };
+        part.onchange();line.append(part,pin);manual.append(line);return pin
+      });
+      const append=tag("button","加入待接清单");manual.append(append);
+      const jump=tag("button","指定引脚");tools.append(jump);
+      jump.onclick=()=>manual.scrollIntoView({block:"nearest"});
+      append.onclick=()=>{
+        if(!current())return say(stale);
+        const pair=ends.map(el=>api.pins.get(el.value));
+        if(pair.some(t=>!t))return say("请选择两个可用引脚。");
+        if(!add(pair,"自选端点",true))return say("端点相同、已经导通或已在清单中。");
+        displace(pair);update();say("已加入清单，请在上方确认。");choices.lastChild.scrollIntoView({block:"nearest"})
       };
-      part.onchange();line.append(part,pin);manual.append(line);return pin
-    });
-    const append=tag("button","加入待接清单");manual.append(append);
-    const jump=tag("button","指定引脚");tools.append(jump);
-    jump.onclick=()=>manual.scrollIntoView({block:"nearest"});
-    append.onclick=()=>{
-      if(!current())return say(stale);
-      const pair=ends.map(el=>api.pins.get(el.value));
-      if(pair.some(t=>!t))return say("请选择两个可用引脚。");
-      if(!add(pair,"自选端点",true))return say("端点相同、已经导通或已在清单中。");
-      displace(pair);update();say("已加入清单，请在上方确认。");choices.lastChild.scrollIntoView({block:"nearest"})
-    };
-    const warnings=card("接线前复核");
-    if(r.notes.length){
-      const warn=tag("button",r.notes.length+" 项需复核");
-      warn.onclick=()=>warnings.scrollIntoView({block:"start"});top.append(warn)
+      const warnings=card("接线前复核");
+      if(r.notes.length){
+        const warn=tag("button",r.notes.length+" 项需复核");
+        warn.onclick=()=>warnings.scrollIntoView({block:"start"});top.append(warn)
+      }
+      const covered=new Set(lines.flatMap(l=>l.pair.map(t=>t.part)));
+      for(const s of r.notes)warnings.append(tag("p",s));
+      for(const p of isolated)if(!covered.has(p.id))warnings.append(tag("p",c.name(p)+" · "+(p.model.contacts.length?unknown:noContacts(p))));
+      warnings.append(tag("p","仅作仿真建议。实机请核对电平、供电、限流、驱动和总线地址。"));
+      return manual
     }
-    const covered=new Set(lines.flatMap(l=>l.pair.map(t=>t.part)));
-    for(const s of r.notes)warnings.append(tag("p",s));
-    for(const p of isolated)if(!covered.has(p.id))warnings.append(tag("p",c.name(p)+" · "+(p.model.contacts.length?unknown:noContacts(p))));
-    warnings.append(tag("p","仅作仿真建议。实机请核对电平、供电、限流、驱动和总线地址。"));
     if(fw.lines.length){
       const nets=tag("details","");
       nets.append(tag("summary","实际信号映射 · "+(fw.lines.length-1)));
@@ -838,10 +875,16 @@ export function routing(api,ui,host,log){
       finally{ai.disabled=false;local.hidden=true;if(current())update()}
     };
     const generate=()=>{
-      const issue=firmware().inputIssues[0];
+      const issue=!lesson&&firmware().inputIssues[0];
       if(issue)return show("",[],issue.text);
       if(ui.q("[data-assistant-send]").disabled||ai.disabled)return say("请等当前分析结束后再生成代码。");
       if(!api.assistantEditorContext())return say("请先选择可编程主控与开发环境。");
+      if(lesson){
+        const check=api.lessonWiring();
+        if(!check||check.id!==lesson.id||check.issue||check.pairs.length)return say(check?.issue||"请重新检查课程接线。");
+        ui.close();api.toggleAssistant(true);
+        return api.askAssistant("请预览本课参考程序。",check.reference())
+      }
       ui.close();api.toggleAssistant(true);
       const goal=q("input").value.trim();
       if(!goal&&!api.online()){
@@ -856,7 +899,10 @@ export function routing(api,ui,host,log){
       if(!current())return say(stale);
       if(ai.disabled||withCode&&ui.q("[data-assistant-send]").disabled)return say("正在等待小芯回复，请稍后再试。");
       if(api.active()||api.running())return say("请先关闭演示空间并停止仿真，再调整接线。");
-      const {added,blocked}=validate(api,read(api),lines.filter(l=>l.cb.checked));
+      const live=api.lessonWiring?.();
+      const selected=lines.filter(l=>l.cb.checked);
+      if(live?.id!==lesson?.id||live&&(live.issue||selected.some(l=>!live.pairs.some(p=>same(p,l.pair)))))return say(live?.issue||stale);
+      const {added,blocked}=validate(api,read(api),selected,live);
       if(blocked.length)return say("未接线 · "+blocked[0].reason);
       if(!added.length||api.wires.length+added.length>3000)return say("没有新的可接导线或超过画布容量。");
       const n=api.wires.length;
@@ -873,7 +919,7 @@ export function routing(api,ui,host,log){
     };
     apply.onclick=()=>commit(false);
     buildCode.onclick=()=>commit(true);
-    if(requestPlan&&text&&!explicit&&api.online()&&!remote.length)ai.click()
+    if(!lesson&&requestPlan&&text&&!explicit&&api.online()&&!remote.length)ai.click()
   }
   function specified(text){
     if(!/#\d+\..*(?:接|→|->|连)|[a-z]\w*\s*(?:接到|接|连到|连接|→|->)\s*[a-z#]/i.test(text))return false;
