@@ -44,6 +44,7 @@
     pcb:"M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 3v6l4 4v2M16 21v-7l-3-3M14 9a2 2 0 1 0 4 0 2 2 0 0 0-4 0ZM6 15a2 2 0 1 0 4 0 2 2 0 0 0-4 0Z",
     lab:"M8 3h8m-6 0v7l-6 8a2 2 0 0 0 1.7 3h12.6a2 2 0 0 0 1.7-3l-6-8V3M7 14h10",
     learn:"M12 6C9 4 6 3 2 4v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-4-1-7 0-10 2Zm0 0v15",
+    knowledge:"M4 4v16M8 4v16M12 6v14m3-15 5 14",
     team:"M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm-12 12v-1a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v1M17 4.5a4 4 0 0 1 0 7m2 3a5 5 0 0 1 3 5",
     explore:"M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 0 1 19 0ZM16 8l-2.4 5.6L8 16l2.4-5.6Z",
     profile:"M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 20c.5-7 15.5-7 16 0",
@@ -73,7 +74,7 @@
     return group;
   };
   const entries=[["home","首页","/"],["create","创作工作台","/create"],["projects","我的项目","/projects"],["pcb","PCB 设计","/create?pcb=schematic"],["library","器件库","/library"],
-    ["lab","虚拟实验室","/lab"],["learn","AI 学习中心","/learn"],["explore","项目广场","/explore"],["team","团队协作","/team"]];
+    ["lab","虚拟实验室","/lab"],["learn","AI 学习中心","/learn"],["knowledge","我的知识库","/knowledge"],["explore","项目广场","/explore"],["team","团队协作","/team"]];
   const tracks=[["stm32","STM32"],["8051","51 单片机"],["esp32","ESP32"],["pcb","电路与 PCB"]].map(([k,t])=>["route",t,"/learn?track="+k]);
   const action=(name,title,cls="")=>'<button type="button" class="ws-button '+cls+'" title="'+title+'" aria-label="'+title+'">'+icon(name)+'</button>';
   const link=([id,t,href])=>'<a href="'+href+'" title="'+t+'" aria-label="'+t+'" '+(key===id?'aria-current="page"':'')+'>'+icon(id)+'<span>'+t+'</span></a>';

@@ -2,9 +2,12 @@ import { linkDevices } from "./studio-link.js";
 import { penTools } from "./studio-pen.js";
 import { coachTools } from "./studio-coach.js";
 import { sightTools } from "./studio-sight.js";
+import { experimentTutor } from "./studio-tutor.js";
 
 // One controller per editor. Every integration works against the existing circuit, not a second simulator.
 export function mount(api) {
+  const styles=document.createElement("link");
+  styles.rel="stylesheet";styles.href="/study-room.css";document.head.append(styles);
   const { root, toggleAssistant } = api;
   const q = (s) => root.querySelector(s),
     create = (tag, cls, html = "") => {
@@ -33,10 +36,11 @@ export function mount(api) {
     return loaded.get(name);
   }
   const tabs = [
+    ["tutor","实验助教"],
     ["link", "多端协同"],
     ["vision", "拍照识别"],
     ["pen", "手绘批注"],
-    ["coach", "小芯指导"],
+    ["coach", "接线报告"],
   ];
   const box = create(
     "dialog",
@@ -99,6 +103,9 @@ export function mount(api) {
   );
   q("[data-assistant-context]").after(tools);
   const coach = coachTools(api, ui);
+  const tutor = experimentTutor(api,ui,coach);
+  api.registerTutor(tutor);
+  coach.notebook=tutor.report;
   const pen = penTools(api, ui);
   sightTools(api, ui, coach, pen);
   const link = linkDevices(api, ui);

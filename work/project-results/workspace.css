@@ -352,6 +352,9 @@ html[data-theme=dark] .kit{
   & :is(p,small,li,.route-warn,.route-result,.route-line small,.route-stats,.route-select,.route-line span){color:var(--ws-sub)}
   & :is(a,h3,.kit-badge,summary,.kit-status,.route-stats strong){color:var(--ws-link)}
   & :is(.kit-tabs button[aria-pressed=true],.kit-badge,button:hover){background:var(--ws-soft);color:var(--ws-link)}
+  & .tutor-modes button[aria-pressed=true]{background:var(--ws-soft);color:var(--ws-link);border-color:var(--ws-link)}
+  & .tutor-findings .kit-line{background:transparent}
+  & .tutor-note label{color:var(--ws-sub)}
   & button.go{background:#326dc0;color:white}
   & .route-line.blocked{background:#4a2b29;color:#ffaba4}
 }

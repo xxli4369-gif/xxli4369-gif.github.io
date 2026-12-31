@@ -1,4 +1,49 @@
 /* Scoped to the hosted editor and its native dialog. */
+#studio-workbench .studio-header .tutor-entry {
+  display:inline-flex;align-items:center;gap:7px;white-space:nowrap;position:relative;
+  background:var(--ws-panel);border:1px solid var(--ws-edge);color:var(--ws-text)
+}
+#studio-workbench .tutor-entry svg {width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round}
+#studio-workbench .tutor-entry:not([data-alert=""]) i {width:7px;height:7px;border-radius:50%;background:#e9a339}
+#studio-workbench .tutor-entry[data-alert=risk] i {background:#ef5757}
+#studio-workbench .tutor-notice {position:absolute;top:62px;right:16px;z-index:120;display:flex;max-width:min(380px,90vw);
+  border:1px solid var(--ws-edge);background:var(--ws-panel);box-shadow:0 5px 22px #0002;border-radius:14px}
+#studio-workbench .tutor-notice[hidden]{display:none}
+#studio-workbench .tutor-notice button{background:none;color:var(--ws-text);border:0;text-align:left;font-size:13px;line-height:1.6;overflow-wrap:anywhere;padding:10px}
+#studio-workbench .pin.tutor-focus b {outline:4px solid #ff9f23;box-shadow:0 0 0 10px #ffc3535a}
+#studio-workbench .device.tutor-focus .photo{outline:2px dashed #e9992a;outline-offset:5px}
+#studio-workbench path.tutor-focus{stroke:#ff8f18!important;stroke-width:5px!important}
+#studio-workbench[data-tutor-mode=solo] .pin.lab-tip b{outline:0;box-shadow:none}
+#studio-workbench[data-tutor-mode=solo] .course-strip[data-connected=false] output,
+#studio-workbench[data-tutor-mode=solo]:has(.course-strip[data-connected=false]) [data-log]{display:none}
+#studio-workbench[data-tutor-mode=solo] .course-strip[data-connected=false]>div:nth-child(2)::after{content:"独立复测中 · 尝试接线后运行"}
+.kit .tutor-head {display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
+.kit .tutor-head :is(h2,h3){margin:0}
+.kit .tutor-head small,.kit [data-capture],.kit .tutor-memory label{color:var(--ws-dim);font-size:13px}
+.kit .tutor-modes,.kit [data-steps]:not([hidden]){display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:10px 0}
+.kit [data-steps]:not([hidden]){grid-template-columns:repeat(5,1fr)}
+.kit [data-steps] span{border-top:3px solid var(--ws-edge);padding:5px 0;text-align:center;font-size:12px;color:var(--ws-dim)}
+.kit [data-steps] span.seen{border-color:var(--ws-link);color:var(--ws-link)}
+.kit [data-hint-text] p:last-child{color:var(--ws-text)}
+.kit [data-timeline] ol{max-height:220px;overflow:auto;overflow-wrap:anywhere}
+.kit .tutor-head a,.kit [data-view=tutor] a{font-size:13px;color:var(--ws-link)}
+.kit .tutor-note{border-block:1px solid var(--ws-edge);padding:15px 0;margin:14px 0}
+.kit .tutor-note label,.kit .tutor-note input{width:100%;display:block}
+.kit .tutor-memory input{vertical-align:middle;margin:0 6px 0 0}
+.kit .tutor-modes button{padding:6px 2px;font-size:13px}
+@media(max-width:900px){
+  #studio-workbench .studio-header .tutor-entry{min-width:38px;justify-content:center;padding-inline:6px;gap:3px}
+  #studio-workbench .tutor-entry span{display:none}
+}
+@media(max-width:470px){
+  .kit [data-steps] span{font-size:11px}
+  #studio-workbench .kit-assist{flex-wrap:wrap;gap:3px}
+  #studio-workbench .kit-assist button{font-size:11px!important}
+}
+@media(max-width:360px){
+  #studio-workbench .studio-header .kit-launch span{font-size:0}
+  #studio-workbench .studio-header .kit-launch span:after{content:"协同";font-size:12px}
+}
 #studio-workbench .studio-header .kit-launch {
   display: inline-flex;
   align-items: center;

@@ -1,0 +1,84 @@
+/* Learning journal and local source library use the workspace palette in both themes. */
+:is(.learning-room,.room-flow,#knowledge,.kit [data-personal]){font-size:14px;color:var(--ws-text);line-height:1.65;overflow-wrap:anywhere}
+:is(.learning-room,.room-flow,#knowledge,.kit [data-personal]) :is(p,small){color:var(--ws-dim);font-size:13px;line-height:1.75}
+:is(.learning-room,.room-flow,#knowledge,.kit [data-personal]) a{color:var(--ws-link);text-decoration:none}
+:is(.learning-room,.room-flow,#knowledge,.kit [data-personal]) a:hover{text-decoration:underline}
+:is(.learning-room,.room-flow,#knowledge,.kit [data-personal]) :is(button,input:not([type=checkbox]),textarea,select){
+  background:var(--ws-input);border:1px solid var(--ws-edge);color:var(--ws-text);font:inherit;padding:8px 12px;border-radius:10px;max-width:100%;min-width:0}
+:is(.learning-room,.room-flow,#knowledge,.kit [data-personal]) :is(input:not([type=checkbox]),textarea){display:block;width:100%;margin:7px 0;resize:vertical}
+:is(.learning-room,.room-flow,#knowledge,.kit [data-personal]) :is(button,summary){cursor:pointer}
+:is(.learning-room,.room-flow,#knowledge,.kit [data-personal]) button:hover{background:var(--ws-hover)}
+:is(.learning-room,.room-flow,#knowledge,.kit [data-personal]) button[aria-pressed=true]{color:var(--ws-link);background:var(--ws-soft)}
+:is(.learning-room,.room-flow,#knowledge,.kit [data-personal]) :is(.room-primary,.kb-search button){
+  display:inline-block;background:var(--ws-button);border:1px solid var(--ws-button);color:var(--ws-bg);border-radius:10px;padding:8px 16px;cursor:pointer;white-space:nowrap}
+.room-row,.tutor-head,.room-item,.room-nav,.room-links,.room-subjects,.kb-search{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.room-row,.room-item{justify-content:space-between}
+.room-item{border-bottom:1px solid var(--ws-edge);padding:9px 0}
+.room-links{margin:12px 0}
+.learning-room{margin:0 0 26px}
+.room-nav{gap:8px 18px;border-bottom:1px solid var(--ws-edge);margin-bottom:17px}
+#learn .room-nav button,#learn .room-nav a{padding:8px 0 10px;border:none;border-radius:0;border-bottom:2px solid transparent;color:var(--ws-dim);font-weight:550;background:none}
+#learn .room-nav button[aria-pressed=true]{border-color:currentColor;color:var(--ws-link)}
+#learn .room-nav :is(a,button):hover{color:var(--ws-link)}
+.room-nav a{margin-left:auto}
+.today-grid,.room-challenges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:12px 0 15px}
+:is(.today-grid,.room-challenges) article,.room-flow,.room-card,.room-list article{
+  border-radius:16px;border:1px solid var(--ws-edge);background:var(--ws-panel);padding:16px 19px;min-width:0}
+.today-grid article{display:grid;gap:6px;align-content:start}
+.today-grid article:first-child{background:var(--ws-soft);border-color:transparent}
+.learning-room .today-grid :is(a,strong,button){font-weight:600;font-size:17px;color:var(--ws-text);line-height:1.55;text-align:left;letter-spacing:-.02em}
+#learn .today-grid button{padding:0;border:none;background:transparent;font-size:16px;font-weight:600}
+.learning-room .today-grid :is(a,button):hover{color:var(--ws-link)}
+.room-challenges p,.room-list article p{margin:9px 0}
+.learning-room .room-subjects{gap:6px 10px}
+#learn .room-subjects button{border-color:transparent;padding:4px 7px;color:var(--ws-sub);font-size:13px}
+#learn .room-subjects button[aria-pressed=true]{color:var(--ws-link)}
+.learning-room [data-topics]{margin-top:10px;padding:12px 18px;border:1px solid var(--ws-edge);border-radius:12px}
+.room-consent{display:block;font-size:13px;color:var(--ws-dim);margin:15px 0}
+.room-list{max-height:440px;overflow:auto}
+.room-list article{margin:8px 0}
+.room-flow{margin:18px 0 24px}
+.room-flow ol{display:flex;flex-wrap:wrap;gap:8px 16px;list-style:none;margin:12px 0;padding:0;color:var(--ws-sub);font-size:13px}
+.room-flow li b{color:var(--ws-link);margin-right:4px;font-weight:500}
+.room-flow summary{color:var(--ws-link);width:fit-content}
+.room-flow p,.room-flow label{margin:12px 0;display:block}
+.room-flow details[open] summary{margin-bottom:10px}
+.room-card [hidden],#knowledge [hidden],.learning-room [hidden],#learn .study-feature[hidden]{display:none!important}
+.kb-layout{display:grid;grid-template-columns:minmax(220px,.46fr) minmax(0,1fr);gap:30px}
+.kb-shelf{padding-right:20px;border-right:1px solid var(--ws-edge);min-width:0}
+.kb-shelf p,.kb-permit p,.kb-page details{margin:12px 0}
+.kb-shelf [data-docs]{max-height:58vh;overflow:auto}
+#knowledge [data-docs] button{width:100%;display:grid;gap:4px;text-align:left;border:none;margin:3px 0;overflow-wrap:anywhere}
+.kb-page{margin-top:15px;scroll-margin-top:68px}
+#knowledge .kb-page h2{font-size:18px;flex:1}
+.kb-page .room-row{margin-bottom:14px}
+.kb-page img{width:100%;max-height:300px;object-fit:contain}
+.kb-page pre,.kb-answer{font:inherit;max-height:340px;white-space:pre-wrap;overflow:auto}
+.kb-answer:not(:empty){background:var(--ws-soft);padding:14px 16px;border-radius:13px;margin:14px 0}
+.kb-quotes article{border-top:1px solid var(--ws-edge);margin:14px 0;padding-top:12px}
+.kb-quotes p{white-space:pre-wrap;margin:7px 0}
+.kb-related{font-size:13px}
+.kb-terms{margin:12px 0;color:var(--ws-link)}
+.kb-terms strong{color:var(--ws-text)}
+.kb-terms p{margin:7px 0}
+.kb-ask h2{margin-bottom:10px}
+.kb-search{flex-wrap:nowrap;gap:6px}
+.kb-search input{flex:1}
+.kb-permit{border-top:1px solid var(--ws-edge)}
+.kb-note{width:min(480px,92vw);color:var(--ws-text);margin:auto}
+.kb-note::backdrop{background:#0006}
+@media(max-width:860px){
+  .today-grid,.room-challenges{grid-template-columns:1fr;gap:8px}
+  .room-nav{gap:4px 14px}
+  .room-nav a{margin-left:0}
+  .today-grid article{padding:12px 14px;gap:3px}
+  .today-grid article small{font-size:12px}
+  .learning-room .today-grid :is(a,strong,button){font-size:16px}
+  .kb-layout{grid-template-columns:minmax(0,1fr);gap:16px}
+  .kb-shelf{padding:0;border:0}
+  .kb-shelf [data-docs]{max-height:185px}
+  .room-card{padding:14px}
+  .room-flow ol{gap:5px 9px}
+  .room-flow{padding:12px}
+  .room-flow .room-row{gap:8px}
+}

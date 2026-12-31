@@ -1345,7 +1345,7 @@
   __CHIP_PRACTICE__
   if(hosted&&window.Academy?.tracks){
     installCourseModels();
-    if([...query.keys()].every(k=>["exercise","value"].includes(k)))selectCourse(query.get("exercise"),query.get("value"));
+    if([...query.keys()].every(k=>["exercise","value","independent"].includes(k)))selectCourse(query.get("exercise"),query.get("value"));
   }
   setupStudio();
   initializeProject();
@@ -1366,6 +1366,20 @@
   }
   if(hosted)import("/studio-kit.js").then(({mount})=>mount({
     root,query,editor,models,parts,wires,pins,serialize,checked,restore,refresh,fitView,monitorSnapshot,
+    getBook:()=>experiment,saveExperiment,newBookId:projectKey,
+    course:()=>chipLab?.u||window.Academy?.lookup(labId),
+    registerTutor:service=>{labTutor=service},
+    circuitActive:()=>instrumentsRunning,
+    validate:code=>validateCandidate(code,null),
+    async tutorReply(question){
+      if(!assistantProvider)throw Error("在线助教暂不可用。");
+      const context=assistantProviderContext(assistantEditorContext());
+      const payload={question,context};
+      const body=JSON.stringify(payload);
+      if(privateSource(question)||privateSource(body)||new TextEncoder().encode(body).length>384*1024)
+        throw Error("内容可能含敏感信息或过长，已保留在本机。");
+      return (await assistantProvider(payload)).text;
+    },
     camera,world,scene,addModel,addPart,findSpace,withSpec,portKey,joinPins,circuitGraph,
     planFromQuestion,planFromCanvas,planOnCanvas,planWiring,planDevices,followCanvasPins,
     target:()=>target.value,wireSignature:hwSignature,powerSources,dividerNode,espInputAudit,analogPad,classicAdc,classicGpio,oledSetting,askAssistant,askRoutes,askTerminals,

@@ -15,7 +15,8 @@ try{
     return readFile(await file.path(),"utf8");
   };
   await go("/learn");await q(".study-tile").first().waitFor();
-  assert.equal(await q("#main-menu a").count(),9);
+  assert.equal(await q("#main-menu a").count(),10);
+  await q('#main-menu a[href="/knowledge"]').waitFor({state:"attached"});
   const all=await q(".study-tile").count();assert.ok(all>=34);
   await q("#learn [type=search]").fill("I²C");assert.ok(await q(".study-tile").count()>=1);
   await q("#learn [type=search]").fill("奈奎斯特");assert.ok(await q(".study-tile").count()>=1);

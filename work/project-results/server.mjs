@@ -26,7 +26,7 @@ const assistantLocalOnly = process.env.WORKBENCH_ASSISTANT_LOCAL_ONLY === "1";
 const lifespan = 8 * 60 * 60 * 1000;
 const assets = new Map([
   ...[...studioAssets].map(([url,path])=>["/"+url,[path,assetType(url)]]),
-  ...["/","/projects","/explore","/library","/login","/lab","/learn","/team","/profile"].map(path=>[path,["portal.html","text/html; charset=utf-8"]]),
+  ...["/","/projects","/explore","/library","/login","/lab","/learn","/knowledge","/team","/profile"].map(path=>[path,["portal.html","text/html; charset=utf-8"]]),
   ["/admin",["admin.html","text/html; charset=utf-8"]],
   ["/admin.js",["admin.js","text/javascript; charset=utf-8"]],
   ["/admin.css",["admin.css","text/css; charset=utf-8"]],

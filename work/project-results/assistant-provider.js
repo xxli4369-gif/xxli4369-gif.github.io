@@ -128,7 +128,7 @@ async function probe() {
     if (recovery && recovery !== check) delayed = setTimeout(probe, 3000);
   }
 }
-if (root) {
+if (root && !root.querySelector(".xiaoxin-network")) {
   hint.className = "xiaoxin-network";
   hint.hidden = true;
   hint.setAttribute("role", "status");

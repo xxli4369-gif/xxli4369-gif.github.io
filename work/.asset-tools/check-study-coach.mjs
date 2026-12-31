@@ -51,7 +51,10 @@ try{
   const drag=await pet.boundingBox();
   await p.mouse.move(drag.x+25,drag.y+25);await p.mouse.down();
   await p.mouse.move(115,344,{steps:7});await p.mouse.up();
-  assert.ok((await pet.boundingBox()).x<130);
+  // The pinned workspace sidebar is outside the teaching canvas.
+  const inset=(await q(".top").boundingBox()).x;
+  const actual=(await pet.boundingBox()).x;
+  assert.ok(actual>=inset&&actual<Math.max(130,inset+15));
   assert.ok(await q("#learning-chat").isHidden());
   await pet.click();await local.uncheck();await close.click();
   await q(".chip-compare footer button").click();

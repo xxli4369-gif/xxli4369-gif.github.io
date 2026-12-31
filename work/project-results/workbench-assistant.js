@@ -6,7 +6,7 @@
   const assistantUndo = find("[data-assistant-undo]");
   const assistantBackups = new Map();
   const assistantHistory = [];
-  let assistantProvider = null,wireCoach=null;
+  let assistantProvider = null,wireCoach=null,labTutor=null;
   const routeFormat="请按 context.parts 的每个 ref 逐件核对所有必要端点，区分多个同型号模块。已接线按实际画布，不要改接或重复接。仅把待接的每条线写为 connections 数组中的独立字符串，严格使用 #1.D21 → #2.SDA 格式，ref 和引脚名必须逐字匹配，勿添加说明或序号。不要给 NC、可选脚强制配线。缺驱动、限流、电平转换、电源或资料不足时列在 text 中说明，不虚构器件或引脚。";
   function routeSummary(goal=""){
     if(!wireCoach||!parts.size)return null;
@@ -625,6 +625,7 @@
     const specified=parts.size&&wireCoach?.specified(question);
     const review=parts.size&&(specified||intent.wiring||intent.check||intent.inspect||/查看当前画布|自动配线|哪些线/.test(question));
     const auto=review&&(specified||/(?:自动|一键|帮我|帮忙|帮我把.*)(?:接线|配线|布线|补线|连接|接好|接上|连起来|接起来)|补齐.*(?:线|连接)|帮我.*(?:接好|补上|接起来|连起来)/.test(question))&&!/(不要|不用|别|无需|先不).{0,5}(自动|接线|配线|布线|补线|连接)/.test(question);
+    if(!localPreview&&labTutor?.intercept(question,auto))return;
     const action=localPreview?undefined:(review||intent.inventory||intent.env)&&!intent.code?undefined:programIntent(question,context);
     const audit=review&&!localPreview?routeSummary(question):null;
     const currentRequest=()=>previousCode===editor.value&&context?.identity===assistantEditorContext()?.identity&&

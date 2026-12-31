@@ -1,5 +1,7 @@
 // The local tutor uses the same verified plans, signal graph and hardware checks as the editor.
 import {routing} from "./studio-routing.js";
+import {memory} from "./study-data.js";
+import {putDocument} from "./study-library.js";
 export function coachTools(api, ui) {
   const { view, open, close, esc, say, box } = ui,
     host = view("coach"),
@@ -252,7 +254,9 @@ export function coachTools(api, ui) {
           .filter((x) => x.state === "待接")
           .map((x) => x.text)
       : [];
-    const lines = [...new Set([...(r.items || []), ...(r.connections || []), ...missing])];
+    const lesson=api.lessonWiring();
+    const lines = lesson ? (lesson.issue?[lesson.issue]:lesson.pairs.map(pair=>pair.map(p=>parts.get(p.part).label+" · "+p.id).join(" → "))) :
+      [...new Set([...(r.items || []), ...(r.connections || []), ...missing])];
     if (lines.length && !r.connections?.length) issues.add("以下端点与参考方案不一致，请核对自定义设计。");
     return {
       issues: [...issues],
@@ -264,6 +268,7 @@ export function coachTools(api, ui) {
   }
   const historyKey = () => "xinchuang.review.v1." + (api.owner()?.id || "visitor");
   function history() {
+    if(!memory(api.owner()).enabled())return {};
     try {
       return JSON.parse(localStorage.getItem(historyKey())) || {};
     } catch {
@@ -283,7 +288,7 @@ export function coachTools(api, ui) {
       counts = history();
     for (const [n, re] of kinds) if (re.test(all)) counts[n] = (counts[n] || 0) + 1;
     try {
-      localStorage.setItem(historyKey(), JSON.stringify(counts));
+      if(memory(api.owner()).enabled())localStorage.setItem(historyKey(), JSON.stringify(counts));
     } catch {}
     log("诊断 · " + (d.issues.join(" / ") || "未发现已知异常").slice(0, 280));
     output(
@@ -370,7 +375,7 @@ export function coachTools(api, ui) {
   function report() {
     const doc = serialize(),
       d = diagnostic(),
-      u = Academy.lookup(api.query.get("lab"));
+      u = api.course();
     log("采样 · " + d.reading);
     const text = [
       "芯创工坊 · " + doc.name,
@@ -380,6 +385,7 @@ export function coachTools(api, ui) {
       "器件和接线",
       ...[...parts.values()].map((p) => p.id + "　" + p.label),
       ...doc.wires.map((w) => w.join(" ↔ ")),
+      ...(service.notebook?.()||[]),
       "本次操作（最近 80 条）",
       ...entries.map((e) => e.time + "　" + e.line),
       "仿真状态　" + (api.current() ? "当前程序正在运行" : "未运行或版本已更改"),
@@ -390,11 +396,24 @@ export function coachTools(api, ui) {
     output(
       tile(
         "实验报告草稿",
-        '<p>按本次操作和读数整理。补充实验结论后再导出。</p><textarea rows="12" aria-label="编辑实验报告"></textarea><div class="kit-line"><button class="go" data-export-note>导出报告</button><button data-report-help>请小芯分析</button></div>',
+        '<p>按本次操作和读数整理。补充实验结论后再导出。</p><textarea rows="12" aria-label="编辑实验报告"></textarea><div class="kit-line"><button class="go" data-export-note>导出报告</button><button data-archive-report>存入我的知识库</button><button data-report-help>请小芯分析</button></div>',
       ),
     );
     q("textarea").value = text;
     q("[data-export-note]").onclick = () => download(doc.name + "-实验报告.txt", q("textarea").value);
+    q("[data-archive-report]").onclick=async e=>{
+      const text=q("textarea").value.trim(),button=e.currentTarget;
+      if(!text)return say("请先填写报告。");
+      if(text.length>5000000)return say("报告过长，请分段导入。");
+      button.disabled=true;
+      try{
+        const name=doc.name+" · 实验报告";
+        const file=new File([text],name+".txt",{type:"text/plain"});
+        const pages=text.match(/[\s\S]{1,8000}/g).map((s,i)=>({loc:"报告段 "+(i+1),text:s}));
+        await putDocument(api.owner(),{name,type:"实验报告",pages,file});
+        say("已保存到本机知识库，可以按器件或读数查找。");
+      }catch{say("本机保存失败，请导出报告。")}finally{button.disabled=false}
+    };
     q("[data-report-help]").onclick = () =>
       question("请分析以下实验记录，区分观测和推断，指出需要补测的内容。\n" + q("textarea").value.slice(-1400));
   }
@@ -416,7 +435,7 @@ export function coachTools(api, ui) {
   }
   function study() {
     const counts = history(),
-      wrong = units.filter((u) => read(api.owner(), u).wrong),
+      wrong = units.filter((u) => read(api.owner(), u).wrong||read(api.owner(),u).quizWrong?.length),
       done = units.filter((u) => read(api.owner(), u).mastered);
     const cards = kinds.filter(([key]) => counts[key]).sort((a, b) => counts[b[0]] - counts[a[0]]);
     const targets = [
@@ -435,7 +454,7 @@ export function coachTools(api, ui) {
           units.length +
           " 节自测，待复习 " +
           wrong.length +
-          " 节。下方按主动诊断命中次数统计，同一次检查每类最多计一次。</p>" +
+          " 节。"+(memory(api.owner()).enabled()?"下方按诊断命中次数统计，同一次检查每类最多计一次。":"在实验助教中允许本机记忆后，可以统计常见诊断问题。")+"</p>" +
           list(cards.map(([key]) => key + "　" + counts[key] + " 次")),
       ) +
         tile(
@@ -459,5 +478,6 @@ export function coachTools(api, ui) {
       "<p>输入想做的项目选择器件，或用故障诊断检查已有线路。原理与步骤会结合当前代码给出操作建议。</p>",
     ),
   );
-  return { suggest, inspect, lastQuestion,canvas };
+  const service={ suggest, inspect, lastQuestion,canvas,report,log };
+  return service;
 }

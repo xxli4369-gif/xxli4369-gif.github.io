@@ -6,8 +6,12 @@
     "start": "node server.mjs"
   },
   "dependencies": {
+    "@tesseract.js-data/chi_sim": "1.0.0",
     "@tesseract.js-data/eng": "1.0.0",
+    "cfb": "1.2.2",
+    "fflate": "0.8.4",
     "jsqr": "1.4.0",
+    "pdfjs-dist": "5.7.284",
     "peerjs": "1.5.5",
     "qrcode-generator": "2.0.4",
     "tesseract.js": "7.0.0"

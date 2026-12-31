@@ -5,6 +5,35 @@
   let serverRevision=vault?.init.revision||0,saving=null,changeNo=0;
   const fileMode=hosted&&window.Academy?.pages;
   let teamNotes=[],ink=[];
+  // This notebook travels with the project. Never include assistant transcripts or source here.
+  let experiment,labId=query.get("practice")||query.get("lab")||undefined;
+  function readExperiment(value){
+    if(value==null)return;
+    const str=(s,n)=>typeof s==="string"&&s.length<=n;
+    const level=n=>Number.isInteger(n)&&n>=0&&n<=5;
+    const round=n=>Number.isSafeInteger(n)&&n>=1&&n<=1000000;
+    if(value.version!==1||!str(value.id,80)||!/^[a-z0-9-]{5,80}$/i.test(value.id)||
+      !["guide","solo","create","qa","diagnose"].includes(value.mode)||!round(value.round)||!level(value.level)||
+      !str(value.prediction,500)||!str(value.reflection,1000)||!str(value.topic,300)||
+      !Array.isArray(value.events)||value.events.length>60||
+      !value.events.every(e=>round(e?.round)&&e.round<=value.round&&Number.isSafeInteger(e.at)&&e.at>=0&&e.at<8640000000000000&&
+        str(e.kind,24)&&str(e.text,720)&&level(e.level)))throw Error("实验记录格式无效，请核对项目文件。");
+    const {version,id,mode,round:n,level:l,prediction,reflection,topic,events}=value;
+    const test=value.test;
+    if(test!=null&&(!str(test.field,200)||!["=","<","≤",">","≥","包含"].includes(test.op)||!str(test.value,80)))
+      throw Error("实验目标格式无效。");
+    return {version,id,mode,round:n,level:l,prediction,reflection,topic,
+      test:test?{field:test.field,op:test.op,value:test.value}:undefined,
+      assisted:value.assisted===true,
+      events:events.map(({round,at,kind,text,level})=>({round,at,kind,text,level}))};
+  }
+  function saveExperiment(value){
+    experiment=readExperiment(value);
+    // Notebook entries do not consume the circuit's undo stack.
+    if(!editing)return;
+    changes[revision]=JSON.stringify(serialize());
+    scheduleSave();
+  }
   // Pen strokes use circuit coordinates, so zoom, pan, save and undo all agree.
   function readInk(data){
     if(!Array.isArray(data))return [];
@@ -126,7 +155,7 @@
       points:p.model.custom?p.model.contacts.map(([n])=>{const pin=pins.get(portKey(p.id,n));return [pin.x,pin.y];}):undefined
     }));
     return {version:1,nextId,exercise:chipLab?.u.id,courseValue:chipLab?.v,ink:ink.length?ink:undefined,review:teamNotes.length?teamNotes:undefined,name:$("title").value.trim()||"未命名项目",type:projectType,example:presets[projectType].example,input:presets[projectType].input,output:presets[projectType].output,rules:presets[projectType].rules,
-      stage:stageSettings,
+      stage:stageSettings,experiment,labId,stimulus:chipLab?.getStimulus(),
       parts:list,wires:wires.map(pair=>pair.map(p=>p.key)),
       assistantFile:lastAssistantCode?.project===currentKey?lastAssistantCode:undefined,
       custom:[...new Set(list.map(p=>p.key))].filter(k=>k.startsWith("custom-")).map(k=>{
@@ -143,6 +172,9 @@
     check(data?.version===1&&Object.hasOwn(presets,data.type)&&str(data.type,20)&&str(data.name,50));
     check(Array.isArray(data.parts)&&data.parts.length<=250&&Array.isArray(data.wires)&&data.wires.length<=3000);
     check(Array.isArray(data.custom)&&data.custom.length<=250);
+    readExperiment(data.experiment);
+    check(data.labId==null||str(data.labId,100));
+    check(data.stimulus==null||Number.isFinite(data.stimulus));
     const extras=new Map();
     for(const m of data.custom){
       check(str(m.key)&&/^custom-\d+$/.test(m.key)&&str(m.name,60)&&Number.isFinite(m.ratio)&&m.ratio>0&&m.ratio<10000);
@@ -192,6 +224,8 @@
   }
   function restore(data){
     const extras=checked(data);
+    experiment=readExperiment(data.experiment);
+    labId=data.labId||undefined;
     teamNotes=window.Academy?.review(data.review)||[];
     ink=readInk(data.ink);root.dispatchEvent(new Event("studio-ink"));
     stageSettings=data.stage&&typeof data.stage==="object"?data.stage:undefined;
@@ -202,7 +236,9 @@
     firstPin=pinPlacement=activeDraft=null;nextId=1;
     for (const [key,m] of extras) models.set(key,m);
     projectType=data.type;
+    if(projectType==="create"&&!data.exercise&&!chipLab)presets.create=projectPresets().create;
     selectCourse(data.exercise,data.courseValue);
+    chipLab?.setStimulus(data.stimulus);
     if(projectType==="create"&&Object.hasOwn(peripheralExamples,data.example))presets.create=peripheralExamples[data.example]();
     if (projectType==="create"&&data.input) presets.create=createCircuit(data.input,data.output);
     if (projectType==="create"&&data.rules) presets.create=combineCircuits(data.rules);
@@ -258,14 +294,17 @@
   }
   function travel(delta){
     if (!changes[revision+delta]) return;
-    restore(JSON.parse(changes[revision+=delta]));
+    const prior=JSON.parse(changes[revision+=delta]);
+    if(prior.experiment?.id===experiment?.id||!prior.experiment)prior.experiment=experiment;
+    restore(prior);
+    changes[revision]=JSON.stringify(serialize());
     scheduleSave();
   }
   // Pages has no account storage. Keep project data in the tab, never in the URL
   // or history state. Separate visits to the same blank canvas start independently.
   let tabDraft=null;
   function setupTabDraft(){
-    if(!fileMode||owner||["trainer","lab","practice","challenge","exercise","cloud"].some(k=>query.has(k)))return;
+    if(!fileMode||owner||["trainer","cloud"].some(k=>query.has(k)))return;
     const prefix="xc.bench.tab.v1.";
     const status=$("file-status"),indicator=$("save-status"),control=$("tab-draft");
     const setStatus=(short,message)=>{indicator.textContent=short;status.textContent=message};

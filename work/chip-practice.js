@@ -149,7 +149,7 @@ function installCourseModels(){
   }
 }
 function selectCourse(id,value){
-  if(chipLab?.u.id===id&&projectType==="create")return;
+  if(chipLab&&chipLab.u.id===id&&projectType==="create"&&chipLab.v===Academy.practice(chipLab.u,value).value)return;
   if(chipLab){chipLab.dispose();chipLab=null;presets.create=projectPresets().create}
   const u=window.Academy?.lookup(id);
   if(!hosted||!u?.trainer||projectType!=="create")return;
@@ -331,13 +331,16 @@ function selectCourse(id,value){
     preview.issue=wiring(preview);
     return preview;
   }
-  chipLab={u,v,starter,active,compile,flash,update,reply,wiringPlan,dispose(){
+  chipLab={u,v,starter,active,compile,flash,update,reply,wiringPlan,
+    getStimulus:()=>input?Number(input.value):undefined,
+    setStimulus:x=>{if(input)input.value=Number.isFinite(x)?x:stimulus[4]},
+    dispose(){
     strip.remove();guide.remove();editor.removeEventListener("input",edit);
     if(native.length)supportedEnvironments[board]=native;else delete supportedEnvironments[board];
     delete environments.lesson;
   }};
   find(".studio-header").after(strip);root.append(guide);
-  if(input)input.oninput=updateDisplays;
+  if(input)input.oninput=()=>{updateDisplays();markChange()};
   el("[data-manual]").onclick=()=>guide.showModal();
   el("[data-inspect]").onclick=()=>{toggleAssistant(true);askAssistant("请检查我的课程实验，下一步怎么做？")};
   guide.querySelector("[data-copy]").onclick=()=>{

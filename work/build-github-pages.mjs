@@ -58,11 +58,13 @@ async function page(name){
   if(name.endsWith("-workbench.html")&&!html.includes(assistantTag))throw Error("Assistant entry missing in "+name);
   return html.replace('<html lang="zh-CN">','<html lang="zh-CN" data-pages>')
     .replace(assistantTag,()=>'<script type="module" async data-public-assistant>'+assistantSource+'</script>')
-    .replace('src="/study-pages.js"','src="/study-pages.js?v=pcb1"');
+    .replace('src="/study-pages.js"','src="/study-pages.js?v=learn2"')
+    .replace('src="/workspace.js"','src="/workspace.js?v=learn2"')
+    .replace('import("/studio-kit.js")','import("/studio-kit.js?v=learn2")');
 }
 const portal=await page("portal.html");
 await write("index.html",portal);
-for(const route of ["explore","library","projects","login","learn","lab","team","profile"])
+for(const route of ["explore","library","projects","login","learn","knowledge","lab","team","profile"])
   await write(path.join(route,"index.html"),portal);
 
 // Extensionless routes used by the Node server become static directory pages.

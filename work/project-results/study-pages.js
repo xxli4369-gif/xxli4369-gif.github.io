@@ -304,7 +304,9 @@
       const qi=+b.dataset.quiz,item=u.quiz[qi],ok=+b.dataset.extraAnswer===item.correct;
       for(const other of all('[data-extra-answer][data-quiz="'+qi+'"]'))other.className=other===b?(ok?"yes":"no"):"";
       area.querySelector('[data-extra-feedback="'+qi+'"]').textContent=(ok?"正确。":"再想一想。")+item.why;
-      if(ok)save(u,{quizCorrect:[...new Set([...(state(u).quizCorrect||[]),qi])]});
+      const right=new Set(state(u).quizCorrect||[]),wrong=new Set(state(u).quizWrong||[]);
+      if(ok){right.add(qi);wrong.delete(qi)}else{right.delete(qi);wrong.add(qi)}
+      save(u,{quizCorrect:[...right],quizWrong:[...wrong]});
     };
     const note=area.querySelector("textarea"),star=$("#star");
     note.value=record.note||"";note.oninput=()=>{$(".side-note small").textContent=save(u,{note:note.value})?"笔记已保存到本机":"保存失败"};
@@ -373,13 +375,17 @@
       $(".study-stats").after(panel);panel.style.marginBottom="24px";
     }
     $("[data-backup]").disabled=!records.length;
-    $("[data-reset]").disabled=!records.length&&!ranked.length;
+    let hasMemory=false;
+    const memoryKey="xc.tutor.v1."+(account?.id||"visitor");
+    try{hasMemory=!!localStorage.getItem(memoryKey+".allow")}catch{}
+    $("[data-reset]").disabled=!records.length&&!ranked.length&&!hasMemory;
     $("[data-backup]").onclick=()=>download("芯创工坊-学习笔记.txt",records.map(u=>{
-      const d=state(u);return [trackFor(u)?.model,u.title,u.formula,d.note,u.lab,d.sample,d.observation].filter(Boolean).join("\n");
+      const d=state(u);return [trackFor(u)?.model,u.title,u.formula,d.note,u.lab,d.prediction,d.sample,d.observation,d.reviewText].filter(Boolean).join("\n");
     }).join("\n\n"));
     $("[data-reset]").onclick=()=>{
       if(!confirm("清除当前身份在此浏览器的学习笔记、诊断统计、测验和实验记录？此操作无法撤销。"))return;
       localStorage.removeItem("xinchuang.review.v1."+(account?.id||"visitor"));
+      localStorage.removeItem(memoryKey);localStorage.removeItem(memoryKey+".allow");
       for(const u of units)localStorage.removeItem("xinchuang.learn.v1."+(account?.id||"visitor")+"."+u.id);
       profile();
     };
@@ -441,10 +447,22 @@
   }
   function open(){
     const u=lookup(params.get("lesson"));
-    if(page==="learn"&&u)return lesson(u);
+    if(page==="knowledge"){
+      area.replaceChildren();
+      const user=account;
+      import("./study-library.js").then(m=>{if(account===user)return m.libraryPage(area,user)})
+        .catch(()=>notify("未能加载个人资料，请检查本机存储或刷新重试。"));
+      return;
+    }
+    if(page==="learn"){
+      if(u)lesson(u);else catalog(false);
+      import("./study-room.js").then(m=>m.mountRoom(area,account,u,selectedTrack))
+        .catch(e=>{console.error(e);notify("学习任务未能加载，请刷新重试。")});
+      return;
+    }
     if(page==="team")return team();
     if(page==="profile")return profile();
-    catalog(page==="lab");
+    catalog(true);
   }
   ready.then(()=>{
     open();
