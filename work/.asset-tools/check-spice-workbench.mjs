@@ -44,7 +44,9 @@ try{
   await open();await solve();
   assert.match(await lab("[data-warnings]").innerText(),/限流/);
   console.log("LED current, tutor, parameter edits, wire removal and project round trip passed");
-  await go();await example("rc");
+  // Pages intentionally restores the current circuit on a same-URL reload.
+  // Start a new history entry to exercise the empty-canvas examples.
+  await p.goto("about:blank");await go();await example("rc");
   assert.match(await lab("[data-meter]").innerText(),/有效值/);
   await lab("[data-cursor]").fill("250");assert.match(await lab("[data-values]").innerText(),/峰峰/);
   await lab("[data-anchor]").click();await lab("[data-rise]").click();
