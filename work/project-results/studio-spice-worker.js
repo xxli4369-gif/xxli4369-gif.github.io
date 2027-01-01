@@ -36,13 +36,13 @@ self.onmessage=async({data:{deck}})=>{
   let log="";
   try{
     if(typeof deck!=="string"||deck.length>100000||!/^\* XC circuit\n/.test(deck)||
-      deck.trimEnd().split("\n").some(line=>!/^([*]|[RVCLIQDBMF]\d+ |\.(?:end$|model |temp |options |tran |op$|ac ))/.test(line)))throw Error("网表指令格式不受支持。");
+      deck.trimEnd().split("\n").some(line=>!/^([*]|[RVCLIQDBMFEX]\w*\s|\+|\.(?:end$|model\s|subckt\s|ends\s|temp |options |tran |op$|ac ))/i.test(line)))throw Error("网表指令格式不受支持。");
     const append=line=>{log=(log+"\n"+line).slice(-16000)};
     const m=await init({noInitialRun:true,print:append,printErr:append});
     // ngspice checks Linux memory availability even in an Emscripten filesystem.
     m.FS.writeFile("/proc/meminfo","MemTotal: 262144 kB\nMemFree: 131072 kB\nMemAvailable: 131072 kB\nBuffers: 0 kB\nCached: 0 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n");
     const analysis=deck.match(/^\.(op|tran [^\n]+|ac [^\n]+)$/m)?.[1];
-    if(!analysis||!/^(?:op|tran [0-9.e+ -]+|ac dec [0-9.e+ -]+)$/i.test(analysis))throw Error("缺少分析类型。");
+    if(!analysis||!/^(?:op|tran [0-9.e+ -]+(?: uic)?|ac dec [0-9.e+ -]+)$/i.test(analysis))throw Error("缺少分析类型。");
     const input=deck.replace("."+analysis+"\n.end",[".control","set filetype=ascii",analysis,"write /result.raw all",".endc",".end"].join("\n"));
     m.FS.writeFile("/deck.cir",input);
     try{exec(m,["ngspice","-n","-b","/deck.cir"])}catch(e){if(e.status!==0)throw e}

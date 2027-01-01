@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {capture,makeCircuit,si} from "../project-results/studio-spice-core.js";
-import {interpret,answer,decode} from "../project-results/studio-spice-results.js";
+import {interpret,answer,decode,nextState} from "../project-results/studio-spice-results.js";
 const folder=new URL("../project-results/",import.meta.url);
 const worker=readFileSync(new URL("studio-spice-worker.js",folder),"utf8")
   .replace("./studio-assets/ngspice-46.js",new URL("node_modules/@o.z/ngspice-wasm/ngspice.js",folder).href);
@@ -89,6 +89,25 @@ assert.throws(()=>circuit([source,["unknown",{1:"in",2:"g"}]]),/暂无/);
 assert.throws(()=>circuit([source,r("x","y",1000)]),/隔离/);
 assert.throws(()=>circuit([source,[...meter,{mode:"ohms"}]]),/断电/);
 assert.throws(()=>circuit([["spice-supply",{"+ 正极":"g","− 负极":"g"}]]),/短接/);
+let live={timeUs:0,memory:new Map(),pullups:new Set()};
+const feedback=["esp",{"GND-R":"g",D18:"in",D34:"out"}];
+async function advance(parts,ms,gate){
+  const opts={mode:"tran",live,ms,outputs:{D18:{level:gate}}};
+  const plan=circuit(parts,opts);
+  const sample=await simulate(parts,opts);
+  live.memory=nextState(plan,result);live.timeUs+=ms*1000;
+  return sample.rows.find(r=>r.pad==="D34")?.voltage.y.at(-1);
+}
+const rc=[feedback,top,cap];
+near(await advance(rc,.5,1),3.3*(1-Math.exp(-.5/1.025)),.003);
+near(await advance(rc,.5,1),3.3*(1-Math.exp(-1/1.025)),.003);
+near(await advance(rc,.5,0),3.3*(1-Math.exp(-1/1.025))*Math.exp(-.5/1.025),.003);
+near(await advance([feedback,top,bottom],1,1),3.3*2000/3025,.001);
+near(await advance([feedback,top,bottom],1,0),0,.001);
+live.memory.clear();
+const coil=[feedback,top,["inductor",{1:"out",2:"g"},{value:100,esr:0}]];
+await advance(coil,.1,1);const current=live.memory.get("p2");near(current,3.3/1025*(1-Math.exp(-1.025)),.00001);
+await advance(coil,.1,0);near(live.memory.get("p2"),current*Math.exp(-1.025),.00001);
 await self.onmessage({data:{deck:"* XC circuit\n.control\n.endc\n.end"}});
 assert.match(result.error,/格式/);
 console.log(tests,"ngspice simulations and protection checks passed");

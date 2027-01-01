@@ -3,8 +3,9 @@
 const has=(keys,k)=>keys.split(" ").includes(k);
 const regulators={ams33:3.3,ams50:5,lm7805:5,lm7809:9,lm7812:12,ld1117:3.3,ht7333:3.3};
 const fixed={resistor220:220,resistor10k:10000,speaker8:8,dupont:.02};
-const diodes="1n4148 1n4001 1n4007 fr107 1n5819 ss14 ss34 1n4733 smbj bpw34";
-const transistors="2n3904 2n2222 s8050 bc547 c1815 2n3906 s8550 bc557";
+import {modelCard,official} from "./studio-spice-models.js";
+const diodes="1n4148 1n4001 1n4007 fr107 1n5819 ss14 ss34 1n4733 smbj bpw34 1n4001rl 1n4005 1n4148wt 1n914 1n5817 1n5818 ss16 ss32 ss36";
+const transistors="2n3904 2n2222 s8050 bc547 c1815 2n3906 s8550 bc557 bc547b mmbt3904 mmbt3906 tip122 tip127";
 const mosfets="2n7000 2n7002 bss138 ao3400 irfz44 irlz44 irf520 irf540 ao3401 irf9540 si2301";
 const ledVF={redled:2,greenled:2.2,blueled:3.1,yellowled:2,"white-led":3.15,orangeled:2.05,uvled:3.4,amberled:2.05,pinkled:3,iceled:3,"ir-led":1.35};
 export const types={R:"电阻 Ω",C:"电容 μF",L:"电感 mH",V:"直流电源 V",I:"电子负载 mA",wave:"信号源 V",D:"硅二极管",ports:"多引脚独立等效"};
@@ -115,6 +116,26 @@ export function capture(api,settings={}){
 export function stamp(parts){
   return JSON.stringify(parts.map(p=>[p.id,p.key,p.wired,p.type,p.values,p.mode,p.shape,p.first,p.last,Object.entries(p.outputs).map(([pad,s])=>[pad,s.epoch??s])]));
 }
+function timedWave(live,ms,hz,low,high,shape,duty){
+  const start=live.timeUs/1e6,end=ms/1000,phase=start*hz%1;
+  if(shape==="sine")return "SIN("+[(low+high)/2,(high-low)/2,hz,0,0,phase*360].join(" ")+")";
+  if(hz*end>100)throw Error("联仿时段包含过多波形，请缩短程序延时或降低信号频率。");
+  const rise=Math.min(1e-8*hz,.0001);
+  const points=shape==="triangle"?[[0,low],[.5,high],[1,low]]:
+    shape==="sawtooth"?[[0,low],[1-rise,high],[1,low]]:
+    [[0,high],[duty-rise,high],[duty,low],[1-rise,low],[1,high]];
+  function value(f){
+    const x=f%1,i=points.findIndex(([p])=>p>x);
+    if(i<1)return points[0][1];
+    const [a,y]=points[i-1],[b,z]=points[i];return y+(z-y)*(x-a)/(b-a);
+  }
+  const pairs=[0,value(phase)];
+  for(let n=0;n<=Math.ceil(end*hz);n++)for(const [pos,v] of points.slice(1)){
+    const t=(n+pos-phase)/hz;
+    if(t>1e-15&&t<end-1e-15)pairs.push(t,v);
+  }
+  pairs.push(end,value(phase+end*hz));return "PWL("+pairs.join(" ")+")";
+}
 export function makeCircuit(parts,opts={}){
   const mode=opts.mode||"op",ms=Number(opts.ms??10),temp=Number(opts.temp??27),low=Number(opts.low??10),high=Number(opts.high??1e6);
   if(!(temp>=-55&&temp<=150)||mode==="tran"&&!(ms>=.001&&ms<=10000)||mode==="ac"&&!(low>=.01&&low<high&&high<=1e9))throw Error("检查时长、温度或频率上下限。");
@@ -127,7 +148,17 @@ export function makeCircuit(parts,opts={}){
   const pos=active.find(p=>p.id===opts.excite&&isSource(p))||active.find(p=>p.type==="wave")||active.find(p=>p.type==="V")||active.find(isSource);
   const ref=pos?.type==="ports"?pos.pins.find(([s])=>s===pos.common)?.[1]:pos?ground(pos):active.find(p=>p.type==="dmm")?.pins.find(([pin])=>pin==="COM")?.[1];
   if(!ref)throw Error("未找到参考地。接入直流电源、信号发生器，或在断电电路接上万用表测电阻。");
-  const map=new Map([[ref,"0"]]);
+  const map=new Map([[ref,"0"]]),vendor=new Map(),provenance=[],storage=[];
+  const live=opts.live;
+  // Independent capacitor voltages and inductor currents survive MCU time slices.
+  function reactive(type,a,b,value,id,current){
+    let ic="";
+    if(live){
+      storage.push({id,type,a,b,current});
+      ic=" IC="+spiceValue(live.memory.get(id)??0);
+    }
+    line(type,a,b,value+ic);
+  }
   let seq=0;
   const tag=()=>++seq;
   const internal=()=>"s"+tag();
@@ -158,9 +189,9 @@ export function makeCircuit(parts,opts={}){
       const absent=pins.filter(pin=>!used(pin));
       if(absent.length)blocking.push(label+" 缺少连接 "+absent.join("、"));
     };
-    const source=(a,b,dc,res,wave,desc,ac=false,kind="source")=>{
+    const source=(a,b,dc,res,wave,desc,ac=false,kind="source",pad)=>{
       if(a===b){blocking.push(desc+" 正负端短接，断电后请先分开节点。");return}
-      const tap=put(a,b,desc,p,kind,{rating:kind==="gpio" ? .02 :v.maxAmps||2});
+      const tap=put(a,b,desc,p,kind,{rating:kind==="gpio" ? .02 :v.maxAmps||2,pad});
       const output=res?internal():tap;
       if(res)resistor(tap,output,res);
       const transient=wave||(opts.step&&mode==="tran"?"PULSE(0 "+dc+" 0 1n 1n "+(ms/500)+" "+(ms/250)+")":"");
@@ -185,7 +216,7 @@ export function makeCircuit(parts,opts={}){
         else{
           const t=put(a,g,desc,p,role);
           if(role==="R")resistor(t,g,v[field]);
-          if(role==="C"){line("C",t,g,spiceValue(v[field]*1e-12));resistor(t,g,1e12)}
+          if(role==="C"){reactive("C",t,g,spiceValue(v[field]*1e-12),id+":"+field);resistor(t,g,1e12)}
           if(role==="I"){
             const V=n=>n==="0"?"0":"v("+n+")";
             line("B",t,g,"i="+spiceValue(v[field]/1000)+"*max(0,min(1,("+V(t)+"-"+V(g)+")/0.5))");
@@ -206,8 +237,12 @@ export function makeCircuit(parts,opts={}){
         if([cfg.supply,cfg.gnd,"VIN","GND-L","GND-R"].includes(pin))continue;
         const out=p.outputs[pin],a=net(pin);
         if(!out){
-          resistor(a,g,1e8);island(a,g);warnings.push(label+" · "+pin+" 无运行中的输出，按高阻输入处理。");
-          meters.push({owner:id,label:label+" · "+pin,a,b:g,gpio:true,rail});continue;
+          resistor(a,g,1e8);island(a,g);
+          if(live?.pullups.has(pin)){
+            if(pin==="VP"||pin==="VN"||/^D3[45]$/.test(pin))throw Error(pin+" 没有内置上拉，请接入外部上拉电阻。");
+            const up=internal();line("V",up,g,"3.3");resistor(up,a,45000);
+          }else if(!live)warnings.push(label+" · "+pin+" 无运行中的输出，按高阻输入处理。");
+          meters.push({owner:id,pad:pin,label:label+" · "+pin,a,b:g,gpio:true,rail});continue;
         }
         const duty=out.level,T=1/(out.hz||1000);
         if(!(duty>=0&&duty<=1&&T>0&&Number.isFinite(T)))throw Error(label+" · "+pin+" 输出超出有效范围。");
@@ -227,9 +262,10 @@ export function makeCircuit(parts,opts={}){
           if(mode==="tran"&&ms/1000/T>100)blocking.push(label+" · "+pin+" 超过 100 周期，请缩短观察时长。");
           warnings.push(mode==="tran"?(out.hz?"按输出频率回放 PWM。":"未指定 PWM 频率，按 1 kHz 估算。"):"PWM 按平均电压分析，非线性负载请使用瞬态分析。");
         }
-        source(a,g,rail*duty,25,wave,label+" · "+pin,ac,"gpio");ac=false;
+        if(live&&wave)wave=timedWave(live,ms,1/T,0,rail,"square",duty);
+        source(a,g,rail*duty,25,wave,label+" · "+pin,ac,"gpio",pin);ac=false;
       }
-      warnings.push(label+" 使用 "+rail+" V 供电及运行输出快照，GPIO 输出阻抗按 25 Ω 估算。未模拟处理器内部、端口弱上拉或总线协议。");continue;
+      if(!live)warnings.push(label+" 使用 "+rail+" V 供电及运行输出快照，GPIO 输出阻抗按 25 Ω 估算。未模拟处理器内部、端口弱上拉或总线协议。");continue;
     }
     if(type==="probe"){
       const pad=key==="course-rx"?"RX":"IN";requirePins(pad,"GND");
@@ -278,7 +314,7 @@ export function makeCircuit(parts,opts={}){
         const a=net(positive),b=net(negative);
         meters.push({owner:id,a,b,label:label+" · "+name,logical});
         resistor(a,b,type==="scope"?1e6:1e7);island(a,b);
-        if(type==="scope")line("C",a,b,"15p");
+        if(type==="scope")reactive("C",a,b,"15p",id+":"+positive);
       };
       if(type==="scope"){
         probe("CH1","GND1","CH1");probe("CH2","GND2","CH2");
@@ -300,8 +336,26 @@ export function makeCircuit(parts,opts={}){
       }
       continue;
     }
+    const spec=!p.custom&&official(key);
+    if(spec&&opts.library?.loaded.has(key)){
+      const card=modelCard(key,temp);
+      vendor.set(key,card.definition);
+      const pads=type==="D"?["A","K"]:type==="Q"?["C","B","E"]:["D","G","S"];
+      requirePins(...pads);
+      const nodes=pads.map(net),end=nodes.at(-1);
+      if(nodes.length===3)island(nodes[1],end);
+      nodes[0]=put(nodes[0],end,label,p,type);
+      body.push(card.element+tag()+" "+nodes.join(" ")+" "+card.name);
+      provenance.push(label+" · onsemi "+spec.name+" · "+spec.card+" · "+spec.hash.slice(0,10));
+      continue;
+    }
+    if(spec){
+      const detail=opts.library?.errors.get(key);
+      if(key==="tip122"||key==="tip127")throw Error(label+" 需要达林顿原厂子电路。"+(detail||"请启用原厂模型。"));
+      warnings.push(label+" 使用通用模型。"+(detail||""));
+    }
     if(type==="Q"||type==="M"){
-      const isQ=type==="Q",pnp=has("2n3906 s8550 bc557 ao3401 irf9540 si2301",key);
+      const isQ=type==="Q",pnp=has("2n3906 mmbt3906 s8550 bc557 ao3401 irf9540 si2301",key);
       const pins=isQ?["C","B","E"]:["D","G","S"];requirePins(...pins);
       const [a,b,c]=pins.map(net);
       const t=put(a,c,label,p,type);island(b,c);
@@ -374,6 +428,7 @@ export function makeCircuit(parts,opts={}){
           wave="PULSE("+[L,H,0,T*rise,T*fall,T*width,T].map(spiceValue).join(" ")+")";
         }
         if(mode==="tran"&&v.hz*ms/1000>100)blocking.push(label+" 超过 100 周期，请缩短观察时长。");
+        else if(live)wave=timedWave(live,ms,v.hz,L,H,p.shape,v.duty/100);
       }
       source(a,b,dc,type==="wave"?50:v.esr,wave,label,p===pos);
       continue;
@@ -386,7 +441,7 @@ export function makeCircuit(parts,opts={}){
     else if(type==="C"||type==="L"){
       const m=v.esr?internal():t;
       if(v.esr)resistor(t,m,v.esr);
-      line(type,m,b,spiceValue(v.value*(type==="C"?1e-6:.001)));
+      reactive(type,m,b,spiceValue(v.value*(type==="C"?1e-6:.001)),id,channels.at(-1).current);
     }else if(type==="I"){
       const voltage=n=>n==="0"?"0":"v("+n+")";
       line("B",t,b,"i="+spiceValue(v.value/1000)+"*max(0,min(1,("+voltage(t)+"-"+voltage(b)+")/0.5))");
@@ -400,7 +455,7 @@ export function makeCircuit(parts,opts={}){
   }
   if(blocking.length)throw Error([...new Set(blocking)].join("\n"));
   if(channels.length+meters.length>300||names.size>360)throw Error("测量节点过多，请分段分析。");
-  if(!sources.length&&!meters.some(m=>m.ohms))throw Error("缺少有效电源，请将电源正负极接到电路。");
+  if(!live&&!sources.length&&!meters.some(m=>m.ohms))throw Error("缺少有效电源，请将电源正负极接到电路。");
   if(!channels.length&&!meters.length)throw Error("未发现可以测量的支路。");
   for(const c of channels.filter(c=>c.kind==="ammeter")){
     if(sources.some(s=>s.a===c.a&&s.b===c.b||s.a===c.b&&s.b===c.a))throw Error(c.label+" 电流档跨接电源，请断电后把表串入负载支路。");
@@ -423,7 +478,8 @@ export function makeCircuit(parts,opts={}){
   const missing=[...names].filter(([n])=>!joined.has(n));
   if(missing.length)throw Error("存在与参考地隔离的电路，请检查回路。"+missing[0][1]);
   if(mode==="ac"&&!sources.some(s=>s.ac))throw Error("请选择交流激励源。");
-  const analysis=mode==="op"?".op":mode==="ac"?".ac dec 36 "+low+" "+high:".tran "+ms/1000000+" "+ms/1000+" 0 "+ms/1000000;
-  const deck=["* XC circuit",...body,...[...models].map(([name,m])=>".model "+name+" "+m),".temp "+temp,".options reltol=0.0001",analysis,".end",""].join("\n");
-  return {mode,temp,deck,channels,meters,ports:[...ports],names:[...names],warnings:[...new Set(warnings)],sources};
+  const stride=ms/(live?32000:1000000);
+  const analysis=mode==="op"?".op":mode==="ac"?".ac dec 36 "+low+" "+high:".tran "+stride+" "+ms/1000+" 0 "+stride+(live?" uic":"");
+  const deck=["* XC circuit",...body,...vendor.values(),...[...models].map(([name,m])=>".model "+name+" "+m),".temp "+temp,".options reltol=0.0001",analysis,".end",""].join("\n");
+  return {mode,temp,deck,channels,meters,ports:[...ports],names:[...names],warnings:[...new Set(warnings)],sources,provenance,storage};
 }

@@ -29,6 +29,17 @@ export function period(signal,x){
   const edges=crossings(signal,x);
   return edges.length>1?(edges.at(-1).time-edges[0].time)/(edges.length-1):null;
 }
+export function nextState(plan,raw){
+  const index=new Map(raw.names.map((n,i)=>[n,i]));
+  const end=key=>key==="v(0)"?0:raw.data[index.get(key)]?.at(-1);
+  const memory=new Map();
+  for(const {type,id,a,b,current} of plan.storage){
+    const state=type==="C"?end("v("+a+")")-end("v("+b+")"):end(current);
+    if(!Number.isFinite(state))throw Error("无法延续 "+id+" 的储能状态。");
+    memory.set(id,state);
+  }
+  return memory;
+}
 export function interpret(plan,raw,threshold=1.65){
   const {names,data,imag,count}=raw,ac=plan.mode==="ac",x=plan.mode==="op"?[0]:data[0];
   if(!count||plan.mode==="tran"&&x.at(-1)<Number(plan.deck.match(/^\.tran \S+ (\S+)/m)?.[1])*.999)throw Error("仿真提前中止，请检查电路稳定性。");
@@ -157,6 +168,6 @@ export function answer(plan,r,question="",cursor=0){
     return row.label+"　"+[reading(row.voltage),row.amps&&reading(row.amps),row.power&&pretty(row.power.mean,"W")].filter(Boolean).join(" · ");
   });
   return ["ngspice 46 · "+(r.ac?"交流小信号，首点 "+pretty(r.x[0],"Hz")+"，1 V 激励":plan.mode==="tran"?"瞬态，电压和电流为有效值，功率为时段平均值":"直流工作点"),
-    ...r.alerts,...tips,...details,!details.length?"没有匹配的已测支路。":"",!r.ac?"负功率表示该端口向外供能。":"",...plan.warnings.slice(0,4),
+    ...r.alerts,...tips,...details,!details.length?"没有匹配的已测支路。":"",!r.ac?"负功率表示该端口向外供能。":"",...plan.provenance.map(name=>"原厂模型 · "+name),...plan.warnings.slice(0,4),
     "仅适用于本次接线、设定参数和等效模型。"].filter(Boolean).join("\n");
 }

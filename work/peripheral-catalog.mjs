@@ -295,6 +295,8 @@ export function createPeripherals(layouts=frontLayouts) {
   card("crystal","无源石英晶振","X1 X2","晶体 时钟",{specs:["32.768 kHz","4 MHz","8 MHz","12 MHz","16 MHz","20 MHz","24 MHz","25 MHz","26 MHz","40 MHz"]});
   group("晶体管与二极管","基础元件 半导体");
   batch("A K","1n4007~1N4007 整流二极管|1n4001~1N4001 整流二极管|1n4148~1N4148 开关二极管|1n5819~1N5819 肖特基二极管|ss14~SS14 肖特基二极管|ss34~SS34 肖特基二极管|fr107~FR107 快恢复二极管|1n4733~1N4733A 5.1 V 稳压二极管|smbj~SMBJ5.0A TVS 二极管|bpw34~BPW34 光电二极管","二极管");
+  batch("A K","1n4001rl~1N4001RL 整流二极管|1n4005~1N4005 整流二极管|1n4148wt~1N4148WT 开关二极管|1n914~1N914 开关二极管|1n5817~1N5817 肖特基二极管|1n5818~1N5818 肖特基二极管|ss16~SS16 肖特基二极管|ss32~SS32 肖特基二极管|ss36~SS36 肖特基二极管","onsemi SPICE 二极管");
+  batch("B C E","bc547b~BC547B NPN 三极管|mmbt3904~MMBT3904 NPN 三极管|mmbt3906~MMBT3906 PNP 三极管","onsemi SPICE BJT");
   card("bridge","MB6S 整流桥","AC1 AC2 + -","桥堆");
   batch("B C E","2n3904~2N3904 三极管|2n2222~2N2222A NPN 三极管|s8050~S8050 NPN 三极管|bc547~BC547 NPN 三极管|c1815~2SC1815 NPN 三极管|tip122~TIP122 达林顿管","NPN 双极型晶体管 BJT");
   batch("B C E","2n3906~2N3906 PNP 三极管|s8550~S8550 PNP 三极管|bc557~BC557 PNP 三极管|tip127~TIP127 达林顿管","PNP 双极型晶体管 BJT");

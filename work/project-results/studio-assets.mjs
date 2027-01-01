@@ -4,6 +4,7 @@ export const studioAssets = new Map([
     "studio-kit.js",
     "studio-spice.js",
     "studio-spice-core.js",
+    "studio-spice-models.js",
     "studio-spice-results.js",
     "studio-spice-worker.js",
     "studio-spice.css",

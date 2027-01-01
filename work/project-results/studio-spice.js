@@ -1,4 +1,5 @@
 import {capture,stamp,makeCircuit,types,roles} from "./studio-spice-core.js";
+import {official,loadModel,prepare} from "./studio-spice-models.js";
 import {interpret,answer,pretty,decode,crossings,period} from "./studio-spice-results.js";
 
 function saveFile(name,text){
@@ -36,6 +37,8 @@ export function mountSpice(api,ui){
         <label>温度 °C<input name="temp" required type="number" min="-55" max="150" value="27" step="any"></label>
         <label>逻辑阈值 V<input name="threshold" required type="number" min="-100" max="100" value="1.65" step="any"></label>
       </div>
+      <label data-source-mode>原厂模型策略<select name="policy"><option value="auto">优先使用原厂模型</option><option value="required">已匹配型号必须用原厂模型</option><option value="generic">只用通用参数</option></select></label>
+      <small data-vendor-note>仅匹配确切型号。首次分析会从 onsemi 下载对应文件并在本机校验。其余器件仍用各自等效模型。</small>
       <button data-solve type="submit">运行分析</button>
       <button data-stop type="button" hidden>取消求解</button>
       </form>
@@ -101,7 +104,7 @@ export function mountSpice(api,ui){
     token++;if(job){job.terminate();job=null}busy(false);
   }
   q("[data-stop]").onclick=()=>{stop();invalidate("求解已取消。")};
-  box.onclose=()=>{if(job){stop();invalidate("求解已取消。")}};
+  box.onclose=()=>{if(job||q("[data-solve]").hidden){stop();invalidate("求解已取消。")}};
   q("[data-close]").onclick=()=>box.close();
   box.onkeydown=e=>e.stopPropagation();
   function add(key){
@@ -135,15 +138,33 @@ export function mountSpice(api,ui){
     for(const el of form.elements)if(el.name){
       const val=panel[el.name];
       if(el.type==="checkbox")el.checked=!!val;
-      else if(el.name!=="excite")el.value=val??(el.name==="mode"?"op":el.defaultValue);
+      else if(el.name!=="excite")el.value=val??(el.name==="mode"?"op":el.name==="policy"?"auto":el.defaultValue);
     }
     showMode();q("[data-examples]").hidden=!!all.length||!!api.course();
+    q("[data-source-mode]").hidden=q("[data-vendor-note]").hidden=!all.some(p=>official(p.key)&&!p.custom);
     const container=q("[data-models]");container.replaceChildren();
     if(!all.length)container.textContent="画布还是空的";
     for(const p of all){
       const entry=create("details","sp-part"),config=settings()[p.id]||{};
       entry.dataset.spiceId=p.id;
       entry.innerHTML="<summary>"+esc(p.label)+"<small>"+esc(p.wired.length?p.title:"未接线")+"</small></summary>";
+      const vendor=!p.custom&&official(p.key);
+      if(vendor){
+        const link=create("a","","onsemi · "+vendor.name+" ↗");
+        link.href=vendor.url;link.target="_blank";link.rel="noopener noreferrer";
+        const label=create("label","","载入同版本原厂 .LIB");
+        const file=document.createElement("input");file.type="file";file.accept=".lib,.txt";
+        file.onchange=async()=>{
+          if(!file.files.length)return;
+          try{
+            if(file.files[0].size>65536)throw Error("请选择对应的 .LIB 文件。");
+            await loadModel(p.key,file.files[0]);
+            invalidate(vendor.name+" 原厂文件校验通过，请运行分析。");
+          }catch(e){status(e.message,true)}
+          file.value="";
+        };
+        label.append(file);entry.append(link,label,create("small","","版本 "+vendor.hash.slice(0,10)+" · 原厂模型生效时，通用模型参数不参与求解。"));
+      }
       const change=(name,value,rebuild=false)=>{
         const obj=settings()[p.id]={...(name==="eq"?{}:settings()[p.id]),key:p.key,[name]:value};
         if(!obj.eq)delete obj.eq;invalidate();api.markChange();
@@ -280,6 +301,8 @@ export function mountSpice(api,ui){
     q("[data-output]").hidden=false;q("[data-help]").hidden=true;q("[data-plot]").hidden=plan.mode==="op";
     q("[data-count]").textContent=r.x.length+" 个采样点";
     const warn=q("[data-warnings]");warn.replaceChildren();
+    for(const model of plan.provenance)warn.append(create("p","","原厂模型已采用 · "+esc(model)));
+    for(const text of plan.warnings.filter(s=>s.includes("使用通用模型")))warn.append(create("p","sp-alert",esc(text)));
     for(const message of r.alerts)warn.append(create("p","sp-alert",esc(message)));
     if(plan.warnings.length){
       const d=create("details","","<summary>模型假设与范围 · "+plan.warnings.length+"</summary>");
@@ -324,7 +347,7 @@ export function mountSpice(api,ui){
     for(let i=0;i<r.x.length;i++)rows.push([r.x[i],...cols.map(([,values])=>values[i])].join(","));
     saveFile("xc-measurements.csv","\ufeff"+rows.join("\r\n"));
   };
-  function solve(){
+  async function solve(){
     stop();
     const invalid=q("[data-models] input:invalid");
     if(invalid){invalid.closest("details").open=true;invalid.reportValidity();return}
@@ -335,7 +358,13 @@ export function mountSpice(api,ui){
       stop();lastProblem=message;problemKey=key;status(message,true);
     }
     try{
-      const opts=readOptions(),plan=makeCircuit(snap(),opts);busy(true);
+      const opts=readOptions(),snapshot=snap();busy(true);
+      if(opts.policy!=="generic"&&snapshot.some(p=>p.wired.length&&!p.custom&&official(p.key)))status("正在核验原厂模型…");
+      const library=await prepare(snapshot,opts.policy);
+      if(ticket!==token)return;
+      if(signature()!==key)return failed("电路发生变化，请重新分析。");
+      const plan=makeCircuit(snapshot,{...opts,library});
+      status("正在本机求解…");
       job=new Worker(new URL("./studio-spice-worker.js",import.meta.url),{type:"module"});
       setTimeout(()=>failed("超过 20 秒，已停止分析。请降低频率、缩短时长或分开测试。"),20000);
       job.onerror=()=>failed("求解器未加载。请检查网络及浏览器 WebAssembly 支持，重新载入后再试。");
@@ -346,7 +375,7 @@ export function mountSpice(api,ui){
         try{
           const r=interpret(plan,data,opts.threshold);
           result={key,plan,r};render();
-          status(modes[plan.mode]+" · 已求解 · "+opts.temp+" °C"+(r.alerts.length?" · "+r.alerts.length+" 项提醒":""));
+          status(modes[plan.mode]+" · 已求解 · "+opts.temp+" °C"+(plan.provenance.length?" · "+plan.provenance.length+" 个器件使用原厂模型":"")+(r.alerts.length?" · "+r.alerts.length+" 项提醒":""));
           q("main").scrollTop=0;
           if(box.clientWidth<700)q("main").scrollIntoView({block:"start"});
           stop();

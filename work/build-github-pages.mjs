@@ -33,7 +33,7 @@ await mkdir(output, { recursive: true });
 async function copy(relative, destination = relative) {
   const target = path.join(output, destination);
   await mkdir(path.dirname(target), { recursive: true });
-  if(/^(?:study-[a-z-]+|studio-(?:kit|coach|tutor|spice))\.js$/.test(relative)){
+  if(/^(?:study-[a-z-]+|studio-(?:kit|coach|tutor|spice(?:-[a-z]+)?))\.js$/.test(relative)){
     await writeFile(target,versionLessons(await readFile(path.join(results,relative),"utf8")));
   }else await copyFile(path.join(results, relative), target);
 }
