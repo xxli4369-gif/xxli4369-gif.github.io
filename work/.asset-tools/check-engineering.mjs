@@ -42,4 +42,8 @@ assert.deepEqual(unsupportedFacts("GPIO40 接 5 V","GPIO4 接 3.3 V"),["GPIO40",
 assert.equal(resolveInput(Academy.lookup("led"),"电阻 0.33 千欧姆，电流是多少？").value,330);
 assert.equal(resolveInput(Academy.lookup("adc"),"输入 1650 mV，结果多少？").reading,"2048 / 4095");
 assert.equal(resolveInput(Academy.lookup("adc"),"输入 3.3 V 或 1 V 结果呢？"),undefined);
+assert.ok(conflictsWithReading("3.3 V 分压，预期 1.65 V，所以结果是 2.1 V。","1.65 V"));
+assert.deepEqual(unsupportedFacts("I2C2 在 ADC1 使用 100 nF。","I2C1 ADC1 0.1 微法"),["I2C2"]);
+assert.deepEqual(unsupportedFacts("10 毫欧，1 GHz，12 微秒。","10 mΩ 1000 MHz 12 us"),[]);
+assert.equal(resolveInput(Academy.lookup("pcb-rc"),"电容换成 0.1 uF 会怎样？").reading,"1.00 ms");
 console.log({bench,rows,constantAnswersRejected:bench});

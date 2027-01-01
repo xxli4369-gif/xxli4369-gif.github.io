@@ -6,7 +6,7 @@
 const A=window.Academy;
 const examples={
   led:"1300.0 / x",button:"x",divider:"33.0 / (x + 10)",
-  adc:"round(x / 3.3 * 4095)",pwm:"round(x * 255 / 100)",
+  adc:"round(x / 3.3 * 4095 + 0.000000001)",pwm:"round(x * 255 / 100)",
   i2c:"9000.0 / x",weather:"60.0 / x",servo:"floor(x * 180 / 4095)",
   motor:"5.0 * x / 100",step:"1.8 * x",ble:"x / 10",wifi:"100 * x / 255",
   rover:"x / 0.16",pump:"x - 30",
@@ -45,10 +45,32 @@ const examples={
 };
 const spi=new Set(["spi-bus","pcb-spi","mcu-memory","mcu-dma","sampling-aliasing","digital-filter"]);
 const serial=new Set(["ble","wifi","uart-frame","pcb-uart","mcu-serial","pcb-debug","mcu-irq","mcu-first","timer-interrupt","mcu-blink","mcu-millis"]);
+// The electronics experiment and the older formula exercise are separate modes.
+const rigs={
+  light:"led pcb-led pcb-connector pwm wifi mcu-blink mcu-millis timer-interrupt pcb-debug",
+  switch:"button pcb-switch mcu-first mcu-states mcu-irq pcb-project",
+  divider:"divider series-parallel mcu-power pcb-divider",
+  channel:"adc pcb-adc sensor-calibration mcu-if mcu-port",
+  passive:"pcb-loop pcb-power diode-basics pcb-protection",
+  storage:"rc-time-constant pcb-rc pcb-minimum pcb-assembly pcb-i2c",
+  power:"ohm-power mosfet-thermal pcb-driver ldo-thermal pcb-ldo buck-duty battery-internal-resistance bjt-switch",
+  motion:"servo step motor rover pump gear-ratio",
+  bus:"i2c weather ble uart-frame pcb-uart mcu-serial spi-bus pcb-spi",
+  amplifier:"opamp-feedback pcb-opamp",
+  control:"error-budget digital-filter pid-basics sampling-aliasing mcu-dma mcu-rtos mcu-watchdog mcu-memory",
+  rotation:"rotor-thrust rotor-vector rotor-moment rotor-response",
+  digital:"binary-complement mcu-register mcu-boards",
+  test:"pcb-ratings pcb-budget pcb-decouple pcb-inductor pcb-can pcb-erc pcb-schematic pcb-trace pcb-startup",
+  crystal:"pcb-pinout",
+  layout:"pcb-footprint pcb-holes pcb-bom pcb-library pcb-placement pcb-layers pcb-return pcb-pair pcb-drc pcb-rf pcb-files pcb-cam pcb-dfm"
+};
+const circuit=new Map(Object.entries(rigs).flatMap(([group,ids])=>ids.split(" ").map(id=>[id,group])));
+const combined=new Set(["control","rotation","digital","crystal","layout"]);
 for(const [id,formula] of Object.entries(examples)){
   const u=A.lookup(id);
   if(!u||u.trainer)continue;
-  u.bench={formula,bus:spi.has(id)?"spi":serial.has(id)?"uart":"i2c"};
+  const rig=circuit.get(id);
+  u.bench={formula,rig,combined:combined.has(rig),bus:spi.has(id)?"spi":serial.has(id)?"uart":"i2c"};
 }
 A.hasExercise=u=>!!(u?.trainer||u?.bench);
 A.exerciseValue=(u,value)=>{

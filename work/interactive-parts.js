@@ -127,7 +127,7 @@
     part.feedback.dataset.live = String(live);
   }
 
-  function circuitGraph() {
+  function circuitGraph(ignorePressed=false) {
     const parents = new Map([...pins.keys()].map((key) => [key,key]));
     function group(key) {
       if (!parents.has(key)) return null;
@@ -151,7 +151,7 @@
       }
       if (part.model.key==="button6") {
         join(port("A1"),port("A2"));join(port("B1"),port("B2"));
-        if(part.level) join(port("A1"),port("B1"));
+        if(part.level&&!ignorePressed) join(port("A1"),port("B1"));
       }
       const ec=part.model.electrical;
       if(ec?.cpu){

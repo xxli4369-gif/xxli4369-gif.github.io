@@ -41,7 +41,9 @@ try{
       return [u.id,{path:Academy.exercise(u,value,id),answer}];
     }));
   }):null;
-  for(const id of ids){
+  const selected=process.env.COURSE_FILTER?ids.filter(id=>new RegExp(process.env.COURSE_FILTER).test(id)):ids;
+  assert.ok(selected.length);
+  for(const id of selected){
     await open(id,trials?.[id].path);
     const original=await q("[data-sketch]").inputValue();
     const steps=await q(".course-guide ol li").count();
@@ -67,7 +69,7 @@ try{
     assert.deepEqual(errors,[],id);
     if(live)console.log("Passed",id);
   }
-  console.log(ids.length,trials?"parameterized predictions and measurement handoffs passed":"course circuits, local previews and C subset runs passed");
+  console.log(selected.length,trials?"parameterized predictions and measurement handoffs passed":"course circuits, local previews and C subset runs passed");
   await open("stm32-adc");
   await pin("1:PA1");await pin("2:SIG");
   await auto();

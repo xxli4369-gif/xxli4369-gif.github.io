@@ -43,7 +43,7 @@ function read(api){
   const ref=t=>refs.get(t.part)+"."+t.id;
   const label=t=>name(api.parts.get(t.part))+" · "+t.id;
   const pins=p=>p.model.contacts.map(([s])=>get(p,s)).filter(t=>t&&!excluded(p,t.id));
-  const lookup=new Map(),graph=api.circuitGraph();
+  const lookup=new Map(),graph=api.circuitGraph(api.course?.()?.mode==="circuit");
   const net=t=>graph.net(t.part,t.id)||t.key;
   const actual=new Set(api.wires.flatMap(w=>w.map(net)));
   const board=api.parts.get(api.target())||parts.find(isBoard);
@@ -147,7 +147,7 @@ function validate(api,c,rows,lesson=null){
     if((g||v)&&devices.some(t=>bus(t.id)||outputPin(t.id)))return "数据线或输出与电源冲突";
     if(io.length&&devices.length>1&&!signals.length&&devices.filter(t=>outputPin(t.id)||t.p.model.signal?.slice(1,3).includes(t.id)).length>1)
       return "多个信号源共用同一引脚";
-    if(io.some(t=>keyOf(t.p)==="esp"&&/^(D3[45]|VP|VN)$/.test(t.id)||keyOf(t.p)==="espkit"&&/GPIO3[4-9]\b/.test(t.id))&&devices.some(t=>!(/^(AO|AOUT|OUT|SIG|DO|ECHO|TX|TXD|INT|MISO)$/.test(t.id)||t.p.model.signal?.slice(1,3).includes(t.id)||["resistor10k","ldr"].includes(t.p.model.key)||t.p.model.behavior==="analog")))
+    if(io.some(t=>keyOf(t.p)==="esp"&&/^(D3[45]|VP|VN)$/.test(t.id)||keyOf(t.p)==="espkit"&&/GPIO3[4-9]\b/.test(t.id))&&devices.some(t=>!(/^(AO|AOUT|OUT|SIG|DO|ECHO|TX|TXD|INT|MISO)$/.test(t.id)||t.p.model.signal?.slice(1,3).includes(t.id)||["resistor10k","ldr"].includes(t.p.model.key)||lesson&&!lesson.issue&&api.course?.()?.mode==="circuit"&&["resistor","carbon","header2","ceramic","resistor220","lm358"].includes(t.p.model.key)||t.p.model.behavior==="analog")))
       return "ESP32 该脚仅可输入";
     for(const t of list){
       const s=t.id;

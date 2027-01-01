@@ -1,5 +1,5 @@
 // One bounded register program per lesson. No evaluation of student JavaScript.
-function runLessonC(source,registers,input) {
+function runLessonC(source,registers,input,constants={}) {
   if(source.length>8000)throw Error("课程程序限 8000 字符。");
   const s=source.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g,m=>m.replace(/[^\n]/g," "));
   const real=input!==undefined;
@@ -11,7 +11,8 @@ function runLessonC(source,registers,input) {
   const fail=msg=>{throw Error("第 "+s.slice(0,tokens[pos]?.index??s.length).split("\n").length+" 行，"+msg)};
   const expect=x=>{if(peek()!==x)fail("这里需要 "+x+"，请检查前一条语句。");take()};
   const ops={"|":1,"^":2,"&":3,"<<":4,">>":4,"+":5,"-":5,"*":6,"/":6,"%":6};
-  const vars=new Map(Object.entries(registers)),written=new Set();
+  const vars=new Map(Object.entries(registers)),written=new Set(),integers=new Set();
+  for(const [key,value] of Object.entries(constants))vars.set(key,value);
   if(real){vars.set("LAB_IN",input);vars.set("LAB_PI",Math.PI)}
   function calc(op,a,b){
     if((op==="/"||op==="%")&&!b)fail("除数不能为 0。");
@@ -40,16 +41,19 @@ function runLessonC(source,registers,input) {
   }
   expect("int");expect("main");expect("(");if(peek()==="void")take();expect(")");expect("{");
   while(peek()!=="}"&&peek()!=="return"){
-    const declaration=real?peek()==="double":["unsigned","int","uint8_t","uint16_t","uint32_t"].includes(peek());
+    const type=peek();
+    const declaration=real?["double","int"].includes(type):["unsigned","int","uint8_t","uint16_t","uint32_t"].includes(peek());
     if(declaration&&take()==="unsigned"&&peek()==="int")take();
     const name=peek();
-    if(real&&["LAB_IN","LAB_PI"].includes(name))fail(name+" 只读，请写入 LAB_OUT。");
+    if(real&&(["LAB_IN","LAB_PI"].includes(name)||Object.hasOwn(constants,name)))fail(name+" 只读，请给本课输出变量赋值。");
     if(!name|| (declaration?(!/^[a-zA-Z_]\w*$/.test(name)||vars.has(name)):!vars.has(name)))
-      fail("请核对 "+(name||"程序结尾")+(real?"。请声明 double 变量或写入 LAB_OUT。":"。本课仅支持整数声明和指定寄存器赋值。"));
+      fail("请核对 "+(name||"程序结尾")+(real?"。请声明 double 变量或写入本课指定的输出。":"。本课仅支持整数声明和指定寄存器赋值。"));
     take();const op=peek();
     if(op!=="="&&(declaration||!["|=","&=","^=","+=","-="].includes(op)))fail("这里应写赋值符号 = 。");
     take();const val=expression();expect(";");
-    vars.set(name,op==="="?val:calc(op[0],vars.get(name),val));written.add(name);
+    const result=op==="="?val:calc(op[0],vars.get(name),val);
+    if(type==="int")integers.add(name);
+    vars.set(name,real&&integers.has(name)?Math.trunc(result):result);written.add(name);
   }
   if(peek()==="return"){take();expect("0");expect(";")}
   expect("}");if(peek())fail("main 之后还有未处理的代码。");
@@ -149,22 +153,34 @@ function installCourseModels(){
   card("course-probe","课程监测端",["IN","GND"]);
   card("course-bank","低有效灯组 · 内置限流",["VCC","D0","D1","D2","D3"]);
   card("course-rx","串口接收 · 电平适配",["RX","GND"]);
+  card("course-load","电子负载 · 教学",["EN","GND","IN+","IN-"]);
+  card("course-bias","基极恒流驱动 · 教学",["EN","GND","VCC","OUT"]);
+  card("course-dc","可调直流源 · 教学",["+ 正极","− 负极"]);
+  card("course-sense","10:1 隔离变送器",["IN+","IN-","OUT","GND"]);
+  card("course-meter","隔离测量 · 教学",["SDA","SCL","VCC","GND","IN+","IN-"]);
+  card("course-terminators","CAN 终端组 · 可调",["CANH","CANL"]);
+  card("course-trace","铜走线 · 50 mm",["A","B"]);
+  card("course-buck","同步降压级 · 教学",["IN","GND","SW","EN"]);
+  card("course-reg","3.3 V 稳压 · η 85%",["IN","GND","OUT"]);
+  card("course-buffer","双输出冲突 · 隔离模型",["VCC","GND","H","L","EN"]);
+  card("course-series","串联电阻组 · 1 kΩ / 只",["A","B"]);
   Academy.installMeters?.(card);
   for(const t of Academy.tracks.slice(3)){
     const extra=t.lessons.filter(u=>/-(adc|uart)$/.test(u.id)).map(u=>u.trainer.signal.split(" · ")[0]);
     card("edu-"+t.id,t.model+" · 教学板",[...new Set(["VCC","GND",t.pin,t.input,...extra])],true);
   }
 }
-function selectCourse(id,value,trial=""){
+function selectCourse(id,value,trial="",calc=false){
   trial=typeof trial==="string"&&/^[a-z0-9-]{8,64}$/.test(trial)?trial:"";
   const unit=window.Academy?.lookup(id);
   const parameter=window.Academy?.exerciseValue(unit,value);
-  if(chipLab&&chipLab.u.id===id&&chipLab.trial===trial&&projectType==="create"&&chipLab.v===parameter)return;
+  const physical=!!unit?.bench?.rig&&!calc,mode=physical?"circuit":unit?.bench?"calc":"register";
+  if(chipLab&&chipLab.mode===mode&&chipLab.u.id===id&&chipLab.trial===trial&&projectType==="create"&&chipLab.v===parameter)return;
   if(chipLab){chipLab.dispose();chipLab=null;presets.create=projectPresets().create}
   if(!hosted||!Academy.hasExercise(unit)||projectType!=="create")return;
-  const v=parameter,t=unit.bench?{id:"meter",model:"ESP32 · 工程计算"}:Academy.trackFor(unit);
-  const plan=unit.bench?Academy.meterPlan(unit,v,(code,x)=>runLessonC(code,{LAB_OUT:0},x).LAB_OUT):lessonPlan(unit,t,v);
-  const u=unit.bench?{...unit,trainer:plan.trainer}:unit;
+  const v=parameter,t=physical?{id:"circuit",model:"ESP32 · 接线实验",input:"D27"}:unit.bench?{id:"meter",model:"ESP32 · 工程计算"}:Academy.trackFor(unit);
+  const plan=physical?courseHardware(unit,v):unit.bench?Academy.meterPlan(unit,v,(code,x)=>runLessonC(code,{LAB_OUT:0},x).LAB_OUT):lessonPlan(unit,t,v);
+  const u=unit.bench?{...unit,mode,trainer:plan.trainer}:unit;
   const {board,edges,devices,compile,starter,reference,meaning}=plan;
   const {stimulus,run}=u.trainer;
   const goal=trial?run(v).reading:u.trainer.goal;
@@ -216,19 +232,22 @@ function selectCourse(id,value,trial=""){
       if(!p)return "请补回 "+models.get(k).name+"。";
       if(spec&&p.model.spec!==spec)return "本课电阻需要 "+spec+"，请更换后再试。";
     }
-    const link=circuitGraph(),pin=(k,p)=>pins.get(portKey(part(k).id,p));
+    const link=circuitGraph(physical),pin=(k,p)=>pins.get(portKey(part(k).id,p));
     const connected=(a,b,c,d)=>link(part(a).id,b,part(c).id,d);
     const g=u.bench?"GND-R":t.id==="stm32"?"VSS":"GND",s=u.bench?"3V3":t.id==="stm32"?"VDD":"VCC";
     // Allow either orientation of a resistor or momentary switch.
     const flip=part("resistor")&&edges.some(([a,b,c,d])=>
       c==="resistor"&&connected(a,b,c,String(3-Number(d)))||
       a==="resistor"&&connected(a,String(3-Number(b)),c,d));
-    const reverse=plan.key&&(connected(board,t.input,"button6","B1")||connected(board,g,"button6","A1"));
+    const reverse=(plan.key||physical&&edges.some(e=>e.includes("button6")))&&(connected(board,t.input,"button6","B1")||connected(board,g,"button6","A1"));
     const nets=edges.map(e=>e.map((p,i)=>i%2&&flip&&e[i-1]==="resistor"?String(3-Number(p)):
       i%2&&reverse&&e[i-1]==="button6"?(p==="A1"?"B1":"A1"):p));
     if(connected(board,g,board,s))return "电源与地短接，请断开 "+s+" 和 "+g+" 之间的导线。";
     const held=plan.key&&part("button6").level;
     const terminals=[[board,g],[board,s]];
+    // The A4988 carrier ties logic and motor ground internally. The motor
+    // return still goes to GND-M so its current does not traverse logic wiring.
+    if(physical&&u.id==="step")terminals.push(["a4988","GND","a4988","GND-M"]);
     for(const [a,b,c,d] of nets){
       const joined=[a,b,c,d];
       for(let i=terminals.length-1;i>=0;i--){
@@ -242,6 +261,15 @@ function selectCourse(id,value,trial=""){
       const [a,b]=terminals[i],[c,d]=right;
       if(connected(a,b,c,d)&&!(held&&[b,d].includes(g)&&[b,d].includes(t.input)))
         return b+" 与 "+d+" 意外连通，请断开错误连线。";
+    }
+    if(physical){
+      const allowedSources=new Set(devices.map(([k])=>part(k).id));
+      const netsInUse=new Set(terminals.flatMap(group=>group.flatMap((k,i)=>i%2?[]:[link.net(part(k).id,group[i+1])])));
+      for(const src of powerSources()){
+        const plus=link.net(src.id,src.positive),minus=link.net(src.id,src.negative);
+        if(plus&&plus===minus)return "电源正负端短接，请断电检查 "+src.positive+" 和 "+src.negative+"。";
+        if(!allowedSources.has(src.id)&&netsInUse.has(plus))return "检测到课外电源接入实验节点，请先断开额外供电。";
+      }
     }
     if(preview){
       if(held)return "请先松开按键，再检查按键两侧的接线。";
@@ -279,10 +307,18 @@ function selectCourse(id,value,trial=""){
     }
     return "";
   }
-  let state="",lastSaved="";
+  let state="",lastSaved="",observation;
+  const scope=physical?courseScope(root,u.lab):null;
+  if(scope){
+    const out=el("output");
+    out.tabIndex=0;out.setAttribute("role","button");out.title="展开完整读数和波形";
+    out.onclick=()=>scope.open(state,observation);
+    out.onkeydown=e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();out.click()}};
+  }
   function update(){
     root.querySelectorAll(".lab-tip").forEach(p=>p.classList.remove("lab-tip"));
     const source=editor.value,controller=part(board),fw=firmware.get(controller?.id),knob=part("pot10k")?.level??50;
+    if(input&&plan.sync)input.value=plan.sync(Number(input.value));
     const x=input?Number(input.value):undefined;
     if(input){
       if(number&&document.activeElement!==number)number.value=input.value;
@@ -312,13 +348,17 @@ function selectCourse(id,value,trial=""){
               if(Academy.write(owner,u,{setting:n,passed:true,goalMet:true,handsOn:true,sample:message,sampledAt:Date.now()}))lastSaved=message;
               else message+=" · 本机未能保存进度";
             }
-          }else if(!same||!plan.measure)message+=same?"。请调整"+u.dial[0]+(trial?"至 "+v+" "+u.dial[5]:"")+"，目标 "+goal:"。验证时请设为 "+condition;
+          }else if(same&&physical)message+="。"+(result.hint||"输入条件正确，请检查程序输出、支路负载和接线。")+"目标 "+goal;
+          else if(!same||!plan.measure)message+=same?"。请调整"+u.dial[0]+(trial?"至 "+v+" "+u.dial[5]:"")+"，目标 "+goal:"。验证时请设为 "+condition;
         }
       }catch(e){message=e.message}
     }
-    if((problem||!active()||fw?.source!==source)&&fw?.kind==="lesson"&&fw.running){
+    if(physical&&fw?.kind==="lesson"&&fw.running&&!result)fw.serial=message;
+    if((problem||!active()||fw?.source!==source||physical&&fw?.running&&!result)&&fw?.kind==="lesson"&&fw.running){
       stopFirmware(fw);renderFirmware();
     }
+    observation=result;
+    if(scope)el("output").dataset.trace=String(!!result?.trace);
     state=stage+" · "+message;
     strip.dataset.done=String(done);el("[data-step]").textContent=stage;el("output").textContent=message;
     guide.querySelector("output").textContent=state;
@@ -339,6 +379,7 @@ function selectCourse(id,value,trial=""){
       const label=k===plan.input?x+" "+stimulus[5]:k==="course-pulse"?x+" 脉冲/s":k==="course-bank"?result?.detail:result?.reading;
       showPart(part(k),label||"",!!result);
     }
+    if(active())plan.render?.(result);
     if(result){fw.serial=message;monitorOutput.unshift([u.trainer.signal,result.reading])}
     if(active())log(state);
     return state;
@@ -355,29 +396,34 @@ function selectCourse(id,value,trial=""){
     const sample=/参考程序|参考代码|生成代码|写代码/.test(question);
     const diagnostic=update();
     const feedback=strip.dataset.done==="true"?"已在规定条件下达标，可以回到课程继续学习。":strip.dataset.connected==="false"?"先完成高亮引脚之间的接线。":meaning;
-    return {text:diagnostic+"\n"+feedback+" "+u.formula+"。"+(sample?u.bench?"程序将用多组输入校验。使用参考程序会记录为已求助。":trial?"参考程序使用本次预测参数，使用后会记录为已求助。":"参考程序使用课堂参数，达标请自己计算。":""),
+    return {text:diagnostic+"\n"+feedback+" "+u.formula+"。"+(sample?physical?"参考程序使用本次条件，使用后会记录为已求助。":u.bench?"程序将用多组输入校验。使用参考程序会记录为已求助。":trial?"参考程序使用本次预测参数，使用后会记录为已求助。":"参考程序使用课堂参数，达标请自己计算。":""),
       items:wiringPlan().lines,matched:strip.dataset.connected==="true",code:sample&&active()?{label:u.lab,content:reference}:null};
   }
   const edit=()=>{if(active())updateDisplays()};
   function wiringPlan(){
-    const preview={id:u.id,title:u.lab,pairs:[],lines:edges.map(line),reference:()=>reply("参考程序")};
+    const preview={id:u.id,title:u.lab,meaning,pairs:[],lines:edges.map(line),reference:()=>reply("参考程序")};
     preview.issue=wiring(preview);
     return preview;
   }
-  chipLab={u,v,goal,trial,starter,active,compile,flash,update,reply,wiringPlan,
+  const blinkTimer=plan.blink?setInterval(()=>{if(active()&&firmware.get(target.value)?.running)updateDisplays()},100):null;
+  chipLab={u,v,mode,goal,trial,starter,active,compile,flash,update,reply,wiringPlan,
     initializeInputs(){
+      plan.touch?.(v,true);
       const knob=part("pot10k");
       if(trial&&plan.adc&&knob)knob.level=v;
     },
+    restoreInputs(){if(physical&&u.id==="button")plan.touch(Number(input.value))},
     getStimulus:()=>input?Number(input.value):undefined,
     setStimulus:x=>{if(input)input.value=Number.isFinite(x)?x:stimulus[4]},
     dispose(){
+    if(blinkTimer)clearInterval(blinkTimer);
+    scope?.dispose();
     strip.remove();guide.remove();editor.removeEventListener("input",edit);
     if(native.length)supportedEnvironments[board]=native;else delete supportedEnvironments[board];
     delete environments.lesson;
   }};
   find(".studio-header").after(strip);root.append(guide);
-  if(input)input.oninput=()=>{updateDisplays();markChange()};
+  if(input)input.oninput=()=>{plan.touch?.(Number(input.value));updateDisplays();markChange()};
   el("[data-manual]").onclick=()=>guide.showModal();
   el("[data-inspect]").onclick=()=>{toggleAssistant(true);askAssistant("请检查我的课程实验，下一步怎么做？")};
   guide.querySelector("[data-copy]").onclick=()=>{

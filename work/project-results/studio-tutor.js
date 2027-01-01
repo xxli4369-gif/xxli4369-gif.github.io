@@ -1,6 +1,7 @@
 import {diagnose,pinEdit} from "./studio-diagnosis.js";
 import {memory,consent,consentText,urlFor,variation,recommend} from "./study-data.js";
 import {searchPanel,putDocument} from "./study-library.js";
+import {resolveInput} from "./study-evidence.js";
 import {latest,observe} from "./study-trial.js";
 
 const modes={qa:"智能问答",guide:"教学模式",create:"创作模式",diagnose:"诊断模式"};
@@ -382,7 +383,9 @@ export function experimentTutor(api,ui,coach){
   function localGuide(question,d,stage){
     const lesson=course(),f=issue(d);
     if(f?.priority===0)return f.message+"\n"+f.why;
-    if(lesson?.bench&&/LAB_IN|LAB_OUT|多点|对照输入|固定答案/i.test(question))
+    if(lesson?.mode==="circuit"&&/SETPOINT|LAB_IN|LAB_OUT|多点|对照输入|固定答案/i.test(question))
+      return "SETPOINT 是当前"+lesson.dial[0]+"（"+(lesson.dial[5]||"无量纲")+"）。"+(lesson.bench.combined?"LAB_OUT 需要用这个输入计算，电路检查和多点校验均须通过。":"请写入实验手册指定的引脚或配置变量，本实验不使用 LAB_OUT。");
+    if(lesson?.mode==="calc"&&/LAB_IN|LAB_OUT|多点|对照输入|固定答案/i.test(question))
       return "LAB_IN 是量值源给出的"+lesson.dial[0]+"，单位为 "+(lesson.dial[5]||"本课计数值")+"。LAB_OUT 应由 LAB_IN 计算得到。"+lesson.formula+"。\n请改变量值源，再检查读数表是否随之变化。";
     if(/为什么|原理|解释|区别|是什么|如何计算|怎么算|怎么计算|含义|怎么理解|作用|是否/.test(question)){
       if(lesson&&/读数|公式|怎么算|计算|输出|电平|亮|本课/.test(question))
@@ -404,7 +407,7 @@ export function experimentTutor(api,ui,coach){
       const material=issue(d)?.message||grade(d);
       const prompt=["你是嵌入式实验助教。只用简体中文纯文本，不生成代码，不代操作。区分仿真与实机。目标不是实测。不能根据旧对话推断本轮操作。先回应学生问题。当前实验 "+goal(d),
         lesson?brief(lesson.title+" "+lesson.formula).slice(0,160):"",
-        lesson?.bench?"工程计算课。LAB_IN 是虚拟量值源输入，LAB_OUT 是学生程序计算值，至少核对两个输入点，不等同真实器件测量。":"",
+        lesson?.mode==="circuit"?"ESP32 课程 C。SETPOINT 是设定值，不能当成实测。"+(lesson.bench.combined?"通电检查与 LAB_OUT 设计计算分开验证。":"只按本课输出变量运行，没有 LAB_OUT。")+(stage>=3?brief(api.lessonWiring()?.meaning||"").slice(0,180):""):lesson?.mode==="calc"?"工程计算课。LAB_IN 是虚拟量值源输入，LAB_OUT 是学生程序计算值，至少核对两个输入点，不等同真实器件测量。":"",
         "提示级别 "+stage+"。"+(stage===1?"仅解释现象并提出一个引导问题，不给出具体接线和答案。":stage===2?"只指出检查位置。":stage===3?"解释原理，不给出最终代码。":"说明解决办法，要求学生自行验证。"),
         "已知检查结果 "+material.slice(0,300),api.current()?"当前读数 "+api.monitorSnapshot().fields.slice(0,4).map(v=>v.join(" ")).join(" / ").slice(0,200):"编辑区当前程序没有在运行，不得声称已经实测或达标。",
         "学生提问 "+question].join("\n");
@@ -421,6 +424,35 @@ export function experimentTutor(api,ui,coach){
   }
   function intercept(question,auto){
     const b=current();
+    const circuitQuestion=course()?.mode==="circuit"&&b.mode!=="solo"&&!auto&&!/代码|给我写|自动接线/.test(question);
+    if(circuitQuestion){
+      const hypothesis=resolveInput(course(),question);
+      if(hypothesis){
+        const {setting,reading,error}=hypothesis,live=api.current()&&api.monitorSnapshot().fields.find(([name])=>name===course().trainer.signal);
+        const caution=course().id==="mcu-power"&&hypothesis.value===5?"分压高于 3.3 V，工作台会停止采样，请勿直接接入。":"";
+        assist("参数推算",3);q("[data-assistant-question]").value="";
+        api.appendAssistantMessage("user",{text:question});
+        api.appendAssistantMessage("assistant",{text:error||["按课程模型推算 · "+setting+" → "+reading,course().formula,caution,
+          live?"当前运行读数仍为 "+live[1]+"，画布参数没有改变。":"尚无运行读数，以上是推算值。"].filter(Boolean).join("\n")});
+        return true;
+      }
+    }
+    if(circuitQuestion&&
+      /(?:当前|现在|实测|实际|刚才).{0,10}(?:电流|电压|亮度|输出|转角|角度|哪里接错|接线|哪根线|哪个引脚)|(?:电流|电压|输出|角度|亮度|转角)(?:现在|到底|实际)?(?:是)?多少|为什么.{0,6}(?:不亮|不转|没反应|不达标|不通过|读数不对|没有输出)|(?:哪些|哪个|哪根|还有几).{0,5}(?:没接|接错|未连|漏接|线错|引脚不对)|还差几根线/.test(question.trim())&&
+      !/如果|假如|改成|换成|设为|假设|[0-9]\s*(?:k?Ω|欧|伏|V|mA|毫安|安培)/i.test(question)){
+      const d=read(),live=api.current(),strip=q(".course-strip"),wire=api.lessonWiring();
+      const output=strip.querySelector("output").textContent;
+      const reading=api.monitorSnapshot().fields.find(([name])=>name===course().trainer.signal);
+      const fault=issue(d),connected=strip.dataset.connected==="true";
+      const evidence=live&&reading?"当前仿真 · "+output:"没有可核对的运行读数。"+output;
+      const wiring=wire?.issue||(wire?.pairs.length?"待补 "+wire.pairs.length+" 条连接。":"");
+      const details=[connected?(live&&d.verified&&!fault?"本课判定通过":"接线已通过，实验尚未达标"):"接线待检查",wiring,evidence,
+        fault?.message!==output&&fault?.message!==wiring?fault?.message:"",connected&&!d.verified?wire?.meaning:"",
+        course().bench.combined?"设计计算值与电路通电检查分开记录。":"仅报告本课模型提供的量，未采样的节点无法确认。"];
+      assist("查看电路诊断",3);q("[data-assistant-question]").value="";
+      api.appendAssistantMessage("user",{text:question});
+      api.appendAssistantMessage("assistant",{text:"工作台检查 · "+details.filter(Boolean).join("\n")});return true;
+    }
     if(course()?.trainer&&/^(?:请问|小芯|帮我看看|告诉我)?(?:现在|我|本次|本轮|当前|程序|实验|的|已经|是否|有没|有没有|运行|实际|仿真|工作台)*(?:达标了吗|达标了没|通过了吗|达标|读数是多少|读数是什么|测到多少|烧录成功了吗)[？?。！!]*$/.test(question.trim())){
       const d=read(),live=api.current(),measured=api.monitorSnapshot().fields.find(([name])=>name===course().trainer.signal);
       const evidence=live&&measured?measured.join(" · "):"当前程序没有可核对的运行读数。";

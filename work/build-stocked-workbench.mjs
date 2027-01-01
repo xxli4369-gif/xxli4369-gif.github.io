@@ -102,7 +102,7 @@ const forBrowser = originalModels.map((model) => ({
   contacts:model.contacts.map(([name,x,y,...rest]) => [name,Number(x.toFixed(2)),Number(y.toFixed(2)),...rest]),
 }));
 const [logic,projectsUI,studioCss] = await Promise.all(["creation-engine.js","creation-studio.js","creation.css"].map(file=>readFile(join(work,file),"utf8")));
-const chipPractice=await readFile(join(work,"chip-practice.js"),"utf8");
+const chipPractice=(await readFile(join(work,"course-circuits.js"),"utf8"))+"\n"+await readFile(join(work,"chip-practice.js"),"utf8");
 const runtime=await readFile(join(work,"peripheral-runtime.js"),"utf8");
 const remote=await readFile(join(work,"remote-inputs.js"),"utf8");
 const examples=await readFile(join(work,"peripheral-examples.js"),"utf8");

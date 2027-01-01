@@ -7,7 +7,8 @@ function conditions(u){
   const [,lo,hi,step,start]=u.dial;
   const count=Math.round((hi-lo)/step);
   const values=[hi,lo,start,...[1,3,2].map(k=>Number((lo+Math.round(count*k/4)*step).toPrecision(12)))];
-  const rows=[...new Set(values)].map(value=>({value,answer:reading(u,value)}));
+  // The 5 kΩ case exceeds the ADC rail. It remains an intentional fault on the dial.
+  const rows=[...new Set(values)].filter(x=>u.id!=="mcu-power"||x>5).map(value=>({value,answer:reading(u,value)}));
   return rows.filter((r,i)=>rows.findIndex(x=>x.answer===r.answer)===i);
 }
 export function task(u,sequence=0){
@@ -69,7 +70,7 @@ export function reviewList(items){
 }
 export function exportTrials(items){
   const lines=items.map(({u,r})=>[new Date(r.at).toLocaleString("zh-CN"),trackFor(u)?.name,u.title,label(u,r),
-    "首次选择 "+r.choice,"模型预期 "+r.expected,badge(r),u.bench?"程序计算":"外设模型",Academy.hasExercise(u)?recap(r):"原理预测"].filter(Boolean).join(" · "));
+    "首次选择 "+r.choice,"模型预期 "+r.expected,badge(r),u.bench?.combined?"电路检查和设计计算":"外设模型",Academy.hasExercise(u)?recap(r):"原理预测"].filter(Boolean).join(" · "));
   Academy.download("芯创工坊-预测与验证.txt",["仅含本机练习记录。独立验证指本轮未调用平台提示且采样时通过模型判定。",...lines].join("\n"));
 }
 export function mountTrial(owner,u){
@@ -114,9 +115,9 @@ export function mountTrial(owner,u){
     box.innerHTML=`<div class="room-row"><strong>预测与验证</strong><small>${badge(r)}</small></div>
       <p>${esc(label(u,r))}</p>
       <div class="trial-readings"><div>我的预测<b>${esc(r.choice)}</b></div><div>模型预期<b>${esc(r.expected)}</b></div>
-      ${live?'<div>'+(u.bench?"程序计算值":"工作台读数")+'<b>'+esc(r.actual||"未采样")+'</b></div>':""}</div>
+      ${live?'<div>'+(u.bench?.combined?"设计计算值":"工作台读数")+'<b>'+esc(r.actual||"未采样")+'</b></div>':""}</div>
       <p>${esc(u.formula)}</p>
-      ${live?'<p>'+(r.measuredAt?esc(recap(r))+"。可以换题检验另一种条件。":u.bench?"连接虚拟量值源和读数表，用程序计算多组输入的结果。通过后在实验助教采样。":"按本轮条件接线、编程并运行，再到实验助教采集读数。")+'</p>':""}
+      ${live?'<p>'+(r.measuredAt?esc(recap(r))+"。可以换题检验另一种条件。":u.bench?.combined?"在工作台完成电路检查和设计公式的多点验证，通过后在实验助教采样。":"按本轮条件接线、编程并运行，再到实验助教采集读数。")+'</p>':""}
       <div class="room-row trial-options">${live&&!r.measuredAt?'<a class="room-primary" href="'+esc(route)+'">在工作台验证 →</a>':""}
       <button data-trial-explain>请小芯讲解</button><button data-trial-dial>对照曲线</button><button data-trial-next>换一道题</button></div>`;
     box.querySelector("[data-trial-next]").onclick=problem;

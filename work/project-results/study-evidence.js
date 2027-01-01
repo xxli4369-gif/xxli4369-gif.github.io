@@ -6,9 +6,13 @@ const units={
   s:["s",1],ms:["s",.001],"μs":["s",1e-6],ns:["s",1e-9],
   Hz:["Hz",1],kHz:["Hz",1000],MHz:["Hz",1e6],
   F:["F",1],"μF":["F",1e-6],nF:["F",1e-9],pF:["F",1e-12],
+  kW:["W",1000],"μW":["W",1e-6],GHz:["Hz",1e9],nA:["A",1e-9],"μV":["V",1e-6],mF:["F",.001],
   mm:["mm",1],"μm":["mm",.001],"%":["%",1],W:["W",1],mW:["W",.001]
 };
-const canon=s=>s.replaceAll("µ","μ").replaceAll("欧姆","Ω").replace(/千欧|千Ω|[kK]欧|KΩ/g,"kΩ")
+const canon=s=>s.replaceAll("µ","μ").replace(/(\d\s*)u(?=[AVFsWm]\b)/g,"$1μ")
+  .replaceAll("微安","μA").replaceAll("微法","μF").replaceAll("纳法","nF").replaceAll("微秒","μs").replaceAll("纳秒","ns")
+  .replaceAll("兆欧姆","MΩ").replaceAll("兆欧","MΩ").replaceAll("毫欧姆","mΩ").replaceAll("毫欧","mΩ")
+  .replaceAll("千赫兹","kHz").replaceAll("兆赫兹","MHz").replaceAll("兆赫","MHz").replaceAll("欧姆","Ω").replace(/千欧|千Ω|[kK]欧|KΩ/g,"kΩ")
   .replaceAll("欧","Ω").replaceAll("毫安","mA").replaceAll("毫伏","mV").replaceAll("毫秒","ms")
   .replaceAll("伏","V").replaceAll("千赫","kHz").replaceAll("赫兹","Hz").replaceAll("％","%");
 const pattern=new RegExp("(?<![A-Za-z0-9_.])([+-]?(?:[0-9]+[.])?[0-9]+)\\s*("+Object.keys(units).join("|")+")(?![A-Za-z0-9/])","g");
@@ -16,7 +20,7 @@ function quantities(text){
   return [...canon(text).matchAll(pattern)].map(([raw,n,key])=>({raw,unit:units[key][0],number:+n*units[key][1]}));
 }
 export function unsupportedFacts(answer,source){
-  const markers=s=>[...s.matchAll(/\b(?:GPIO[ _]*\d+|P\d+\.\d+|P[A-K]\d+|D\d+|0x[0-9a-f]+)\b/gi)].map(m=>m[0].toUpperCase().replace(/[ _]/g,""));
+  const markers=s=>[...s.matchAll(/\b(?:GPIO[ _]*\d+|P\d+\.\d+|P[A-K]\d+|D\d+|A\d+|(?:TX|RX|ADC|TIM|UART|USART|SPI|I2C)\d+|0x[0-9a-f]+)\b/gi)].map(m=>m[0].toUpperCase().replace(/[ _]/g,""));
   const known=new Set(markers(source)),values=quantities(source);
   return [...new Set([...markers(answer).filter(m=>!known.has(m)),...quantities(answer).filter(q=>
     !values.some(v=>v.unit===q.unit&&+v.number.toPrecision(10)===+q.number.toPrecision(10))).map(q=>q.raw)])];
@@ -50,7 +54,10 @@ export function conflictsWithReading(text,reading){
   }
   const expected=quantities(reading)[0];
   if(!expected)return false;
-  const relevant=quantities(text).filter(x=>x.unit===expected.unit);
+  // A correct value in the premise must not hide an incorrect conclusion.
+  const claims=[...text.matchAll(/(?:最终|因此|所以|结果|输出值|读数|测得|答案)[^。！？\n]{0,65}/g)]
+    .map(m=>quantities(m[0]).filter(x=>x.unit===expected.unit).at(-1)).filter(Boolean);
+  const relevant=claims.length?[claims.at(-1)]:quantities(text).filter(x=>x.unit===expected.unit);
   if(!relevant.length)return false;
   return !relevant.some(x=>Math.abs(x.number-expected.number)<=Math.max(Math.abs(expected.number)*.005,1e-12));
 }

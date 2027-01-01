@@ -348,6 +348,12 @@ dialog.trainer{box-sizing:border-box;width:min(1010px,96vw);max-width:none;paddi
 #studio-workbench .course-strip input{max-width:106px;accent-color:#076be8}
 #studio-workbench .pin.lab-tip b{outline:3px solid #ff9e22;box-shadow:0 0 0 7px #ffab303a}
 #studio-workbench .course-guide{width:min(560px,94vw);box-sizing:border-box;max-height:86dvh;overflow:auto;border:none;border-radius:22px;box-shadow:0 16px 64px #08234933;padding:26px;color:#1d3758;font:15px/1.7 system-ui,sans-serif}
+.course-strip output[role=button]{display:flex;align-items:center;cursor:pointer;min-width:0;overflow:hidden;white-space:nowrap}
+.course-strip output[role=button]::before{content:"详情 ›";color:var(--ws-accent,#076be8);margin-right:8px;flex:none}
+.course-strip output[data-trace=true]::before{content:"波形 ›"}
+.course-scope svg,.course-scope input{width:100%;display:block;accent-color:#076be8}
+.course-scope label,.course-scope section b{display:block;margin:8px 0}
+.course-scope section b{font-variant-numeric:tabular-nums}
 .course-guide::backdrop{background:#0a234551}
 .course-guide form{float:right}
 .course-guide h2,.course-guide h3{margin:10px 0 6px}

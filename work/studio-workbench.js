@@ -1345,7 +1345,7 @@
   __CHIP_PRACTICE__
   if(hosted&&window.Academy?.tracks){
     installCourseModels();
-    if([...query.keys()].every(k=>["exercise","value","independent","trial"].includes(k)))selectCourse(query.get("exercise"),query.get("value"),query.get("trial"));
+    if([...query.keys()].every(k=>["exercise","value","independent","trial","mode"].includes(k)))selectCourse(query.get("exercise"),query.get("value"),query.get("trial"),query.get("mode")==="calc");
   }
   setupStudio();
   initializeProject();

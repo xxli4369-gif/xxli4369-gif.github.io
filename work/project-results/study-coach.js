@@ -384,7 +384,7 @@
           trialLinks.set(a,refresh);a.onclick=refresh;refresh();item.append(a);
         }else{
           if(url)item.append(link(u.pcb?Academy.pcb.label(u)+" →":"带当前参数做配套实验 →",url));
-          if(Academy.hasExercise(u))item.append(link(u.bench?"去工作台做多点计算验证 →":"去工作台自主接线编程 →",Academy.exercise(u,m.value)));
+          if(Academy.hasExercise(u))item.append(link(u.bench?.combined?"去工作台验证电路与设计计算 →":"去工作台自主接线编程 →",Academy.exercise(u,m.value)));
         }
       }
       log.append(item);
@@ -411,7 +411,7 @@
       const u=s.lesson,t=s.track;
       const board=t?.model||"嵌入式芯片通识";
       const facts=u?[s.setting,s.original&&"页面滑块仍为 "+s.original+"。提问使用独立假设参数。不可把假设值当成页面原值。",u.concept,u.principle,u.formula,u.hint,u.task,
-        u.bench&&"编程验证使用 ESP32 教学仪表，LAB_IN 为输入数值，LAB_OUT 为程序计算值。没有读到用户的接线、程序或测量结果。"+(s.trial?"":"课程表达式（x 为 LAB_IN） "+u.bench.formula),
+        u.bench&&"默认是 ESP32 接线实验，课程 C 的 SETPOINT 为输入参数。学习页看不到工作台接线、程序或测量结果，不得声称已检测。"+(u.bench.combined?"另需给 LAB_OUT 赋设计计算值。":"不要求 LAB_OUT。")+(s.trial?"":"模型表达式（x 为当前参数） "+u.bench.formula),
         s.quiz&&"最近自测题为"+s.quiz.question+"，学生选择"+s.quiz.choice+"。解析："+s.quiz.why,
         u.pcb&&"电路与 PCB 课程。区分网页仿真与实机，未读取学生板文件。"+(Academy.pcb.code(u,s.value)||""),
         u.trainer&&"本课为理想外设模型。实验片段 "+practice(u,s.value).code]:
