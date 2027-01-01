@@ -123,7 +123,14 @@ try{
   const checked=await sendReading("如果串联电阻改成 0.33 kΩ，读数是多少？");
   assert.doesNotMatch(checked,/200 mA/);assert.match(checked,/3\.94 mA/);
   assert.match(calls.at(-1).study.materials[0],/330 Ω/);
+  assert.match(calls.at(-1).study.materials[1],/页面滑块仍为 串联电阻 220 Ω/);
+  assert.match(checked,/页面.*220 Ω.*5\.91 mA[\s\S]*假设.*330 Ω.*3\.94 mA/);
   assert.match(await answerLink.getAttribute("href"),/exercise=led&value=330/);
+  ungrounded="把串联电阻从 330 Ω 改为 0.33 kΩ，电流为 3.94 mA。";
+  const wrongOrigin=await sendReading("如果电阻变成 330 Ω，读数多少？");
+  assert.doesNotMatch(wrongOrigin,/从 330 Ω/);
+  assert.match(wrongOrigin,/本机课程参考/);
+  assert.equal(await q("#learn .dial-box input").inputValue(),"220");
   const before=calls.length;
   assert.match(await sendReading("如果改为 10 kΩ，电流是多少？"),/不在本课/);
   assert.equal(calls.length,before);

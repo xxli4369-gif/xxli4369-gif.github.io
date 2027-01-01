@@ -330,6 +330,11 @@
       const item=el("article","",m.role==="user"?"coach-user":"coach-answer");
       if(m.role==="assistant")item.append(el("small",m.by||"小芯"));
       item.append(el("p",m.content));
+      if(m.role==="assistant"&&typeof m.comparison==="string"){
+        const card=el("div","","coach-contrast");
+        card.append(el("strong","课程模型 · 输入对照"),el("p",m.comparison),el("small","页面滑块未改动，工作台将使用提问值。"));
+        item.append(card);
+      }
       if(m.solution&&typeof m.solution==="string"){
         const details=el("details");
         details.append(el("summary","展开计算过程"),el("p",m.solution));
@@ -405,7 +410,7 @@
     const request=async(q,s)=>{
       const u=s.lesson,t=s.track;
       const board=t?.model||"嵌入式芯片通识";
-      const facts=u?[s.setting,u.concept,u.principle,u.formula,u.hint,u.task,
+      const facts=u?[s.setting,s.original&&"页面滑块仍为 "+s.original+"。提问使用独立假设参数。不可把假设值当成页面原值。",u.concept,u.principle,u.formula,u.hint,u.task,
         u.bench&&"编程验证使用 ESP32 教学仪表，LAB_IN 为输入数值，LAB_OUT 为程序计算值。没有读到用户的接线、程序或测量结果。"+(s.trial?"":"课程表达式（x 为 LAB_IN） "+u.bench.formula),
         s.quiz&&"最近自测题为"+s.quiz.question+"，学生选择"+s.quiz.choice+"。解析："+s.quiz.why,
         u.pcb&&"电路与 PCB 课程。区分网页仿真与实机，未读取学生板文件。"+(Academy.pcb.code(u,s.value)||""),
@@ -416,7 +421,8 @@
       // The student's choice describes a prediction, never a measured input or a performed action.
       const explain=s.trial?.prompt===q;
       const constraint="预测题中学生只选择输出读数，输入由系统指定。禁止推断学生填错了输入、如何操作或为什么选错。对照情况只能表述为假设。";
-      const question=explain?q+" 只讲已知条件、原理和读数推导。平台自动给出验证步骤，不要提供操作步骤、实测建议、改动接线、额外元件或代码。"+constraint:q;
+      const question=explain?q+" 只讲已知条件、原理和读数推导。平台自动给出验证步骤，不要提供操作步骤、实测建议、改动接线、额外元件或代码。"+constraint:
+        s.original?q+" 请按这次假设的 "+s.setting+" 说明单位换算和计算步骤。页面未改动，不要推测用户以前使用的数值或操作。":q;
       if(s.trial&&!explain)materials.unshift("若追问涉及上一题，请区分题设和学生操作。"+constraint+"原题："+s.trial.prompt);
       const payload={question,study:{topic:scope,board,level:u?.level||"自主学习",materials},
         history:explain?[]:history.filter(m=>!m.local&&m.scopeId===scopeId&&m.trialId===s.trial?.id).slice(-6).map(m=>({role:m.role,content:short(m.content,1600)}))};
@@ -443,6 +449,13 @@
         targetTrial=undefined;askedValue=query.value;showContext();
       }
       const s=snapshot(targetTrial),user={role:"user",content:q,scope,scopeId,trialId:s.trial?.id};
+      if(askedValue!=null){
+        const [label,,,,,unit,compute]=lesson.dial;
+        const initial=Number($("#learn .dial-box input").value);
+        s.original=[label,initial,unit].filter(x=>x!=="").join(" ");
+        if(query&&initial!==s.value)s.comparison="页面　"+s.original+" → "+compute(initial)+"\n假设　"+query.setting+" → "+query.reading;
+        s.setting="提问假设 · "+s.setting;
+      }
       const ref=query?{text:query.error||s.setting+"。\n"+lesson.formula+"。\n"+lesson.principle,links:[]}:localHelp(q,s,account);
       message(user);
       const pending=el("p","小芯正在思考…","coach-pending");log.append(pending);log.scrollTop=log.scrollHeight;
@@ -458,11 +471,12 @@
       const explain=s.trial?.prompt===q;
       const precise=explain||query?.reading||/本课当前读数|本课.*读数如何计算/.test(q);
       if(lesson&&precise&&data?.text&&evidence?.conflictsWithReading(data.text,String(lesson.dial[6](s.value))))data=null;
+      if(s.original&&data?.text&&evidence?.misstatesOriginal(data.text,s.original))data=null;
       if(explain&&data?.text&&/验证(?:办法|方法|步骤)|万用表|示波器|采样电阻|(?:额外|再|另|加|增加|临时).{0,6}(?:串入|并入|串联|并联|接入)/.test(data.text))data=null;
       const result={role:"assistant",scope,scopeId,trialId:s.trial?.id,content:data?.text||ref.text,
         by:(data?"小芯 · 在线答疑":"本机课程参考")+(lesson&&!query?.error?" · "+s.setting:""),local:!data,
         links:(data&&lesson?[]:ref.links).filter(u=>u!==lesson).map(u=>u.id),lab:query?.error?null:lesson?.id,value:s.value,
-        check:explain?s.trial.check:null,code:explain?null:data?.code?.content,solution:data?null:ref.solution};
+        comparison:s.comparison,check:explain?s.trial.check:null,code:explain?null:data?.code?.content,solution:data?null:ref.solution};
       const answer=message(result);
       if(failed){
         const warn=el("div","","coach-warning");

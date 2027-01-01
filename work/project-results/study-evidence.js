@@ -54,3 +54,11 @@ export function conflictsWithReading(text,reading){
   if(!relevant.length)return false;
   return !relevant.some(x=>Math.abs(x.number-expected.number)<=Math.max(Math.abs(expected.number)*.005,1e-12));
 }
+export function misstatesOriginal(text,original){
+  const before=quantities(original).at(-1);
+  if(!before)return false;
+  return [...text.matchAll(/(?:原来|原先|原本|原值|原电阻|原参数|之前|从)([^。，；！？\n]{0,40})/g)].some(([,clause])=>{
+    const [stated]=quantities(clause);
+    return stated?.unit===before.unit&&+stated.number.toPrecision(10)!==+before.number.toPrecision(10);
+  });
+}
