@@ -33,7 +33,11 @@ export function observe(owner,u,trial,observation){
   const updated={...r,...observation,measuredAt:Date.now()};
   return write(owner,u,{trials:[...rows.slice(0,-1),updated]})?updated:null;
 }
-const label=(u,r)=>(u.dial[0]+" = "+r.value+" "+u.dial[5]).trim();
+function label(u,r){
+  const stimulus=u.trainer?.stimulus;
+  const fixed=stimulus?"，固定"+stimulus[0]+"为 "+stimulus[4]+" "+stimulus[5]:"";
+  return (u.dial[0]+" = "+r.value+" "+u.dial[5]).trim()+fixed;
+}
 const recap=r=>r.measuredAt?(r.independent?"独立验证通过":"已完成验证")+" · "+r.actual:"待到工作台验证";
 const badge=r=>r.choice===r.expected?(r.hinted?"提示后答对":"首次答对"):"预测有误";
 export function trialStats(owner,units){
@@ -61,16 +65,14 @@ export function mountTrial(owner,u){
   let seq=rows.at(-1)?.seq??-1;
   const dial=document.querySelector("#learn .dial-box input");
   const explain=(r)=>{
-    const question="我在「"+u.title+"」把 "+label(u,r)+" 的输出预测为 "+r.choice+"，模型结果是 "+r.expected+"。请按本次预测条件解释差异，并给一个验证方法。";
-    window.studyCoach?.explainTrial?.(question,u.id,r.value);
+    const question="「"+u.title+"」固定题设为 "+label(u,r)+"。我在候选读数中选择了 "+r.choice+"，模型预期为 "+r.expected+"。请按题设推导读数，再给一个验证办法。";
+    window.studyCoach?.explainTrial?.(question,u.id,{value:r.value,id:r.id});
   };
   function problem(){
     const item=task(u,++seq);
     if(!item)return;
-    const stimulus=u.trainer?.stimulus;
-    const condition=stimulus?"，固定"+stimulus[0]+"为 "+stimulus[4]+" "+stimulus[5]:"";
     box.innerHTML=`<div class="room-row"><strong>换个条件，先预测</strong><small>第 ${seq+1} 轮</small></div>
-      <p>${esc(label(u,item)+condition)}，输出读数是多少？提交后再看推导。</p>
+      <p>${esc(label(u,item))}，输出读数是多少？提交后再看推导。</p>
       <div class="room-row trial-options">${item.answers.map((s,i)=>'<button data-pick="'+i+'">'+esc(s)+'</button>').join("")}</div>
       <details data-trial-hint><summary>需要提示</summary><p>${esc(u.formula)}</p></details><p role="status"></p>`;
     let hinted=false;

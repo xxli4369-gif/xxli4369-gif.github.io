@@ -105,8 +105,8 @@
     return ()=>rows;
   }
 
-  function localHelp(question,{lesson:u,track,quiz,rows,next,setting,value},selected){
-    if(u&&question.startsWith("我在「")&&question.includes("模型结果是")){
+  function localHelp(question,{lesson:u,track,quiz,rows,next,setting,value,trial},selected){
+    if(u&&trial&&(question===trial.prompt||/读数|这题|预测|为什么|怎么算/.test(question))){
       const [label,min,max,,,unit,compute]=u.dial;
       const other=[min,max].find(v=>String(compute(v))!==String(compute(value)));
       return {text:setting+"。"+u.formula+"。"+u.principle+
@@ -229,6 +229,9 @@
     get("header").prepend(mini.content);
     const pet=get(".learning-pet"),panel=get("#learning-chat"),log=get(".coach-log"),input=get("textarea"),send=get("form button"),online=get("input");
     const scope=lesson?.title||track?.name||"嵌入式芯片";
+    // A title can belong to several different MCUs. Keep the transcript visible,
+    // but only send context for this particular course or track.
+    const scopeId=lesson?"lesson:"+lesson.id:track?"track:"+track.id:"overview";
     const storage="chip.study.chat.v2."+(account?.id||"guest");
     let history=[],quiz=null,generation=0,busy=false,previousFocus;
     try{
@@ -257,28 +260,38 @@
     pet.onclick=e=>{if(!petUI.wasDrag(e))toggle(panel.hidden)};
     get("[data-close]").onclick=()=>toggle(false);
     document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!panel.hidden&&!e.isComposing)toggle(false)},{signal});
-    let targetValue;
+    let targetTrial;
+    const trialLinks=new Map();
+    function refreshTrials(){
+      for(const [a,refresh] of trialLinks){
+        if(!log.contains(a))trialLinks.delete(a);
+        else refresh();
+      }
+    }
+    pet.addEventListener("click",refreshTrials,{signal});
+    window.addEventListener("pageshow",refreshTrials,{signal});
     const ask=(q,override)=>{
       toggle(true);
       if(busy)return;
-      targetValue=override;
+      targetTrial=override;showContext();refreshTrials();
       const draft=input.value;
       input.value=q;input.setCustomValidity("");get("form").requestSubmit();
-      targetValue=undefined;input.value=draft;
+      input.value=draft;
     };
-    window.studyCoach.explainTrial=(question,id,value)=>{
-      if(lesson?.id===id&&Number.isFinite(value))ask(question,value);
+    window.studyCoach.explainTrial=(question,id,trial)=>{
+      if(lesson?.id===id&&Number.isFinite(trial?.value))ask(question,{...trial,prompt:question});
     };
     const pair=lesson||track?.pcb?null:comparison(track,ask);
-    function snapshot(override){
+    function snapshot(trial){
+      const override=trial?.value;
       const value=lesson?(override??Number($("#learn .dial-box input").value)):null;
       const setting=lesson?lesson.dial[0]+" "+(override!=null?value+" "+lesson.dial[5]+"，预测 "+lesson.dial[6](value):
         $("#setting").textContent+"，预测 "+$("#prediction").textContent):"";
-      return {lesson,track,quiz:override==null?quiz:null,next,value,setting,rows:pair?.()||[]};
+      return {lesson,track,quiz:override==null?quiz:null,next,value,setting,trial,rows:pair?.()||[]};
     }
     function showContext(){
       const main=track?.model||"嵌入式芯片";
-      get(".coach-context").textContent=lesson?main+" · "+lesson.title+"  /  "+snapshot().setting:
+      get(".coach-context").textContent=lesson?main+" · "+lesson.title+"  /  "+(targetTrial?"本轮题设 · ":"")+snapshot(targetTrial).setting:
         track?main+" · "+track.lessons.length+" 节课":"嵌入式芯片 · "+tracks.length+" 条路线 · "+units.length+" 节课";
     }
     const tools=get(".coach-tools");
@@ -294,7 +307,7 @@
     }
     showContext();prompts();
     if(lesson){
-      $("#learn .dial-box input").addEventListener("input",showContext,{signal});
+      $("#learn .dial-box input").addEventListener("input",()=>{targetTrial=undefined;showContext();refreshTrials()},{signal});
       $(".tutor [data-ask-lesson]").onclick=()=>{
         const question=$(".tutor form input").value.trim();
         if(question)ask(question);else toggle(true);
@@ -339,8 +352,20 @@
       }
       if(m.lab){
         const u=lookup(m.lab),url=u&&taskUrl(u,m.value);
-        if(url)item.append(link(u.pcb?Academy.pcb.label(u)+" →":"带当前参数做配套实验 →",url));
-        if(u?.trainer)item.append(link("去工作台自主接线编程 →",practice(u,m.value).exercise));
+        if(m.trialId&&u){
+          const a=el("a");
+          const refresh=()=>{
+            const latest=read(account,u).trials?.at(-1);
+            const active=u.trainer&&latest?.id===m.trialId&&latest.value===m.value&&!latest.measuredAt&&
+              latest.expected===String(u.trainer.run(m.value).reading);
+            a.textContent=active?"按本次题设去工作台验证 →":"回到本课预测练习 →";
+            a.href=active?practice(u,m.value).exercise+"&independent=1&trial="+encodeURIComponent(m.trialId):course(u)+"#trial";
+          };
+          trialLinks.set(a,refresh);a.onclick=refresh;refresh();item.append(a);
+        }else{
+          if(url)item.append(link(u.pcb?Academy.pcb.label(u)+" →":"带当前参数做配套实验 →",url));
+          if(u?.trainer)item.append(link("去工作台自主接线编程 →",practice(u,m.value).exercise));
+        }
       }
       log.append(item);
       while(log.children.length>20)log.firstElementChild.remove();
@@ -360,7 +385,7 @@
       pet.toggleAttribute("data-thinking",on);
     }
     get("[data-clear]").onclick=()=>{
-      generation++;history=[];input.value="";remember();reset();loading(false);input.focus();
+      generation++;history=[];input.value="";targetTrial=undefined;trialLinks.clear();showContext();remember();reset();loading(false);input.focus();
     };
     const request=async(q,s)=>{
       const u=s.lesson,t=s.track;
@@ -372,8 +397,13 @@
         t?.pcb?[t.name,...t.stages.map(x=>x.title+" · "+x.goal),"推荐下一课："+s.next?.title]:["当前实验以 LED 正向压降 2 V 估算。",...s.rows.map(r=>r.summary),t?.platform,
           "可选芯片路线："+tracks.map(x=>x.name).join("、"),"推荐下一课："+s.next?.title];
       const materials=facts.filter(Boolean).flatMap(f=>String(f).match(/[\s\S]{1,350}/g)||[]).slice(0,18);
-      const payload={question:q,study:{topic:scope,board,level:u?.level||"自主学习",materials},
-        history:history.filter(m=>!m.local&&m.scope===scope).slice(-6).map(m=>({role:m.role,content:short(m.content,1600)}))};
+      // The student's choice describes a prediction, never a measured input or a performed action.
+      const explain=s.trial?.prompt===q;
+      const constraint="预测题中学生只选择输出读数，输入由系统指定。禁止推断学生填错了输入、如何操作或为什么选错。对照情况只能表述为假设。";
+      const question=explain?q+" 只讲题设条件下的物理机制与推导。"+constraint:q;
+      if(s.trial&&!explain)materials.unshift("若追问涉及上一题，请区分题设和学生操作。"+constraint+"原题："+s.trial.prompt);
+      const payload={question,study:{topic:scope,board,level:u?.level||"自主学习",materials},
+        history:explain?[]:history.filter(m=>!m.local&&m.scopeId===scopeId&&m.trialId===s.trial?.id).slice(-6).map(m=>({role:m.role,content:short(m.content,1600)}))};
       const api=await import("/assistant-provider.js?v=chip3");
       return api.askOnline(payload);
     };
@@ -388,7 +418,7 @@
       if(/sk-[\w-]{16,}|-----BEGIN [\w ]*PRIVATE KEY/i.test(q)){
         input.setCustomValidity("请移除密钥后再提问");input.reportValidity();return;
       }
-      const id=++generation,s=snapshot(targetValue),user={role:"user",content:q,scope},useOnline=online.checked;
+      const id=++generation,s=snapshot(targetTrial),user={role:"user",content:q,scope,scopeId,trialId:s.trial?.id},useOnline=online.checked;
       const ref=localHelp(q,s,account);
       loading(true);input.value="";
       message(user);
@@ -399,14 +429,21 @@
       }catch(err){failed=err.message||"暂时无法连接在线服务。"}
       if(generation!==id||signal.aborted)return;
       pending.remove();
-      const result={role:"assistant",scope,content:data?.text||ref.text,
+      if(s.trial&&data?.text&&/(你|您|学生|同学).{0,18}(填成|填了|设成|设为|接错|弄反|写成|误以为|误把|误将|忽略了|忘记了|混淆了|之所以)|错误原因是|选错是因为/.test(data.text)){
+        data=null;
+      }
+      const result={role:"assistant",scope,scopeId,trialId:s.trial?.id,content:data?.text||ref.text,
         by:(data?"小芯 · 在线答疑":"本机课程参考")+(lesson?" · "+s.setting:""),local:!data,
         links:(data&&lesson?[]:ref.links).filter(u=>u!==lesson).map(u=>u.id),lab:lesson?.id,value:s.value,
         code:data?.code?.content,solution:data?null:ref.solution};
       const answer=message(result);
       if(failed){
         const warn=el("div","","coach-warning");
-        warn.append(el("span",short(failed,110)),button("重新提问",()=>{if(!busy&&!input.value){input.value=q;input.focus()}}));
+        warn.append(el("span",short(failed,110)),button("重新提问",()=>{
+          if(busy||input.value)return;
+          if(s.trial)ask(q,s.trial);
+          else{targetTrial=undefined;showContext();input.value=q;input.focus()}
+        }));
         answer.prepend(warn);
       }
       user.local=!data;

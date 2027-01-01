@@ -8,11 +8,12 @@ try{
   const p=await context.newPage();
   const q=s=>p.locator(s),click=s=>q(s).click(),go=path=>p.goto(base+path);
   const errors=[],calls=[];
+  let ungrounded=false;
   p.setDefaultTimeout(10000);
   p.on("pageerror",e=>errors.push(e.message));
   await p.route("**/api/assistant/status",r=>r.fulfill({json:{enabled:true}}));
   await p.route("**/api/assistant/chat",r=>{
-    calls.push(r.request().postDataJSON());return r.fulfill({json:{text:"课堂引导 "+calls.length}});
+    calls.push(r.request().postDataJSON());return r.fulfill({json:{text:ungrounded?"你把输出位填成了 0。":"课堂引导 "+calls.length}});
   });
   const lesson="/learn?lesson=stm32-gpio";
   await go(lesson);await q("#trial").waitFor();
@@ -46,9 +47,28 @@ try{
   await click("[data-trial-explain]");
   await q(".coach-answer").filter({hasText:"课堂引导 1"}).waitFor();
   assert.match(calls[0].study.materials.join(" "),/输出位 1.*1\.30 mA/);
+  assert.match(calls[0].question,/固定题设.*候选读数.*禁止推断/);
+  assert.match(await q(".coach-context").innerText(),/本轮题设.*输出位 1/);
+  const answerLink=q(".coach-answer").last().locator("a").last();
+  assert.equal(await answerLink.getAttribute("href"),await q("#trial a").getAttribute("href"));
+  await q("#learning-chat textarea").fill("为什么要减去 2 伏？");
+  await click("#learning-chat form button");await q("#learning-chat form button:enabled").waitFor();
+  assert.equal(calls.at(-1).history.length,2);
+  assert.match(calls.at(-1).study.materials.join(" "),/输出位 1.*1\.30 mA/);
+  await click("#learning-chat [data-close]");
+  ungrounded=true;await click("[data-trial-explain]");
+  await q("#learning-chat form button:enabled").waitFor();
+  const reply=await q(".coach-answer").last().innerText();
+  assert.doesNotMatch(reply,/你把输出位填成/);
+  assert.match(reply,/本机课程参考/);assert.match(reply,/1\.30 mA/);
+  ungrounded=false;
   await click("#learning-chat [data-close]");
   await click("[data-trial-next]");await q("[data-pick]").filter({hasText:"0.00 mA"}).click();
-  await click("#trial a");await click("[data-tutor-open]");
+  assert.match(await answerLink.getAttribute("href"),/#trial$/);
+  await click("[data-trial-explain]");await q("#learning-chat form button:enabled").waitFor();
+  assert.deepEqual(calls.at(-1).history,[]);
+  assert.equal(await answerLink.getAttribute("href"),await q("#trial a").getAttribute("href"));
+  await answerLink.click();await click("[data-tutor-open]");
   assert.match(await q(".tutor-findings").innerText(),/目标读数 0\.00 mA/);
   await click(".kit-close");
   const pin=id=>q('[data-pin="part-'+id+'"]').evaluate(e=>e.click());
@@ -69,6 +89,16 @@ try{
   assert.equal(rows[0].measuredAt,undefined);
   await go(lesson);await q("#trial").filter({hasText:"独立验证通过"}).waitFor();
   console.log("Quiz corrections, AI context, changed target and duplicate sampling passed");
+
+  // These two lessons have the same title but different chips and registers.
+  for(const family of ["8051","stm32"]){
+    await go("/learn?lesson="+family+"-uart");
+    await click(".coach-explain");await q("#learning-chat form button:enabled").waitFor();
+    assert.deepEqual(calls.at(-1).history,[]);
+  }
+  assert.equal(calls.at(-1).study.topic,calls.at(-2).study.topic);
+  assert.notEqual(calls.at(-1).study.board,calls.at(-2).study.board);
+  console.log("Same-title courses keep separate MCU contexts");
 
   await go("/create?exercise=8051-gpio&value=0");await click("[data-tutor-open]");await click("[data-discussion]");
   const ask=async text=>{
