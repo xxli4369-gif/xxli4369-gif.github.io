@@ -651,6 +651,6 @@ function courseHardware(u,v){
   const trainer={signal,goal:String(predict(v)),stimulus:[label,lo,hi,step,v,unit],run:n=>({reading:String(predict(n))})};
   const instructions="ESP32 已供电。使用课程 C 子集，SETPOINT 为滑块给定值，HIGH 为 1，LOW 为 0。引脚初始化由工作台完成。按本课标注的参数覆盖器件默认值。"+
     (combined?"先完成通电检查，再独立验证设计公式。计算值不代表实物测量或制板结果。":"采用教学等效电路或外设行为模型，实物需另核对额定值、时序和保护电路。");
-  return {board,devices,edges,trainer,meaning:task,instructions,compile:source=>execute(source,v),measure,render,touch,sync,blink,
+  return {board,devices,edges,trainer,meaning:task,instructions,compile:(source,setting=v)=>execute(source,setting),measure,render,touch,sync,blink,
     led:devices.some(([k])=>k==="redled"),starter:code("// "+task+"\n    // "+Object.keys(pinMode).join("、")+" 在这里赋值"),reference:code(program)};
 }

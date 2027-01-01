@@ -20,7 +20,7 @@ const results = path.join(work, "project-results");
 const output = path.resolve(process.argv[2] || path.join(work, ".github-pages-build"));
 // Keep the classroom, assistant and their dynamic imports on the same release.
 const release=/^[0-9a-f]{40}$/i.test(process.env.GITHUB_SHA||"")?process.env.GITHUB_SHA.slice(0,12):"learn3";
-const versionLessons=source=>source.replace(/(["'])((?:\.\/|\/)(?:study-[a-z-]+|academy|workspace|studio-(?:kit|coach|tutor|diagnosis))\.(?:css|js))\1/g,
+const versionLessons=source=>source.replace(/(["'])((?:\.\/|\/)(?:study-[a-z-]+|academy|workspace|studio-(?:kit|coach|tutor|diagnosis|spice(?:-[a-z]+)?))\.(?:css|js))\1/g,
   (_,quote,file)=>quote+file+"?v="+release+quote);
 
 if (output === work || output === results || output === path.dirname(work)) {
@@ -33,7 +33,7 @@ await mkdir(output, { recursive: true });
 async function copy(relative, destination = relative) {
   const target = path.join(output, destination);
   await mkdir(path.dirname(target), { recursive: true });
-  if(/^(?:study-[a-z-]+|studio-(?:kit|coach|tutor))\.js$/.test(relative)){
+  if(/^(?:study-[a-z-]+|studio-(?:kit|coach|tutor|spice))\.js$/.test(relative)){
     await writeFile(target,versionLessons(await readFile(path.join(results,relative),"utf8")));
   }else await copyFile(path.join(results, relative), target);
 }

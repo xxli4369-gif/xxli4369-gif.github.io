@@ -1,0 +1,72 @@
+#studio-workbench .spice-entry{gap:5px;display:inline-flex;align-items:center;color:var(--ws-accent,#0965ce);font-size:12px;font-weight:650;min-height:29px;border:1px solid var(--ws-edge,#c7dff8);background:var(--ws-input,#f6faff);padding:4px 9px;white-space:nowrap}
+.spice-entry svg{width:17px;height:17px}
+#studio-workbench .spice-badge{position:absolute;z-index:3;left:50%;top:-50px;transform:translateX(-50%);background:#0b564a;color:#fff;padding:4px 8px;border-radius:7px;white-space:nowrap;pointer-events:none;font-size:13px;font-weight:550}
+dialog.spice-lab{--line:var(--ws-edge,#dfe5ee);--ink:var(--ws-text,#15253e);--muted:var(--ws-sub,#556681);--paper:var(--ws-bg,#fff);--tone:var(--ws-input,#f5f8fb);padding:0;border:none;border-radius:20px;background:var(--paper);color:var(--ink);width:min(1090px,96vw);height:min(826px,92dvh);max-width:96vw;max-height:94dvh;margin:auto;box-shadow:0 24px 94px #03132d38;overflow:hidden;font:14px/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.spice-lab::backdrop{background:#07122265;backdrop-filter:blur(3px)}
+.spice-lab[open]{display:flex;flex-direction:column}
+.spice-lab [hidden]{display:none!important}
+.spice-lab *{box-sizing:border-box}
+.spice-lab header,.spice-lab .sp-title,.spice-lab .sp-export{display:flex;gap:10px;align-items:center}
+.spice-lab header{flex:none;padding:13px 22px;border-bottom:1px solid var(--line)}
+.spice-lab header div{flex:1}
+.spice-lab h2,.spice-lab h3,.spice-lab h4{margin:0;color:var(--ink);font-weight:650;letter-spacing:.01em}
+.spice-lab h2{font-size:21px}
+.spice-lab h3{font-size:16px;margin:20px 0 10px}
+.spice-lab h4{margin-top:20px}
+.spice-lab p,.spice-lab li{color:var(--muted);margin:6px 0 12px}
+.spice-lab ul{padding-left:20px}
+.spice-lab small,.spice-lab footer,.spice-lab [data-count],.spice-lab aside p{font-size:12px;color:var(--muted)}
+.spice-lab .spice-main{display:grid;grid-template-columns:296px minmax(0,1fr);min-height:0;flex:1}
+.spice-lab aside,.spice-lab main{min-width:0;overflow:auto;padding:20px;display:block;overscroll-behavior:contain}
+.spice-lab aside{border-right:1px solid var(--line)}
+.spice-lab main{padding:20px 26px 30px}
+.spice-lab .sp-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.spice-lab label{display:grid;min-width:0;gap:4px;font-size:13px;color:var(--muted);margin:0 0 11px}
+.spice-lab label.sp-check{display:flex;gap:6px;align-items:center}
+.spice-lab :is(input,select,button){border:1px solid var(--line);border-radius:9px;padding:7px 9px;min-width:0;background:var(--tone);color:var(--ink);font:inherit;accent-color:#0972e6}
+.spice-lab :is(input:not([type=checkbox]),select){width:100%;height:36px}
+.spice-lab button{cursor:pointer;min-height:34px}
+.spice-lab button:hover{border-color:#529bf2}
+.spice-lab button[data-close]{font-size:22px;line-height:1;width:36px}
+.spice-lab button[data-solve],.spice-lab button[data-stop]{width:100%;min-height:41px;background:#0969de;color:white;font-size:15px;border:none;font-weight:600}
+.spice-lab button[data-stop]{background:#a24819}
+.spice-lab .sp-title{justify-content:space-between;margin:14px 0 8px}
+.spice-lab .sp-title h3{margin:0}
+.spice-lab [data-reset]{font-size:12px;background:none;padding:4px 8px;min-height:28px}
+.spice-lab .sp-part,.spice-lab .sp-tools,.spice-lab footer{border-top:1px solid var(--line)}
+.spice-lab summary{cursor:pointer;padding:11px 0;overflow-wrap:anywhere}
+.spice-lab summary small{display:block;margin-left:16px}
+.spice-lab .sp-tools{border-bottom:1px solid var(--line);margin-top:18px}
+.spice-lab [data-tools],.spice-lab [data-examples]{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.spice-lab [data-examples] b{width:100%}
+.spice-lab [data-status],.spice-lab [data-warnings] .sp-alert,.spice-lab [data-help],.spice-lab pre{padding:13px 16px;border-radius:12px;overflow-wrap:anywhere;background:var(--tone);white-space:pre-line}
+.spice-lab [data-help]{margin-top:14px;padding:4px 18px 10px}
+.spice-lab [data-status].sp-bad,.spice-lab [data-warnings] .sp-alert{background:#fff3dc;color:#964207}
+.spice-lab [data-meter]{padding:15px;border-radius:12px;background:#102438;color:#67efc3;font-size:17px;font-weight:600}
+.spice-lab canvas{display:block;width:100%;height:auto;background:#102033;border-radius:12px}
+.spice-lab [data-values]{display:flex;gap:12px;flex-wrap:wrap;font-size:13px}
+.spice-lab [data-values] span{color:var(--muted)}
+.spice-lab .sp-cursors{margin:10px 0 4px;flex-wrap:wrap;gap:6px}
+.spice-lab .sp-cursors button{font-size:12px}
+.spice-lab [data-frames]{white-space:pre-wrap;overflow-wrap:anywhere}
+.spice-lab .sp-logic{margin:9px 0;font-size:12px}
+.spice-lab .sp-scroll{overflow:auto}
+.spice-lab table{border-collapse:collapse;font-size:13px;width:100%}
+.spice-lab :is(th,td){padding:10px 6px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+.spice-lab :is(th,td):first-child{text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:130px}
+.spice-lab footer{margin-top:20px;padding-top:16px}
+.spice-lab a{color:var(--ws-accent,#0965ce)}
+@media(max-width:720px){
+  dialog.spice-lab{height:95dvh;border-radius:14px}
+  .spice-lab header{padding:10px 12px}
+  .spice-lab .spice-main{display:block;overflow:auto;overscroll-behavior:contain}
+  .spice-lab aside,.spice-lab main{overflow:visible;padding:13px;border:0}
+  .spice-lab [data-models]{max-height:185px;overflow:auto}
+  .spice-lab .sp-two{gap:6px}
+  .spice-lab .spice-main :is(input,select){font-size:16px}
+  .spice-lab header small{font-size:11px}
+  .spice-lab h2{font-size:18px}
+  .spice-lab [data-meter]{font-size:14px}
+  #studio-workbench .spice-entry{padding-inline:6px}
+  #studio-workbench .spice-entry svg{display:none}
+}

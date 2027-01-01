@@ -698,6 +698,11 @@
             reference.connections.push("程序条件：仅采用用户指定的一个开关阈值。用 12 位 analogRead 的原始值 "+operator+" "+raw+" 时开泵，否则立即关泵，禁止添加另一个阈值或迟滞。");
           }
           const program=action?{action,source:action==="create"?"":previousCode,simulate:usesOledDemo()&&action!=="inspect"}:undefined;
+          const evidence=labTutor?.spiceEvidence?.()||[];
+          if(evidence.length){
+            reference??={name:"SPICE 电路分析",matched:false,parts:[],connections:[]};
+            reference.connections=[...evidence,...reference.connections];
+          }
           const payload={question,context:JSON.parse(original),reference,history:assistantHistory.slice(-6),program};
           if(new TextEncoder().encode(JSON.stringify(payload)).length>384*1024){
             answer={text:"完整项目超出单次请求大小，未上传或截断。请先拆分子电路。"};

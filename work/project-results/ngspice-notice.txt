@@ -1,0 +1,46 @@
+芯创工坊 · SPICE 电路分析
+本页面按需加载 @o.z/ngspice-wasm 0.0.0 中未修改的 ngspice 46 WebAssembly 构建。
+浏览器中独立运行，分析网表由本地画布生成。通用等效参数不能替代器件手册或安全测试。
+
+WebAssembly wrapper © 2026 Zero Red, BSD-3-Clause
+https://github.com/z-wasm/ngspice-wasm
+https://www.npmjs.com/package/@o.z/ngspice-wasm/v/0.0.0
+/studio-assets/ngspice-license.txt
+Engine © ngspice contributors. Full upstream copyright and license notices:
+/studio-assets/ngspice-copying.txt
+Source and build information:
+https://ngspice.sourceforge.io/
+https://sourceforge.net/projects/ngspice/files/ng-spice-rework/46/
+https://github.com/z-wasm/ngspice-wasm
+https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+https://opensource.org/license/bsd-3-clause
+To replace the standalone module, serve its ES module as /studio-assets/ngspice-46.js
+or update the dependency mapping in work/project-results/studio-assets.mjs.
+
+BSD 3-Clause License
+Copyright (c) 2026 Zero Red <github.com/zero-red-dev>
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES, LOSS OF USE, DATA, OR PROFITS, OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

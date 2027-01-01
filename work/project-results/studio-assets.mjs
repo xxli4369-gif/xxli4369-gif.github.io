@@ -2,6 +2,12 @@
 export const studioAssets = new Map([
   ...[
     "studio-kit.js",
+    "studio-spice.js",
+    "studio-spice-core.js",
+    "studio-spice-results.js",
+    "studio-spice-worker.js",
+    "studio-spice.css",
+    "ngspice-notice.txt",
     "studio-link.js",
     "studio-sight.js",
     "studio-coach.js",
@@ -23,6 +29,9 @@ export const studioAssets = new Map([
     "studio-vision-index.json",
   ].map((n) => [n, n]),
   ...Object.entries({
+    "ngspice-46.js":"@o.z/ngspice-wasm/ngspice.js",
+    "ngspice-license.txt":"@o.z/ngspice-wasm/LICENSE",
+    "ngspice-copying.txt":"@o.z/ngspice-wasm/COPYING",
     "qr.js": "qrcode-generator/dist/qrcode.js",
     "pdf.js":"pdfjs-dist/legacy/build/pdf.min.mjs",
     "pdf.worker.js":"pdfjs-dist/legacy/build/pdf.worker.min.mjs",

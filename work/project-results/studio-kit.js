@@ -1,3 +1,4 @@
+import { mountSpice } from "./studio-spice.js";
 import { linkDevices } from "./studio-link.js";
 import { penTools } from "./studio-pen.js";
 import { coachTools } from "./studio-coach.js";
@@ -103,6 +104,7 @@ export function mount(api) {
   );
   q("[data-assistant-context]").after(tools);
   const coach = coachTools(api, ui);
+  api.spice=mountSpice(api,ui);
   const tutor = experimentTutor(api,ui,coach);
   api.registerTutor(tutor);
   coach.notebook=tutor.report;

@@ -1370,6 +1370,21 @@
     getBook:()=>experiment,saveExperiment,newBookId:projectKey,
     course:()=>chipLab?.u||window.Academy?.lookup(labId),
     trial:()=>chipLab?.trial?{id:chipLab.trial,goal:chipLab.goal,value:chipLab.v}:null,
+    spiceSettings:()=>spiceSettings,markChange,
+    spiceBoard:id=>chipLab?.spiceBoard(id),
+    spicePins:(id,replay=false)=>{
+      const fw=firmware.get(id),out={};
+      if(!fw?.running||id===target.value&&fw.source!==editor.value)return out;
+      if(fw.kind==="lesson")return chipLab?.spicePins()||{};
+      for(const [pin,n] of Object.entries(fw.levels||{}))if(Number.isFinite(n))out[pin]={level:Math.max(0,Math.min(1,n))};
+      if(replay)for(const [pin,edges] of Object.entries(fw.spiceEdges||{})){
+        if(edges.length&&out[pin])out[pin]={level:edges[0][1],trace:edges,epoch:fw.spiceEpoch};
+      }
+      for(const [pin,hz] of Object.entries(fw.tones||{}))if(hz>0)out[pin]={hz,level:.5};
+      for(const [pin,deg] of Object.entries(fw.angles||{}))if(Number.isFinite(deg))out[pin]={hz:50,level:(500+deg*2000/180)/20000};
+      return out;
+    },
+    spiceOverrides:()=>chipLab?.spiceOverrides()||{},
     registerTutor:service=>{labTutor=service},
     circuitActive:()=>instrumentsRunning,
     validate:code=>validateCandidate(code,null),

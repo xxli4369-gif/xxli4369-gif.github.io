@@ -146,6 +146,7 @@
       if(blank&&projectType!=="signals") $("program-title").textContent="程序和烧录";
     }
   }
+  let spiceSettings={};
   function serialize(){
     if(activeDraft) drafts.set(activeDraft,editor.value);
     const list=[...parts.values()].map(p=>({
@@ -154,7 +155,8 @@
       generator:p.generator?{shape:p.generator.shape,frequency:p.generator.frequency}:undefined,
       points:p.model.custom?p.model.contacts.map(([n])=>{const pin=pins.get(portKey(p.id,n));return [pin.x,pin.y];}):undefined
     }));
-    return {version:1,nextId,exercise:chipLab?.u.id,courseValue:chipLab?.v,ink:ink.length?ink:undefined,review:teamNotes.length?teamNotes:undefined,name:$("title").value.trim()||"未命名项目",type:projectType,example:presets[projectType].example,input:presets[projectType].input,output:presets[projectType].output,rules:presets[projectType].rules,
+    const spice=Object.fromEntries(Object.entries(spiceSettings).filter(([k])=>parts.has(k)||k==="panel"));
+    return {version:1,nextId,spice:Object.keys(spice).length?spice:undefined,exercise:chipLab?.u.id,courseValue:chipLab?.v,ink:ink.length?ink:undefined,review:teamNotes.length?teamNotes:undefined,name:$("title").value.trim()||"未命名项目",type:projectType,example:presets[projectType].example,input:presets[projectType].input,output:presets[projectType].output,rules:presets[projectType].rules,
       stage:stageSettings,experiment,labId,stimulus:chipLab?.getStimulus(),trial:chipLab?.trial||undefined,courseMode:chipLab?.mode,
       parts:list,wires:wires.map(pair=>pair.map(p=>p.key)),
       assistantFile:lastAssistantCode?.project===currentKey?lastAssistantCode:undefined,
@@ -264,6 +266,13 @@
     const preset=presets[projectType];
     preset.slots=new Map(preset.devices.map(([k,x,y,slot],i)=>[slot||k,parts.get("part-"+(i+1))]));
     for(const pair of data.wires)wires.push(pair.map(key=>pins.get(key)));
+    spiceSettings={};
+    for(const [key,row] of Object.entries(data.spice||{})){
+      if((parts.has(key)||key==="panel")&&row&&typeof row==="object"){
+        spiceSettings[key]=Object.fromEntries(Object.entries(row).filter(([k,v])=>/^[a-zA-Z][a-zA-Z0-9]{0,17}$/.test(k)&&
+          (typeof v==="boolean"||Number.isFinite(v)||typeof v==="string"&&v.length<150)).slice(0,104));
+      }
+    }
     chipLab?.restoreInputs();
     for(const key of ["weather-temperature","weather-humidity","weather-address","mic-level","car-surface"]) {
       if (typeof data.values[key]==="string") $(key).value=data.values[key];
@@ -286,6 +295,7 @@
     if(!editing)return;
     const doc=JSON.stringify(serialize());
     if(changes[revision]!==doc) {
+      root.dispatchEvent(new Event("spice-change"));
       changes.splice(revision+1);changes.push(doc);
       while (changes.length>35 || (changes.length>2&&changes.reduce((s,v)=>s+v.length,0)>14000000))changes.shift();
       revision=changes.length-1;

@@ -424,6 +424,7 @@ export function experimentTutor(api,ui,coach){
   }
   function intercept(question,auto){
     const b=current();
+    if(!auto&&api.spice?.intercept(question,b.mode))return true;
     const circuitQuestion=course()?.mode==="circuit"&&b.mode!=="solo"&&!auto&&!/代码|给我写|自动接线/.test(question);
     if(circuitQuestion){
       const hypothesis=resolveInput(course(),question);
@@ -485,5 +486,6 @@ export function experimentTutor(api,ui,coach){
     assist("助教提问",stage);teach(question,d,stage);return true;
   }
   check();
-  return {intercept,report};
+  api.spiceAssist=()=>assist("SPICE 仿真诊断",3);
+  return {intercept,report,spiceEvidence:()=>api.spice?.evidence()||[]};
 }

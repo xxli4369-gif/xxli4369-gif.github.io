@@ -500,6 +500,7 @@
     const matches=legs.filter(t=>t.top&&legs.some(b=>!b.top&&t.id!==b.id&&link(t.id,t.port,b.id,b.port)));
     if(matches.length===1)return matches[0]
   }
+  let spiceEpoch=0;
   function startSketch(board,config,trial=false) {
     config.trial=trial;
     let virtual=trial?0:stageClock,epoch=performance.now();
@@ -513,6 +514,16 @@
     }
     let pc=0,buffer="",serial="",timeUs=0,connected,rails,onRise,moved;
     let loopDelayed=false,polling=false;
+    if(!trial){config.spiceEpoch=++spiceEpoch;config.spiceEdges={}}
+    let savedEdges=0;
+    function digitalEdge(pin,level){
+      if(!trial&&savedEdges<512){
+        const edges=config.spiceEdges[pin]??=[];
+        if(edges.at(-1)?.[0]===timeUs)edges.at(-1)[1]=level;
+        else if(edges.at(-1)?.[1]!==level){edges.push([timeUs,level]);savedEdges++}
+      }
+      writeOutput(pin,level);
+    }
     function writeOutput(pin,level){
       const rising=level>=0.5&&!(config.levels[pin]>=0.5);
       config.levels[pin]=level;
@@ -696,7 +707,7 @@
         }
         case "digitalRead": return readPin(a,false);
         case "analogRead": return readPin(a,true);
-        case "digitalWrite": writeOutput(pinFor(a),Number(Boolean(b)));break;
+        case "digitalWrite": digitalEdge(pinFor(a),Number(Boolean(b)));break;
         case "analogWrite": writeOutput(pinFor(a),Math.max(0,Math.min(255,b))/255);break;
         case "tone": config.tones[pinFor(a)]=Math.max(0,Math.min(20000,b));break;
         case "noTone": delete config.tones[pinFor(a)];break;

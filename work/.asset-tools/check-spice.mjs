@@ -1,0 +1,94 @@
+// Runs the identical browser worker against the locked ngspice build without a server.
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {capture,makeCircuit,si} from "../project-results/studio-spice-core.js";
+import {interpret,answer,decode} from "../project-results/studio-spice-results.js";
+const folder=new URL("../project-results/",import.meta.url);
+const worker=readFileSync(new URL("studio-spice-worker.js",folder),"utf8")
+  .replace("./studio-assets/ngspice-46.js",new URL("node_modules/@o.z/ngspice-wasm/ngspice.js",folder).href);
+let result,tests=0;
+globalThis.self={postMessage:r=>result=r};
+await import("data:text/javascript;base64,"+Buffer.from(worker).toString("base64"));
+const near=(x,expected,tol=1e-5)=>assert.ok(Math.abs(x-expected)<tol,x+" expected "+expected);
+const source=["spice-supply",{"+ 正极":"in","− 负极":"g"},{value:5,esr:0}];
+const r=(a,b,value)=>["resistor",{1:a,2:b},{value}];
+const top=r("in","out",1000),bottom=r("out","g",2000);
+const meter=["dmm",{"VΩ":"out",COM:"g"}],diode=["redled",{"A 阳极":"out","K 阴极":"g"}];
+const cap=["ceramic",{1:"out",2:"g"},{value:1,esr:0}];
+function circuit(items,opts){
+  const rows=items.map(([key,map],i)=>({id:"p"+i,label:key,model:{key,contacts:Object.keys(map).map(pin=>[pin])}}));
+  const api={parts:new Map(rows.map(p=>[p.id,p])),
+    wires:rows.map(p=>p.model.contacts.map(([id])=>({part:p.id,id}))),
+    circuitGraph:()=>({net:(id,pin)=>items[+id.slice(1)][1][pin]}),spicePins:()=>opts?.outputs||{D18:{level:1}}};
+  const overrides=Object.fromEntries(items.map(([key,,values],i)=>["p"+i,{key,...values}]));
+  return makeCircuit(capture(api,overrides),opts);
+}
+async function simulate(items,opts={}){
+  const plan=circuit(items,opts);
+  result=null;await self.onmessage({data:{deck:plan.deck}});
+  assert.ok(result&&!result.error,(result?.error||"No result")+"\n"+plan.deck);
+  tests++;
+  return interpret(plan,result);
+}
+assert.equal(si("1 MΩ"),1e6);near(si("1 mΩ"),.001);near(si("10 μF"),1e-5,1e-10);
+let s=await simulate([source,top,bottom]);
+near(s.rows[1].amps.mean,5/3000);
+near(s.rows[2].voltage.mean,10/3);
+near(s.rows.reduce((n,row)=>n+row.power.mean,0),0);
+s=await simulate([source,top,bottom,bottom,meter]);near(s.rows[0].voltage.mean,2.5,.001);
+s=await simulate([source,top,diode]);near(s.rows[2].amps.mean,.003095,.00001);
+s=await simulate([source,r("in","out",20),diode]);assert.ok(s.alerts.join().includes("限流"));
+s=await simulate([source,r("in","g",10)]);assert.match(s.alerts.join(),/额定功率/);
+s=await simulate([source,top,["redled",{"A 阳极":"g","K 阴极":"out"}]]);assert.match(s.alerts.join(),/反向/);
+s=await simulate([source,top,cap],{mode:"tran",step:true,ms:5});
+const ix=s.x.findIndex(x=>x>=.001);near(s.rows[2].voltage.y[ix],5*(1-Math.exp(-1)),.014);
+s=await simulate([source,top,cap],{mode:"ac",low:1/(2*Math.PI*.001),high:100000});
+near(s.rows[2].voltage.y[0],Math.SQRT1_2);near(s.rows[2].voltage.phase[0],-45);
+s=await simulate([source,top,["inductor",{1:"out",2:"g"},{value:1}]]);near(s.rows[1].amps.mean,.005);
+s=await simulate([source,["spice-load",{"IN+":"in","IN-":"g"},{value:150}]]);near(s.rows[1].amps.mean,.15);
+s=await simulate([source,top,["dmm",{mA:"out",COM:"g"}]]);near(s.rows[2].amps.mean,5/1001);
+s=await simulate([bottom,[...meter,{mode:"ohms"}]]);near(s.rows[0].voltage.mean,2000);
+s=await simulate([source,["pot10k",{GND:"g",SIG:"out",VCC:"in"},{tap:30}],meter]);near(s.rows[0].voltage.mean,1.5,.001);
+s=await simulate([source,top,["2n2222",{C:"out",B:"b",E:"g"}],r("in","b",10000)]);assert.ok(s.rows[2].amps.mean>.004);
+s=await simulate([source,top,["2n7000",{D:"out",G:"in",S:"g"}]]);assert.ok(s.rows[2].amps.mean>.004);
+s=await simulate([source,["ams33",{IN:"in",OUT:"out",GND:"g"}],bottom]);near(s.rows[1].voltage.mean,3.3,.001);
+near(-s.rows[0].amps.mean,s.rows[2].amps.mean+5e-6,1e-8);
+s=await simulate([source,r("in","a",4000),r("a","g",1000),["lm358",{"V+":"in","V-":"g","IN1+":"a","IN1-":"out",OUT1:"out"}],bottom]);near(s.rows[3].voltage.mean,1,.01);
+s=await simulate([["generator",{OUT:"out",GND:"g"},{shape:"square",offset:1.65,hz:1000}],bottom,["analyzer",{D0:"out",GND:"g"}]],{mode:"tran",ms:2});
+assert.ok(s.logic[0].bits.includes(1)&&s.logic[0].bits.includes(0));
+s=await simulate([["esp",{"GND-R":"g",D18:"in"}],top,diode]);assert.ok(s.rows[2].amps.mean>.001);
+s=await simulate([source,["unknown",{P:"in",N:"g"},{eq:"R",value:250}]]);near(s.rows[1].amps.mean,.02);
+s=await simulate([source,["ntc",{1:"in",2:"g"}]],{temp:25});near(s.rows[1].amps.mean,.0005,1e-9);
+s=await simulate([source,["ntc",{1:"in",2:"g"}]],{temp:85});assert.ok(s.rows[1].amps.mean>.004);
+s=await simulate([source,["network",{COM:"in",R1:"out",R2:"g"}],bottom]);near(s.rows.at(-1).voltage.mean,10/3);
+s=await simulate([source,["bridge",{AC1:"in",AC2:"g","+":"p","-":"n"}],r("p","n",1000)]);
+assert.ok(s.rows.at(-1).voltage.mean>3.3&&s.rows.at(-1).voltage.mean<4.2);
+s=await simulate([source,["course-load",{"IN+":"in","IN-":"g",GND:"g",EN:"in"},{value:120}]]);near(s.rows[1].amps.mean,.12);
+s=await simulate([source,["course-load",{"IN+":"in","IN-":"g",GND:"g",EN:"g"},{value:120}]]);near(s.rows[1].amps.mean,0);
+const ports=["generic",{GND:"g",VIN:"in",SIG:"out"},{eq:"ports",role1:"I",I1:100,role2:"V",V2:2.2,z2:200}];
+s=await simulate([source,ports,bottom]);near(-s.rows[0].amps.mean,.1);near(s.rows.at(-1).voltage.mean,2);
+const out={D18:{level:0,trace:[[0,0],[250,1],[750,0]]}};
+s=await simulate([["esp",{"GND-R":"g",D18:"out"}],bottom,["analyzer",{D0:"out",GND:"g"}]],{mode:"tran",ms:1,outputs:out});
+const bit=sec=>s.logic[0].bits[s.x.findIndex(t=>t>=sec)];
+assert.deepEqual([bit(.0001),bit(.0005),bit(.0009)],[0,1,0]);
+const decoder=(mode,clk,data)=>decode({x:clk.map((_,i)=>i/10000),logic:[clk,data].map((bits,i)=>({label:"#2 仪器 · D"+i,bits}))},mode,1000);
+assert.match(decoder("uart",[1,0,1,0,1,0,0,1,0,1,1,1].flatMap(v=>Array(10).fill(v)),[]),/0xA5/);
+const bits=[1,0,1,0,0,1,0,1,0],clk=bits.flatMap(()=>[0,1,0]),data=bits.flatMap(v=>[v,v,v]);
+assert.match(decoder("spi",clk,data),/0xA5/);
+assert.match(decoder("i2c",[1,1,...clk],[1,0,...data]),/0xA5 ACK/);
+const ledPlan=circuit([source,top,diode]);
+s=await simulate([source,top,diode]);assert.match(answer(ledPlan,s,"限流电阻"),/300 Ω/);
+s=await simulate([source,top,["1n4148",{A:"out",K:"g"}]]);
+assert.ok(s.rows[2].voltage.mean>.6&&s.rows[2].voltage.mean<.8);
+s=await simulate([source,top,["1n4733",{K:"out",A:"g"},{breakdown:3.3}]]);
+assert.ok(-s.rows[2].voltage.mean>3.2&&-s.rows[2].voltage.mean<3.9);
+assert.throws(()=>circuit([source,source,top,bottom]),/并联/);
+assert.throws(()=>circuit([bottom,[...meter,{mode:"ohms"}],[...meter,{mode:"ohms"}]]),/互相影响/);
+assert.throws(()=>circuit([source,["dmm",{mA:"in",COM:"g"}]]),/跨接/);
+assert.throws(()=>circuit([source,["unknown",{1:"in",2:"g"}]]),/暂无/);
+assert.throws(()=>circuit([source,r("x","y",1000)]),/隔离/);
+assert.throws(()=>circuit([source,[...meter,{mode:"ohms"}]]),/断电/);
+assert.throws(()=>circuit([["spice-supply",{"+ 正极":"g","− 负极":"g"}]]),/短接/);
+await self.onmessage({data:{deck:"* XC circuit\n.control\n.endc\n.end"}});
+assert.match(result.error,/格式/);
+console.log(tests,"ngspice simulations and protection checks passed");

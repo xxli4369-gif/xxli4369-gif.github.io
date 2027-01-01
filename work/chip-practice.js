@@ -149,6 +149,9 @@ function installCourseModels(){
     models.set(key,{name,key,width,height,ratio:width/height,category:"课程实验",tags:["教学","课程"],controller,
       interactive:true,card:true,contacts,layout:"terminal",note:"课程逻辑端子 · 非芯片封装图"});
   }
+  card("spice-supply","可调直流电源 · SPICE",["+ 正极","− 负极"]);
+  card("spice-load","可调电子负载 · SPICE",["IN+","IN-"]);
+  for(const k of ["spice-supply","spice-load"])models.get(k).category="虚拟仪器";
   card("course-pulse","脉冲源 · 1 秒",["OUT","GND"]);
   card("course-probe","课程监测端",["IN","GND"]);
   card("course-bank","低有效灯组 · 内置限流",["VCC","D0","D1","D2","D3"]);
@@ -411,6 +414,51 @@ function selectCourse(id,value,trial="",calc=false){
       plan.touch?.(v,true);
       const knob=part("pot10k");
       if(trial&&plan.adc&&knob)knob.level=v;
+    },
+    spiceBoard(id){
+      if(u.bench||part(board)?.id!==id)return;
+      return {gnd:t.id==="stm32"?"VSS":"GND",supply:t.id==="stm32"?"VDD":"VCC",volts:t.volts,training:true};
+    },
+    spicePins(){
+      if(!active())return {};
+      if(!physical){
+        if(!observation||u.bench||plan.adc||plan.key||plan.pulse&&plan.kind!=="alarm"||!Number.isFinite(observation.duty))return {};
+        return {[t.pin]:{level:observation.duty,hz:observation.period?1000/observation.period:0}};
+      }
+      const r=plan.compile(editor.value,Number(input.value)),out={};
+      if(Number.isFinite(r.GPIO18))out.D18={level:r.GPIO18};
+      if(Number.isFinite(r.GPIO19))out.D19={level:r.GPIO19};
+      if(Number.isFinite(r.PWM18))out.D18={level:r.PWM18/(u.bench.rig==="motion"?100:255)};
+      if(Number.isFinite(r.PWM19))out.D19={level:r.PWM19/100};
+      if(plan.blink)out.D18={level:.5,hz:r.HALF_MS?500/r.HALF_MS:500000/(r.ARR+1)};
+      if(Number.isFinite(r.ANGLE18))out.D18={hz:50,level:(500+2000*r.ANGLE18/180)/20000};
+      return out;
+    },
+    spiceOverrides(){
+      if(!physical)return {};
+      const x=Number(input.value),rig=u.bench.rig,settings={};
+      const configure=(key,value)=>{const p=part(key);if(p)settings[p.id]={value}};
+      if(rig==="light"&&["led","pcb-led","pcb-connector"].includes(u.id))configure("resistor",x);
+      if(rig==="power"){
+        configure("course-dc",u.id==="ohm-power"?10*x:x);
+        configure("cement",10);
+        configure("course-load",["pcb-ldo","bjt-switch"].includes(u.id)?x:u.id==="buck-duty"?100:x*1000);
+        configure("course-bias",x/20);
+        const cell=part("lipo1s");if(cell)settings[cell.id]={value:3.7,esr:.2};
+      }
+      if(rig==="switch")configure("resistor",u.id==="pcb-switch"?x*1000:10000);
+      if(rig==="storage"){
+        const [r,c]=({"pcb-rc":[10000,x/1000],"pcb-minimum":[x*1000,1],"pcb-assembly":[1e5,x],
+          "pcb-i2c":[x,.0001],"rc-time-constant":[x,.1]})[u.id];
+        configure("resistor",r);configure("ceramic",c);
+      }
+      if(rig==="divider"){
+        configure("resistor",u.id==="mcu-power"?x*1000:10000);
+        configure("resistor10k",u.id==="series-parallel"?x*1000:10000);
+        configure("ldr",x*1000);configure("carbon",x*1000);
+      }
+      if(rig==="amplifier"){configure("resistor",x*1000);configure("r0805",1000)}
+      return settings;
     },
     restoreInputs(){if(physical&&u.id==="button")plan.touch(Number(input.value))},
     getStimulus:()=>input?Number(input.value):undefined,
