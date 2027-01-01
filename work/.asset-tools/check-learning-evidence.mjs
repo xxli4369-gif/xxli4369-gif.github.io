@@ -21,7 +21,7 @@ try{
     const {task,contrast}=await import("/study-trial.js");
     const count={lessons:0,problems:0,bench:0};
     for(const u of Academy.units){
-      count.lessons++;if(u.trainer)count.bench++;
+      count.lessons++;if(Academy.hasExercise(u))count.bench++;
       for(let i=0;i<6;i++){
         const t=task(u,i);
         if(!t||!t.answers.includes(t.answer)||t.answers.length<2||new Set(t.answers).size!==t.answers.length||
@@ -37,7 +37,7 @@ try{
     }
     return count;
   });
-  assert.ok(coverage.lessons>=192&&coverage.bench>=97);
+  assert.ok(coverage.lessons>=192&&coverage.bench===coverage.lessons);
   console.log("Course model checks",coverage);
   const data=()=>p.evaluate(()=>Academy.read(null,Academy.lookup("stm32-gpio")));
   const quiz=await p.evaluate(()=>{const u=Academy.lookup("stm32-gpio");return [u.correct,u.quiz[0].correct]});
@@ -111,6 +111,24 @@ try{
   assert.equal(calls.at(-1).study.topic,calls.at(-2).study.topic);
   assert.notEqual(calls.at(-1).study.board,calls.at(-2).study.board);
   console.log("Same-title courses keep separate MCU contexts");
+  await go("/learn?lesson=led");
+  const sendReading=async text=>{
+    await q("#learning-chat textarea").fill(text);
+    await click("#learning-chat form button");
+    await q("#learning-chat form button:enabled").waitFor();
+    return q(".coach-answer").last().innerText();
+  };
+  await click(".learning-pet");
+  ungrounded="电流是 200 mA。";
+  const checked=await sendReading("如果串联电阻改成 0.33 kΩ，读数是多少？");
+  assert.doesNotMatch(checked,/200 mA/);assert.match(checked,/3\.94 mA/);
+  assert.match(calls.at(-1).study.materials[0],/330 Ω/);
+  assert.match(await answerLink.getAttribute("href"),/exercise=led&value=330/);
+  const before=calls.length;
+  assert.match(await sendReading("如果改为 10 kΩ，电流是多少？"),/不在本课/);
+  assert.equal(calls.length,before);
+  ungrounded="";
+  console.log("Explicit units, contradictory answer and out-of-range input passed");
 
   await go("/create?exercise=8051-gpio&value=0");await click("[data-tutor-open]");await click("[data-discussion]");
   const ask=async text=>{
@@ -165,6 +183,11 @@ try{
   await q(".kb-search input").fill("GPIO4");await click(".kb-search button");
   await q('[data-source-index="0"]').check();await click("[data-answer-sources]");
   await q(".kb-answer").filter({hasText:"缺少有效引用"}).waitFor();
+  ungrounded="请把 GPIO40 接到 12 V [1]";
+  await click("[data-answer-sources]");
+  await q(".kb-answer").filter({hasText:"引用原文中未核实"}).waitFor();
+  assert.doesNotMatch(await q(".kb-answer").innerText(),/请把/);
+  ungrounded="";
   other.once("dialog",d=>d.accept());await other.locator("[data-remove]").click();
   await other.locator("[data-progress]").filter({hasText:"已删除"}).waitFor();
   await click("[data-save-page]");await q("[data-feedback]").filter({hasText:"未覆盖"}).waitFor();

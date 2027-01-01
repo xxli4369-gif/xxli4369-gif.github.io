@@ -261,13 +261,16 @@
       <textarea maxlength="3000" placeholder="记下预测、疑问或新的想法…" aria-label="学习笔记"></textarea><small role="status">保存在当前浏览器</small></div>
     </aside></div>`;
     const dial=area.querySelector('input[type="range"]');
-    if(u.pcb&&Number.isFinite(record.setting))dial.value=record.setting;
+    if(u.bench&&Number.isFinite(record.setting))dial.value=Academy.exerciseValue(u,record.setting);
     if(u.trainer&&record.setting!=null)dial.value=practice(u,record.setting).value;
     const value=x=>u.id==="button"?x:parseFloat(compute(u.trainer?Math.round(x):x));
-    const low=Math.min(value(min),value(max)),range=Math.abs(value(max)-value(min))||1;
-    const point=x=>[8+344*(x-min)/(max-min),84-76*(value(x)-low)/range];
-    const count=Math.min(172,Math.round((max-min)/step));
-    const samples=Array.from({length:count+1},(_,i)=>point(min+(max-min)*i/count));
+    // A folded spectrum or signed byte may have its extrema in the middle.
+    // Never evaluate integer-only devices between valid input settings.
+    const count=Math.round((max-min)/step),size=Math.min(512,count);
+    const values=Array.from({length:size+1},(_,i)=>+(min+Math.round(count*i/size)*step).toPrecision(12));
+    const outputs=values.map(value),low=Math.min(...outputs),range=Math.max(...outputs)-low||1;
+    const point=x=>[8+344*(x-min)/(max-min),84-76*Math.max(0,Math.min(1,(value(x)-low)/range))];
+    const samples=values.map(point);
     $("#curve").setAttribute("d",u.id==="button"?"M8 84H352V8":"M"+samples.join("L"));
     dial.oninput=()=>{
       const v=+dial.value,[x,y]=point(v);
@@ -293,7 +296,7 @@
     };
     dial.oninput();
     if(u.pcb)bindBoardPractice(u);
-    if(u.trainer||u.pcb)dial.onchange=()=>save(u,{setting:+dial.value});
+    if(Academy.hasExercise(u))dial.onchange=()=>save(u,{setting:+dial.value});
     for(const b of all("[data-answer]"))b.onclick=()=>{
       const ok=+b.dataset.answer===u.correct;
       for(const other of all("[data-answer]"))other.className=other===b?(ok?"yes":"no"):"";

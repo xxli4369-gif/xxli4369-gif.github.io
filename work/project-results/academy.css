@@ -336,6 +336,13 @@ dialog.trainer{box-sizing:border-box;width:min(1010px,96vw);max-width:none;paddi
 .course-strip span,.course-strip label{color:#466584;font-size:13px}
 .course-strip a,.course-strip strong{white-space:nowrap;text-decoration:none;color:#0062cf}
 .course-strip[data-done=true] strong{color:#007855}
+.course-strip .meter-settings{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:3px 7px}
+.course-strip .meter-settings .quantity-title{display:block;grid-column:1/-1;white-space:normal;line-height:1.3}
+#studio-workbench .meter-settings input[type=number]{width:86px;border:1px solid var(--ws-edge,#ccd9e5);border-radius:7px;background:var(--ws-input,#fff);color:var(--ws-text,#142133);padding:4px 6px;font:inherit}
+@media(max-width:610px){
+ #studio-workbench .course-strip .meter-settings{flex:1 0 100%}
+ #studio-workbench .course-strip .meter-settings input[type=range]{width:96%;max-width:none}
+}
 #studio-workbench :is(.course-strip,.course-guide) button{font-size:14px;border-radius:10px;border:1px solid #cddff8;background:white;color:#0758be;padding:7px 12px;min-height:35px}
 #studio-workbench .course-strip [data-inspect]{background:#0668e4;color:white;border-color:transparent}
 #studio-workbench .course-strip input{max-width:106px;accent-color:#076be8}

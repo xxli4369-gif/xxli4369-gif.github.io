@@ -3,6 +3,7 @@ export const urlFor = (u, owner, solo=false) => {
   if(!u)return "/learn";
   const {practice,launch,read,pcb}=Academy;
   const value=read(owner,u).setting;
+  if(u.bench&&(solo||(!u.pcb&&!u.program&&!u.route)))return Academy.exercise(u,value)+(solo?"&independent=1":"");
   if(u.pcb)return pcb.link(u,value);
   if(u.trainer)return practice(u,value).exercise+(solo?"&independent=1":"");
   if(u.program)return practice(u,value).url+(solo?"&solo=1":"");
@@ -16,7 +17,7 @@ export function variation(u){
     "step":"motor","led":"button","button":"led","ble":"wifi","wifi":"ble","pump":"weather"};
   if(pair[u.id])return Academy.lookup(pair[u.id]);
   if(u.pcb)return Academy.pcb.related(u)||Academy.lookup("led");
-  if(u.trainer){
+  if(u.trainer&&!u.bench){
     const other=Academy.trackFor(u)?.id==="stm32"?"8051":"stm32";
     const same=Academy.lookup(u.id.startsWith("chip-")?"chip-"+other:other+"-"+u.id.split("-").at(-1));
     if(same?.trainer)return same;

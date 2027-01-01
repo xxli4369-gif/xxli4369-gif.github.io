@@ -42,6 +42,7 @@ async function revise(owner,record,remove=false){
 }
 const documents=async owner=>(await store(owner,s=>s.getAll())).sort((a,b)=>b.updated-a.updated);
 // Search equivalents also help learners find the relevant English datasheet.
+import {unsupportedFacts} from "./study-evidence.js";
 // These are general definitions, never device ratings or evidence from a file.
 const termsIndex=[
   ["GPIO","通用输入输出","检查方向、复用功能和逻辑电压。"],
@@ -141,7 +142,8 @@ function matchLessons(question,context){
   const terms=tokens(question+" "+context);
   return Academy.units.map(u=>{
     const text=normalize([u.title,u.principle,u.formula,u.task,u.trainer?.signal,Academy.trackFor(u)?.model].join(" "));
-    return {u,score:terms.reduce((n,t)=>n+(text.includes(t)?(/\d/.test(t)?7:1):0),0)};
+    if(terms.some(t=>specific(t)&&!represents(text,t)))return {u,score:0};
+    return {u,score:terms.reduce((n,t)=>n+(represents(text,t)?(/\d/.test(t)?7:1):0),0)};
   }).filter(r=>r.score).sort((a,b)=>b.score-a.score).slice(0,4);
 }
 function groundedSummary(results){
@@ -233,7 +235,15 @@ export function searchPanel(host,owner,{context="",initial="",openSource,onUse}=
       if(!refs.length||refs.some(m=>!selected.includes(+m[1]-1))){
         answer.textContent="回答缺少有效引用，暂不采用。请核对已选原文后重试。";return;
       }
-      answer.textContent="小芯 · 请对照原文核实\n"+r.text+"\n";
+      const cited=[...new Set(refs.map(m=>+m[1]-1))];
+      const missing=unsupportedFacts(r.text,cited.map(i=>results[i].quote).join("\n"));
+      for(const line of r.text.split(/[。；\n]/)){
+        const ids=[...line.matchAll(/\[(\d+)\]/g)].map(m=>+m[1]-1);
+        if(ids.length)missing.push(...unsupportedFacts(line,ids.map(i=>results[i].quote).join("\n")));
+      }
+      if(missing.length){
+        answer.textContent="引用原文中未核实 "+[...new Set(missing)].slice(0,5).join("、")+"，暂不采用这条回答。请打开出处核对型号、引脚和单位。";
+      }else answer.textContent="小芯 · 请对照原文核实\n"+r.text+"\n";
       for(const id of new Set(refs.map(m=>+m[1]-1))){
         const b=document.createElement("button");b.type="button";b.textContent="["+ (id+1)+"] "+results[id].loc+" · 查看出处";
         b.onclick=()=>quotes.querySelector('[data-see="'+id+'"]').click();answer.append(b);

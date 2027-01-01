@@ -8,6 +8,8 @@ export const studioAssets = new Map([
     "studio-tutor.js",
     "studio-diagnosis.js",
     "study-room.js",
+    "study-bench.js",
+    "study-evidence.js",
     "study-trial.js",
     "study-data.js",
     "study-library.js",

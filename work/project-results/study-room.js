@@ -26,7 +26,7 @@ const courseRows=list=>list.map(u=>'<div class="room-item">'+link(u)+'<small>'+e
 function practice(owner,u,solo){
   const fallback=lookup(u.related);
   const related=u.trainer||u.program||u.pcb||u.route?u:fallback?.route?fallback:lookup("led");
-  return urlFor(related,owner,solo);
+  return urlFor(solo?u:related,owner,solo);
 }
 function lessonFlow(area,user,u){
   const flow=document.createElement("section");
@@ -36,16 +36,17 @@ function lessonFlow(area,user,u){
   const path=task?practice(user,u,false):"/create";
   const first=task===u?path:path+(path.includes("?")?"&":"?")+"fromLesson="+encodeURIComponent(u.id);
   const prompt="先预测 "+u.dial[0]+" 改变时的输出，再用实验解释差异。";
-  const hand=task?(u.pcb?"开始设计":u.trainer?"自主接线编程":u.program?"练习程序":"进入配套实验"):"打开空白工作台";
+  const hand=task?(u.pcb?"开始设计":u.trainer?"自主接线编程":u.program?"练习程序":"进入配套实验"):"打开编程验证";
   const topic=[trackFor(u)?.model,u.title].filter(Boolean).join(" ");
   flow.innerHTML=`<div class="room-row"><strong>本课实验路径</strong><a href="#trial">预测练习 ↓</a><a href="/knowledge?q=${encodeURIComponent(topic)}" target="_blank" rel="noopener">查本课资料 ↗</a></div>
+    <div class="room-row lesson-workbench"><a class="room-primary" data-lesson-workbench>${u.bench?"工作台 · 编程验证":"工作台 · 接线实验"} →</a><small>${u.bench?"虚拟量值源 · C 数值计算 · 多点校验":"按实际接线和课程外设模型验证"}</small></div>
     <ol>${["学习知识","原理演示","预测结果",u.pcb?"绘制电路":"自己接线","编写程序","烧录运行","小芯检查","独立变式","报告复习"].map((title,i)=>'<li><b>'+(i+1)+'</b>'+title+'</li>').join("")}</ol>
     <details><summary>记录预测，开始实验</summary>
       <label>${esc(prompt)}<input data-forecast maxlength="500" placeholder="写下输入条件、预期输出和理由"></label>
       <p data-saved role="status">预测会随本课保存到当前浏览器。</p>
       <div class="room-row"><a class="room-primary" href="${esc(first)}" data-room-go>${hand} →</a>
       <a href="${esc(practice(user,other,true))}">独立变式 · ${esc(other.title)} ↗</a></div>
-      <p>${u.pcb?"本课使用 PCB 设计与板级检查。":task?"进入工作台后可在实验助教中逐级查看提示、采集读数并导出报告。":"本课为原理试算，先用页面滑块验证。自由搭建的实验需自行核对结果。"}</p>
+      <p>${u.bench?"编程验证使用虚拟仪表计算本课参数。材料特性、通信时序和制造工艺需另行实测。":"进入工作台后可在实验助教中逐级查看提示、采集读数并导出报告。"}</p>
       <label>复盘与复习<input data-lesson-review maxlength="600" placeholder="我的预测和测量差异来自哪里？"></label>
       <div class="room-row"><button data-finish>保存复盘</button><button data-notes-report>导出本课报告</button></div>
     </details>`;
@@ -60,6 +61,8 @@ function lessonFlow(area,user,u){
   };
   const dial=area.querySelector('input[type="range"]');
   const refresh=()=>{
+    q("[data-lesson-workbench]").href=Academy.exercise(u,dial?.value);
+    if(!task)q("[data-room-go]").href=Academy.exercise(u,dial?.value);
     if(dial&&(u.program||u.trainer||u.pcb))q("[data-room-go]").href=u.pcb?Academy.pcb.link(u,+dial.value):
       Academy.practice(u,+dial.value)[u.trainer?"exercise":"url"];
   };

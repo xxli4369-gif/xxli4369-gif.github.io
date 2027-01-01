@@ -79,7 +79,9 @@ export function experimentTutor(api,ui,coach){
     api.saveExperiment(b);
     return b;
   }
-  const key=()=>[api.wireSignature(),api.target(),q("[data-ide]").value,editor.value].join("|");
+  const key=()=>[api.wireSignature(),api.target(),q("[data-ide]").value,editor.value,
+    api.current()?"running":"idle",q(".course-strip input[type=range]")?.value,
+    q(".course-strip output")?.textContent].join("|");
   function readings(){
     const data=new Map(),counts=new Map();
     for(const [name,raw] of api.monitorSnapshot().fields){
@@ -380,6 +382,8 @@ export function experimentTutor(api,ui,coach){
   function localGuide(question,d,stage){
     const lesson=course(),f=issue(d);
     if(f?.priority===0)return f.message+"\n"+f.why;
+    if(lesson?.bench&&/LAB_IN|LAB_OUT|多点|对照输入|固定答案/i.test(question))
+      return "LAB_IN 是量值源给出的"+lesson.dial[0]+"，单位为 "+(lesson.dial[5]||"本课计数值")+"。LAB_OUT 应由 LAB_IN 计算得到。"+lesson.formula+"。\n请改变量值源，再检查读数表是否随之变化。";
     if(/为什么|原理|解释|区别|是什么|如何计算|怎么算|怎么计算|含义|怎么理解|作用|是否/.test(question)){
       if(lesson&&/读数|公式|怎么算|计算|输出|电平|亮|本课/.test(question))
         return [lesson.title,lesson.principle,lesson.formula,"改变一个输入，观察哪个输出随之改变。"].filter(Boolean).join("\n");
@@ -398,10 +402,11 @@ export function experimentTutor(api,ui,coach){
     const local=localGuide(question,d,stage);
     try{
       const material=issue(d)?.message||grade(d);
-      const prompt=["你是嵌入式实验助教。只用简体中文纯文本，不生成代码，不代操作。区分仿真与实机。先回应学生问题。当前实验 "+goal(d),
+      const prompt=["你是嵌入式实验助教。只用简体中文纯文本，不生成代码，不代操作。区分仿真与实机。目标不是实测。不能根据旧对话推断本轮操作。先回应学生问题。当前实验 "+goal(d),
         lesson?brief(lesson.title+" "+lesson.formula).slice(0,160):"",
+        lesson?.bench?"工程计算课。LAB_IN 是虚拟量值源输入，LAB_OUT 是学生程序计算值，至少核对两个输入点，不等同真实器件测量。":"",
         "提示级别 "+stage+"。"+(stage===1?"仅解释现象并提出一个引导问题，不给出具体接线和答案。":stage===2?"只指出检查位置。":stage===3?"解释原理，不给出最终代码。":"说明解决办法，要求学生自行验证。"),
-        "已知检查结果 "+material.slice(0,300),"当前读数 "+api.monitorSnapshot().fields.slice(0,4).map(v=>v.join(" ")).join(" / ").slice(0,200),
+        "已知检查结果 "+material.slice(0,300),api.current()?"当前读数 "+api.monitorSnapshot().fields.slice(0,4).map(v=>v.join(" ")).join(" / ").slice(0,200):"编辑区当前程序没有在运行，不得声称已经实测或达标。",
         "学生提问 "+question].join("\n");
       if(prompt.length>1600)throw Error("too-long");
       const answer=await api.tutorReply(prompt,turns);
@@ -416,6 +421,15 @@ export function experimentTutor(api,ui,coach){
   }
   function intercept(question,auto){
     const b=current();
+    if(course()?.trainer&&/^(?:请问|小芯|帮我看看|告诉我)?(?:现在|我|本次|本轮|当前|程序|实验|的|已经|是否|有没|有没有|运行|实际|仿真|工作台)*(?:达标了吗|达标了没|通过了吗|达标|读数是多少|读数是什么|测到多少|烧录成功了吗)[？?。！!]*$/.test(question.trim())){
+      const d=read(),live=api.current(),measured=api.monitorSnapshot().fields.find(([name])=>name===course().trainer.signal);
+      const evidence=live&&measured?measured.join(" · "):"当前程序没有可核对的运行读数。";
+      const status=!live?"尚未运行编辑区的当前程序。":d.verified&&!d.rows.length?"已通过本课判定。":"当前尚未达标。";
+      q("[data-assistant-question]").value="";
+      api.appendAssistantMessage("user",{text:question});
+      api.appendAssistantMessage("assistant",{text:"工作台检查 · "+status+"\n"+evidence+"\n"+goal(d)+(issue(d)?"\n"+issue(d).message:"")});
+      return true;
+    }
     if(b.mode==="create"){if(stats().enabled()||course())assist("创作问答");return false}
     if(b.mode==="qa"){assist("智能问答",2);return false}
     if(b.mode==="guide"&&auto&&!/为什么|能否|可以吗|对吗|会不会|解释|原理|[?？]/.test(question)){

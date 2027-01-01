@@ -15,6 +15,8 @@
 .room-row,.room-item{justify-content:space-between}
 .room-item{border-bottom:1px solid var(--ws-edge);padding:9px 0}
 .room-links{margin:12px 0}
+.room-flow .lesson-workbench{margin:12px 0;justify-content:flex-start;gap:8px 14px}
+.room-flow .lesson-workbench .room-primary{font-weight:600}
 .learning-room{margin:0 0 26px}
 .room-nav{gap:8px 18px;border-bottom:1px solid var(--ws-edge);margin-bottom:17px}
 #learn .room-nav button,#learn .room-nav a{padding:8px 0 10px;border:none;border-radius:0;border-bottom:2px solid transparent;color:var(--ws-dim);font-weight:550;background:none}

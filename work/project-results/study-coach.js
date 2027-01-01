@@ -2,6 +2,7 @@
 (() => {
   "use strict";
   if(page!=="learn")return;
+  const verification=import("/study-evidence.js").catch(()=>null);
   const {tracks,units,lookup,course,launch,practice,trackFor,read}=Academy;
   const star=`<svg xmlns="http://www.w3.org/2000/svg" class="star-art" viewBox="210 201 868 868" aria-hidden="true" focusable="false" fill="#000">
   <defs>
@@ -256,7 +257,7 @@
     pet.onclick=e=>{if(!petUI.wasDrag(e))toggle(panel.hidden)};
     get("[data-close]").onclick=()=>toggle(false);
     document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!panel.hidden&&!e.isComposing)toggle(false)},{signal});
-    let targetTrial;
+    let targetTrial,askedValue;
     const trialLinks=new Map();
     function refreshTrials(){
       for(const [a,refresh] of trialLinks){
@@ -269,7 +270,7 @@
     const ask=(q,override)=>{
       toggle(true);
       if(busy)return;
-      targetTrial=override;showContext();refreshTrials();
+      targetTrial=override;askedValue=undefined;showContext();refreshTrials();
       const draft=input.value;
       input.value=q;input.setCustomValidity("");get("form").requestSubmit();
       input.value=draft;
@@ -279,7 +280,7 @@
     };
     const pair=lesson||track?.pcb?null:comparison(track,ask);
     function snapshot(trial){
-      const override=trial?.value;
+      const override=trial?.value??askedValue;
       const value=lesson?(override??Number($("#learn .dial-box input").value)):null;
       const setting=lesson?lesson.dial[0]+" "+(override!=null?value+" "+lesson.dial[5]+"，预测 "+lesson.dial[6](value):
         $("#setting").textContent+"，预测 "+$("#prediction").textContent):"";
@@ -287,7 +288,7 @@
     }
     function showContext(){
       const main=track?.model||"嵌入式芯片";
-      get(".coach-context").textContent=lesson?main+" · "+lesson.title+"  /  "+(targetTrial?"本轮题设 · ":"")+snapshot(targetTrial).setting:
+      get(".coach-context").textContent=lesson?main+" · "+lesson.title+"  /  "+(targetTrial?"本轮题设 · ":askedValue!=null?"提问条件 · ":"")+snapshot(targetTrial).setting:
         track?main+" · "+track.lessons.length+" 节课":"嵌入式芯片 · "+tracks.length+" 条路线 · "+units.length+" 节课";
     }
     const tools=get(".coach-tools");
@@ -303,7 +304,7 @@
     }
     showContext();prompts();
     if(lesson){
-      $("#learn .dial-box input").addEventListener("input",()=>{targetTrial=undefined;showContext();refreshTrials()},{signal});
+      $("#learn .dial-box input").addEventListener("input",()=>{targetTrial=undefined;askedValue=undefined;showContext();refreshTrials()},{signal});
       $(".tutor [data-ask-lesson]").onclick=()=>{
         const question=$(".tutor form input").value.trim();
         if(question)ask(question);else toggle(true);
@@ -370,15 +371,15 @@
           const a=el("a");
           const refresh=()=>{
             const latest=read(account,u).trials?.at(-1);
-            const active=u.trainer&&latest?.id===m.trialId&&latest.value===m.value&&!latest.measuredAt&&
-              latest.expected===String(u.trainer.run(m.value).reading);
+            const active=Academy.hasExercise(u)&&latest?.id===m.trialId&&latest.value===m.value&&!latest.measuredAt&&
+              latest.expected===String(u.dial[6](m.value));
             a.textContent=active?"按本次题设去工作台验证 →":"回到本课预测练习 →";
-            a.href=active?practice(u,m.value).exercise+"&independent=1&trial="+encodeURIComponent(m.trialId):course(u)+"#trial";
+            a.href=active?Academy.exercise(u,m.value,m.trialId):course(u)+"#trial";
           };
           trialLinks.set(a,refresh);a.onclick=refresh;refresh();item.append(a);
         }else{
           if(url)item.append(link(u.pcb?Academy.pcb.label(u)+" →":"带当前参数做配套实验 →",url));
-          if(u?.trainer)item.append(link("去工作台自主接线编程 →",practice(u,m.value).exercise));
+          if(Academy.hasExercise(u))item.append(link(u.bench?"去工作台做多点计算验证 →":"去工作台自主接线编程 →",Academy.exercise(u,m.value)));
         }
       }
       log.append(item);
@@ -399,12 +400,13 @@
       pet.toggleAttribute("data-thinking",on);
     }
     get("[data-clear]").onclick=()=>{
-      generation++;history=[];input.value="";targetTrial=undefined;trialLinks.clear();showContext();remember();reset();loading(false);input.focus();
+      generation++;history=[];input.value="";targetTrial=undefined;askedValue=undefined;trialLinks.clear();showContext();remember();reset();loading(false);input.focus();
     };
     const request=async(q,s)=>{
       const u=s.lesson,t=s.track;
       const board=t?.model||"嵌入式芯片通识";
-      const facts=u?[u.concept,u.principle,u.formula,u.hint,u.task,s.setting,
+      const facts=u?[s.setting,u.concept,u.principle,u.formula,u.hint,u.task,
+        u.bench&&"编程验证使用 ESP32 教学仪表，LAB_IN 为输入数值，LAB_OUT 为程序计算值。没有读到用户的接线、程序或测量结果。"+(s.trial?"":"课程表达式（x 为 LAB_IN） "+u.bench.formula),
         s.quiz&&"最近自测题为"+s.quiz.question+"，学生选择"+s.quiz.choice+"。解析："+s.quiz.why,
         u.pcb&&"电路与 PCB 课程。区分网页仿真与实机，未读取学生板文件。"+(Academy.pcb.code(u,s.value)||""),
         u.trainer&&"本课为理想外设模型。实验片段 "+practice(u,s.value).code]:
@@ -432,14 +434,21 @@
       if(/sk-[\w-]{16,}|-----BEGIN [\w ]*PRIVATE KEY/i.test(q)){
         input.setCustomValidity("请移除密钥后再提问");input.reportValidity();return;
       }
-      const id=++generation,s=snapshot(targetTrial),user={role:"user",content:q,scope,scopeId,trialId:s.trial?.id},useOnline=online.checked;
-      const ref=localHelp(q,s,account);
+      const id=++generation,useOnline=online.checked;
       loading(true);input.value="";
+      const evidence=await verification;
+      if(generation!==id||signal.aborted)return;
+      const query=targetTrial?.prompt===q?null:evidence?.resolveInput(lesson,q);
+      if(query){
+        targetTrial=undefined;askedValue=query.value;showContext();
+      }
+      const s=snapshot(targetTrial),user={role:"user",content:q,scope,scopeId,trialId:s.trial?.id};
+      const ref=query?{text:query.error||s.setting+"。\n"+lesson.formula+"。\n"+lesson.principle,links:[]}:localHelp(q,s,account);
       message(user);
       const pending=el("p","小芯正在思考…","coach-pending");log.append(pending);log.scrollTop=log.scrollHeight;
       let data,failed="";
       try{
-        if(useOnline)data=await request(q,s);
+        if(useOnline&&!query?.error)data=await request(q,s);
       }catch(err){failed=err.message||"暂时无法连接在线服务。"}
       if(generation!==id||signal.aborted)return;
       pending.remove();
@@ -447,10 +456,12 @@
         data=null;
       }
       const explain=s.trial?.prompt===q;
+      const precise=explain||query?.reading||/本课当前读数|本课.*读数如何计算/.test(q);
+      if(lesson&&precise&&data?.text&&evidence?.conflictsWithReading(data.text,String(lesson.dial[6](s.value))))data=null;
       if(explain&&data?.text&&/验证(?:办法|方法|步骤)|万用表|示波器|采样电阻|(?:额外|再|另|加|增加|临时).{0,6}(?:串入|并入|串联|并联|接入)/.test(data.text))data=null;
       const result={role:"assistant",scope,scopeId,trialId:s.trial?.id,content:data?.text||ref.text,
-        by:(data?"小芯 · 在线答疑":"本机课程参考")+(lesson?" · "+s.setting:""),local:!data,
-        links:(data&&lesson?[]:ref.links).filter(u=>u!==lesson).map(u=>u.id),lab:lesson?.id,value:s.value,
+        by:(data?"小芯 · 在线答疑":"本机课程参考")+(lesson&&!query?.error?" · "+s.setting:""),local:!data,
+        links:(data&&lesson?[]:ref.links).filter(u=>u!==lesson).map(u=>u.id),lab:query?.error?null:lesson?.id,value:s.value,
         check:explain?s.trial.check:null,code:explain?null:data?.code?.content,solution:data?null:ref.solution};
       const answer=message(result);
       if(failed){
@@ -458,7 +469,7 @@
         warn.append(el("span",short(failed,110)),button("重新提问",()=>{
           if(busy||input.value)return;
           if(s.trial)ask(q,s.trial);
-          else{targetTrial=undefined;showContext();input.value=q;input.focus()}
+          else{targetTrial=undefined;askedValue=undefined;showContext();input.value=q;input.focus()}
         }));
         answer.prepend(warn);
       }

@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>芯创工坊 · 电子仿真工作台</title><link rel="icon" type="image/svg+xml" href="/brand.svg"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/stage.css"><link rel="stylesheet" href="/world.css"><link rel="stylesheet" href="/academy.css"><link rel="stylesheet" href="/studio-kit.css"><link rel="stylesheet" href="/workspace.css"><script src="/workspace.js"></script></head><body class="workbench-page"><!--vault-init--><script src="/vault.js"></script><script src="/academy.js"></script><script src="/mcu-tracks.js"></script><script src="/pcb-engine.js"></script><script src="/pcb-design.js"></script><script src="/pcb-course.js"></script><script src="/pcb-fab.js"></script><script src="/pcb-tools.js"></script><script src="/pcb-editor.js"></script><script src="/bench-guide.js"></script><script src="/controllers.js"></script><script src="/library-index.js" defer></script><div id="studio-workbench" data-default-project="create" data-live-web aria-label="实物仿真工作台">
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>芯创工坊 · 电子仿真工作台</title><link rel="icon" type="image/svg+xml" href="/brand.svg"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/stage.css"><link rel="stylesheet" href="/world.css"><link rel="stylesheet" href="/academy.css"><link rel="stylesheet" href="/studio-kit.css"><link rel="stylesheet" href="/workspace.css"><script src="/workspace.js"></script></head><body class="workbench-page"><!--vault-init--><script src="/vault.js"></script><script src="/academy.js"></script><script src="/mcu-tracks.js"></script><script src="/pcb-engine.js"></script><script src="/pcb-design.js"></script><script src="/pcb-course.js"></script><script src="/study-bench.js"></script><script src="/pcb-fab.js"></script><script src="/pcb-tools.js"></script><script src="/pcb-editor.js"></script><script src="/bench-guide.js"></script><script src="/controllers.js"></script><script src="/library-index.js" defer></script><div id="studio-workbench" data-default-project="create" data-live-web aria-label="实物仿真工作台">
   <header class="studio-header">
     <a class="studio-brand" href="/" aria-label="芯创工坊首页">
       <span class="studio-mark" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
@@ -9385,16 +9385,20 @@ $("library").open=true;renderLibrary();
     if (!config.running) log("运行已停止。");
   });
   // One bounded register program per lesson. No evaluation of student JavaScript.
-function runLessonC(source,registers) {
+function runLessonC(source,registers,input) {
   if(source.length>8000)throw Error("课程程序限 8000 字符。");
   const s=source.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g,m=>m.replace(/[^\n]/g," "));
-  const tokens=[...s.matchAll(/0[xX][\da-fA-F]+[uU]?|0[bB][01]+[uU]?|\d+[uU]?|[a-zA-Z_]\w*(?:->\w+)?|<<|>>|[|&^+\-]=|\S/g)];
+  const real=input!==undefined;
+  const functions={floor:Math.floor,ceil:Math.ceil,fabs:Math.abs,sqrt:Math.sqrt,exp:Math.exp,exp2:x=>2**x,
+    log:Math.log,tan:Math.tan,cos:Math.cos,round:x=>Math.sign(x)*Math.round(Math.abs(x))};
+  const tokens=[...s.matchAll(/0[xX][\da-fA-F]+[uU]?|0[bB][01]+[uU]?|\d*\.\d+|\d+[uU]?|[a-zA-Z_]\w*(?:->\w+)?|<<|>>|[|&^+\-]=|\S/g)];
   let pos=0;
   const peek=()=>tokens[pos]?.[0], take=()=>tokens[pos++]?.[0];
   const fail=msg=>{throw Error("第 "+s.slice(0,tokens[pos]?.index??s.length).split("\n").length+" 行，"+msg)};
   const expect=x=>{if(peek()!==x)fail("这里需要 "+x+"，请检查前一条语句。");take()};
   const ops={"|":1,"^":2,"&":3,"<<":4,">>":4,"+":5,"-":5,"*":6,"/":6,"%":6};
   const vars=new Map(Object.entries(registers)),written=new Set();
+  if(real){vars.set("LAB_IN",input);vars.set("LAB_PI",Math.PI)}
   function calc(op,a,b){
     if((op==="/"||op==="%")&&!b)fail("除数不能为 0。");
     if((op==="<<"||op===">>")&&(b<0||b>31))fail("移位数需在 0 到 31 之间。");
@@ -9402,7 +9406,7 @@ function runLessonC(source,registers) {
       case "|":return a|b; case "&":return a&b;case "^":return a^b;
       case "<<":return a<<b;case ">>":return a>>>b;
       case "+":return a+b;case "-":return a-b;case "*":return a*b;
-      case "/":return Math.trunc(a/b);case "%":return a%b;
+      case "/":return real?a/b:Math.trunc(a/b);case "%":return a%b;
     }
   }
   function expression(min=1,depth=0){
@@ -9410,22 +9414,24 @@ function runLessonC(source,registers) {
     const word=peek();let n;
     if(word==="("){take();n=expression(1,depth+1);expect(")")}
     else if(word==="~"||word==="-"||word==="+"){take();n=expression(7,depth+1);if(word==="~")n=~n;if(word==="-")n=-n}
-    else if(/^\d/.test(word)){take();n=Number(word.replace(/[uU]$/,""))}
+    else if(real&&Object.hasOwn(functions,word)){take();expect("(");n=functions[word](expression(1,depth+1));expect(")")}
+    else if(/^[\d.]/.test(word)&&word!=="."){take();n=Number(word.replace(/[uU]$/,""))}
     else if(vars.has(word)){take();n=vars.get(word)}
     else fail("无法读取 "+(word||"空表达式")+"，请使用本课寄存器或已定义的整数。");
     while(Object.hasOwn(ops,peek())&&ops[peek()]>=min){
       const op=take();n=calc(op,n,expression(ops[op]+1,depth+1));
     }
-    if(!Number.isSafeInteger(n))fail("整数超出范围。");
+    if(real?!Number.isFinite(n):!Number.isSafeInteger(n))fail(real?"计算结果无效，请检查输入范围。":"整数超出范围。");
     return n;
   }
   expect("int");expect("main");expect("(");if(peek()==="void")take();expect(")");expect("{");
   while(peek()!=="}"&&peek()!=="return"){
-    const declaration=["unsigned","int","uint8_t","uint16_t","uint32_t"].includes(peek());
+    const declaration=real?peek()==="double":["unsigned","int","uint8_t","uint16_t","uint32_t"].includes(peek());
     if(declaration&&take()==="unsigned"&&peek()==="int")take();
     const name=peek();
+    if(real&&["LAB_IN","LAB_PI"].includes(name))fail(name+" 只读，请写入 LAB_OUT。");
     if(!name|| (declaration?(!/^[a-zA-Z_]\w*$/.test(name)||vars.has(name)):!vars.has(name)))
-      fail("请核对 "+(name||"程序结尾")+"。本课仅支持整数声明和指定寄存器赋值。");
+      fail("请核对 "+(name||"程序结尾")+(real?"。请声明 double 变量或写入 LAB_OUT。":"。本课仅支持整数声明和指定寄存器赋值。"));
     take();const op=peek();
     if(op!=="="&&(declaration||!["|=","&=","^=","+=","-="].includes(op)))fail("这里应写赋值符号 = 。");
     take();const val=expression();expect(";");
@@ -9529,6 +9535,7 @@ function installCourseModels(){
   card("course-probe","课程监测端",["IN","GND"]);
   card("course-bank","低有效灯组 · 内置限流",["VCC","D0","D1","D2","D3"]);
   card("course-rx","串口接收 · 电平适配",["RX","GND"]);
+  Academy.installMeters?.(card);
   for(const t of Academy.tracks.slice(3)){
     const extra=t.lessons.filter(u=>/-(adc|uart)$/.test(u.id)).map(u=>u.trainer.signal.split(" · ")[0]);
     card("edu-"+t.id,t.model+" · 教学板",[...new Set(["VCC","GND",t.pin,t.input,...extra])],true);
@@ -9536,11 +9543,14 @@ function installCourseModels(){
 }
 function selectCourse(id,value,trial=""){
   trial=typeof trial==="string"&&/^[a-z0-9-]{8,64}$/.test(trial)?trial:"";
-  if(chipLab&&chipLab.u.id===id&&chipLab.trial===trial&&projectType==="create"&&chipLab.v===Academy.practice(chipLab.u,value).value)return;
+  const unit=window.Academy?.lookup(id);
+  const parameter=window.Academy?.exerciseValue(unit,value);
+  if(chipLab&&chipLab.u.id===id&&chipLab.trial===trial&&projectType==="create"&&chipLab.v===parameter)return;
   if(chipLab){chipLab.dispose();chipLab=null;presets.create=projectPresets().create}
-  const u=window.Academy?.lookup(id);
-  if(!hosted||!u?.trainer||projectType!=="create")return;
-  const t=Academy.trackFor(u),v=Academy.practice(u,value).value,plan=lessonPlan(u,t,v);
+  if(!hosted||!Academy.hasExercise(unit)||projectType!=="create")return;
+  const v=parameter,t=unit.bench?{id:"meter",model:"ESP32 · 工程计算"}:Academy.trackFor(unit);
+  const plan=unit.bench?Academy.meterPlan(unit,v,(code,x)=>runLessonC(code,{LAB_OUT:0},x).LAB_OUT):lessonPlan(unit,t,v);
+  const u=unit.bench?{...unit,trainer:plan.trainer}:unit;
   const {board,edges,devices,compile,starter,reference,meaning}=plan;
   const {stimulus,run}=u.trainer;
   const goal=trial?run(v).reading:u.trainer.goal;
@@ -9551,18 +9561,35 @@ function selectCourse(id,value,trial=""){
   const strip=node("section","","course-strip"),guide=node("dialog","","course-guide");
   const el=s=>strip.querySelector(s),esc=Academy.esc;
   const condition=stimulus?stimulus[0]+" "+stimulus[4]+" "+stimulus[5]:"";
-  const goalText=(trial?u.dial[0]+" "+v+" "+u.dial[5]+" · ":"")+(condition?condition+" 时，":"")+"目标 "+goal;
-  strip.innerHTML=`<div><a href="${Academy.course(u)}">‹ 返回本课</a><b>${esc(u.lab)}</b><span>${esc(goalText)}</span></div>
+  const goalText=(trial&&!u.bench?u.dial[0]+" "+v+" "+u.dial[5]+" · ":"")+(condition?condition+" 时，":"")+"目标 "+goal;
+  strip.innerHTML=`<div><a href="${Academy.course(u)}${trial?"#trial":""}">‹ 返回本课</a><b>${esc(u.lab)}</b><span>${esc(goalText)}</span></div>
     <div><strong data-step></strong><output aria-live="polite"></output></div>
     <aside>${stimulus?`<label>${esc(stimulus[0])} <input type="range" min="${stimulus[1]}" max="${stimulus[2]}" step="${stimulus[3]}" value="${stimulus[4]}"><b></b></label>`:""}
     <button data-manual>实验手册</button><button data-inspect>小芯检查</button></aside>`;
   const input=el("input");
+  let number;
+  if(input&&u.bench){
+    number=document.createElement("input");
+    number.type="number";number.min=input.min;number.max=input.max;number.step=input.step;number.value=input.value;
+    number.setAttribute("aria-label","精确输入"+stimulus[0]+" "+stimulus[5]);
+    number.required=true;
+    number.onchange=()=>{
+      if(!number.reportValidity())return;
+      input.value=number.value;input.oninput();
+    };
+    number.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();number.onchange()}};
+    number.onblur=()=>{if(!number.validity.valid)number.value=input.value};
+    const holder=el("label"),row=node("div","","meter-settings");
+    input.setAttribute("aria-label",stimulus[0]);
+    row.append(node("span",stimulus[0],"quantity-title"),input,number,el("label b"));
+    holder.replaceWith(row);
+  }
   const part=k=>[...parts.values()].find(p=>p.model.key===k);
   const endpoint=(k,p)=>models.get(k).name+" · "+p;
   const line=e=>endpoint(...e)+" → "+endpoint(e[2],e[3]);
   const active=()=>part(board)?.id===target.value&&ide.value==="lesson";
   const monitor=devices.some(d=>d[0]==="course-probe");
-  const instructions="最小系统已供电，时钟、复位及外设初始化由教学模型提供。"+(monitor?"课程监测端经 "+t.pin+" 观察内部事件，属于教学映射。":"")+
+  const instructions=plan.instructions||"最小系统已供电，时钟、复位及外设初始化由教学模型提供。"+(monitor?"课程监测端经 "+t.pin+" 观察内部事件，属于教学映射。":"")+
     "课程 C 支持整数变量、算术、位运算和下列赋值。LAB_ 开头的是教学参数。实机需补齐初始化、中断和控制逻辑。";
   guide.innerHTML=`<form method="dialog"><button>关闭</button></form><small>${esc(t.model)} · 自主实验</small><h2>${esc(u.lab)}</h2>
     <p>${esc(u.task)}</p><b>${esc(goalText)}</b><h3>1　按顺序连接端子</h3><ol>${edges.map(e=>"<li>"+esc(line(e))+"</li>").join("")}</ol>
@@ -9577,7 +9604,7 @@ function selectCourse(id,value,trial=""){
     }
     const link=circuitGraph(),pin=(k,p)=>pins.get(portKey(part(k).id,p));
     const connected=(a,b,c,d)=>link(part(a).id,b,part(c).id,d);
-    const g=t.id==="stm32"?"VSS":"GND",s=t.id==="stm32"?"VDD":"VCC";
+    const g=u.bench?"GND-R":t.id==="stm32"?"VSS":"GND",s=u.bench?"3V3":t.id==="stm32"?"VDD":"VCC";
     // Allow either orientation of a resistor or momentary switch.
     const flip=part("resistor")&&edges.some(([a,b,c,d])=>
       c==="resistor"&&connected(a,b,c,String(3-Number(d)))||
@@ -9643,7 +9670,10 @@ function selectCourse(id,value,trial=""){
     root.querySelectorAll(".lab-tip").forEach(p=>p.classList.remove("lab-tip"));
     const source=editor.value,controller=part(board),fw=firmware.get(controller?.id),knob=part("pot10k")?.level??50;
     const x=input?Number(input.value):undefined;
-    if(input)el("label b").textContent=x+" "+stimulus[5];
+    if(input){
+      if(number&&document.activeElement!==number)number.value=input.value;
+      el("aside b").textContent=number?stimulus[5]:x+" "+stimulus[5];
+    }
     const problem=wiring();
     strip.dataset.connected=String(!problem);
     let message=problem,stage="1 / 3　接线",result,n,done=false;
@@ -9657,9 +9687,10 @@ function selectCourse(id,value,trial=""){
         else{
           stage="3 / 3　验证";
           const pressed=plan.key&&part("button6").level;
-          result=run(n,pressed?Math.max(x,stimulus[2]):x);
+          if(plan.measure)n=x;
+          result=plan.measure?plan.measure(source,x):run(n,pressed?Math.max(x,stimulus[2]):x);
           const same=!pressed&&(!input||x===stimulus[4]);
-          done=same&&result.reading===goal&&(!trial||n===v);
+          done=same&&result.ok!==false&&result.reading===goal&&(!trial||n===v);
           message=result.reading+" · "+result.detail+(plan.kind==="dma"?" · 输入 "+knob+"%":"");
           if(done){
             stage="实验达标";
@@ -9667,7 +9698,7 @@ function selectCourse(id,value,trial=""){
               if(Academy.write(owner,u,{setting:n,passed:true,goalMet:true,handsOn:true,sample:message,sampledAt:Date.now()}))lastSaved=message;
               else message+=" · 本机未能保存进度";
             }
-          }else message+=same?"。请调整"+u.dial[0]+(trial?"至 "+v+" "+u.dial[5]:"")+"，目标 "+goal:"。验证时请设为 "+condition;
+          }else if(!same||!plan.measure)message+=same?"。请调整"+u.dial[0]+(trial?"至 "+v+" "+u.dial[5]:"")+"，目标 "+goal:"。验证时请设为 "+condition;
         }
       }catch(e){message=e.message}
     }
@@ -9691,7 +9722,7 @@ function selectCourse(id,value,trial=""){
       showPart(p,result?angle+"°":"",!!result);
     }
     for(const [k] of devices)if(k.startsWith("course-")&&part(k)){
-      const label=k==="course-pulse"?x+" 脉冲/s":k==="course-bank"?result?.detail:result?.reading;
+      const label=k===plan.input?x+" "+stimulus[5]:k==="course-pulse"?x+" 脉冲/s":k==="course-bank"?result?.detail:result?.reading;
       showPart(part(k),label||"",!!result);
     }
     if(result){fw.serial=message;monitorOutput.unshift([u.trainer.signal,result.reading])}
@@ -9710,7 +9741,7 @@ function selectCourse(id,value,trial=""){
     const sample=/参考程序|参考代码|生成代码|写代码/.test(question);
     const diagnostic=update();
     const feedback=strip.dataset.done==="true"?"已在规定条件下达标，可以回到课程继续学习。":strip.dataset.connected==="false"?"先完成高亮引脚之间的接线。":meaning;
-    return {text:diagnostic+"\n"+feedback+" "+u.formula+"。"+(sample?trial?"参考程序使用本次预测参数，使用后会记录为已求助。":"参考程序使用课堂参数，达标请自己计算。":""),
+    return {text:diagnostic+"\n"+feedback+" "+u.formula+"。"+(sample?u.bench?"程序将用多组输入校验。使用参考程序会记录为已求助。":trial?"参考程序使用本次预测参数，使用后会记录为已求助。":"参考程序使用课堂参数，达标请自己计算。":""),
       items:wiringPlan().lines,matched:strip.dataset.connected==="true",code:sample&&active()?{label:u.lab,content:reference}:null};
   }
   const edit=()=>{if(active())updateDisplays()};

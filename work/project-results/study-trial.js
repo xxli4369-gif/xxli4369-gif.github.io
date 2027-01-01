@@ -65,11 +65,11 @@ export function trialStats(owner,units){
 export function reviewList(items){
   return items.map(({u,r})=>`<article><a href="${esc(course(u))}#trial">${esc(trackFor(u)?.name||u.group)} · ${esc(u.title)} →</a>
     <p>${esc(label(u,r))}　${badge(r)}　${esc(r.choice)} → ${esc(r.expected)}</p>
-    <p>${u.trainer?esc(recap(r))+"　":""}复习日 ${new Date(r.reviewAt).toLocaleDateString("zh-CN")}</p></article>`).join("");
+    <p>${Academy.hasExercise(u)?esc(recap(r))+"　":""}复习日 ${new Date(r.reviewAt).toLocaleDateString("zh-CN")}</p></article>`).join("");
 }
 export function exportTrials(items){
   const lines=items.map(({u,r})=>[new Date(r.at).toLocaleString("zh-CN"),trackFor(u)?.name,u.title,label(u,r),
-    "首次选择 "+r.choice,"模型预期 "+r.expected,badge(r),u.trainer?recap(r):"原理预测"].filter(Boolean).join(" · "));
+    "首次选择 "+r.choice,"模型预期 "+r.expected,badge(r),u.bench?"程序计算":"外设模型",Academy.hasExercise(u)?recap(r):"原理预测"].filter(Boolean).join(" · "));
   Academy.download("芯创工坊-预测与验证.txt",["仅含本机练习记录。独立验证指本轮未调用平台提示且采样时通过模型判定。",...lines].join("\n"));
 }
 export function mountTrial(owner,u){
@@ -109,14 +109,14 @@ export function mountTrial(owner,u){
     };
   }
   function result(r){
-    const live=u.trainer&&reading(u,r.value)===r.expected;
-    const route=live?Academy.practice(u,r.value).exercise+"&independent=1&trial="+encodeURIComponent(r.id):"";
+    const live=Academy.hasExercise(u)&&reading(u,r.value)===r.expected;
+    const route=live?Academy.exercise(u,r.value,r.id):"";
     box.innerHTML=`<div class="room-row"><strong>预测与验证</strong><small>${badge(r)}</small></div>
       <p>${esc(label(u,r))}</p>
       <div class="trial-readings"><div>我的预测<b>${esc(r.choice)}</b></div><div>模型预期<b>${esc(r.expected)}</b></div>
-      ${live?'<div>工作台读数<b>'+esc(r.actual||"未采样")+'</b></div>':""}</div>
+      ${live?'<div>'+(u.bench?"程序计算值":"工作台读数")+'<b>'+esc(r.actual||"未采样")+'</b></div>':""}</div>
       <p>${esc(u.formula)}</p>
-      ${live?'<p>'+(r.measuredAt?esc(recap(r))+"。可以换题检验另一种条件。":"按本轮条件接线、编程并运行，再到实验助教采集读数。")+'</p>':""}
+      ${live?'<p>'+(r.measuredAt?esc(recap(r))+"。可以换题检验另一种条件。":u.bench?"连接虚拟量值源和读数表，用程序计算多组输入的结果。通过后在实验助教采样。":"按本轮条件接线、编程并运行，再到实验助教采集读数。")+'</p>':""}
       <div class="room-row trial-options">${live&&!r.measuredAt?'<a class="room-primary" href="'+esc(route)+'">在工作台验证 →</a>':""}
       <button data-trial-explain>请小芯讲解</button><button data-trial-dial>对照曲线</button><button data-trial-next>换一道题</button></div>`;
     box.querySelector("[data-trial-next]").onclick=problem;

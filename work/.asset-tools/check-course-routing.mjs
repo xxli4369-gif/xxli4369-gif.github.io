@@ -30,14 +30,15 @@ try{
   }
   await open("8051-gpio");
   const ids=live?["stm32-adc","8051-gpio","stm32-key","8051-mask","chip-stm32"]:
-    await p.evaluate(()=>Academy.tracks.flatMap(t=>t.lessons.filter(u=>u.trainer).map(u=>u.id)));
+    await p.evaluate(()=>Academy.units.filter(Academy.hasExercise).map(u=>u.id));
   assert.ok(ids.includes("8051-gpio")&&ids.includes("stm32-adc"));
+  if(!live)assert.equal(ids.length,await p.evaluate(()=>Academy.units.length));
   const trials=!live&&process.env.TRIAL_ROUTES==="1"?await p.evaluate(async()=>{
     const {task}=await import("/study-trial.js");
-    return Object.fromEntries(Academy.units.filter(u=>u.trainer).map(u=>{
+    return Object.fromEntries(Academy.units.filter(Academy.hasExercise).map(u=>{
       const {value,answer}=task(u),id=studioVault.key();
       Academy.write(null,u,{trials:[{id,at:Date.now(),expected:answer,value,choice:answer,seq:0}]});
-      return [u.id,{path:Academy.practice(u,value).exercise+"&independent=1&trial="+id,answer}];
+      return [u.id,{path:Academy.exercise(u,value,id),answer}];
     }));
   }):null;
   for(const id of ids){
@@ -62,7 +63,7 @@ try{
       const row=await p.evaluate(x=>Academy.read(null,Academy.lookup(x)).trials[0],id);
       assert.equal(row.actual,trials[id].answer,id);
       assert.equal(row.independent,false,id+" auto-wiring cannot count as independent");
-    }else assert.match(await q(".course-strip").innerText(),/3 \/ 3/,id);
+    }else assert.match(await q(".course-strip").innerText(),/3 \/ 3|实验达标/,id);
     assert.deepEqual(errors,[],id);
     if(live)console.log("Passed",id);
   }
