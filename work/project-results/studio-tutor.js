@@ -1,6 +1,7 @@
 import {diagnose,pinEdit} from "./studio-diagnosis.js";
 import {memory,consent,consentText,urlFor,variation,recommend} from "./study-data.js";
 import {searchPanel,putDocument} from "./study-library.js";
+import {latest,observe} from "./study-trial.js";
 
 const modes={qa:"智能问答",guide:"教学模式",create:"创作模式",diagnose:"诊断模式"};
 const levels=["观察现象","定位问题","理解原理","修改方案","确认修复"];
@@ -47,11 +48,12 @@ export function experimentTutor(api,ui,coach){
   let seed,timer,hide,last="",failed,answerEpoch=0,activeOwner,stored;
   const current=()=>api.getBook()||seed;
   function init(){
-    const lesson=course(),solo=api.query.get("independent")==="1"||api.query.get("solo")==="1";
+    const lesson=course(),trial=api.trial(),solo=!!trial||api.query.get("independent")==="1"||api.query.get("solo")==="1";
+    const prediction=lesson&&latest(owner(),lesson,trial)?.choice;
     const from=window.Academy?.lookup(api.query.get("fromLesson"));
     const origin=from&&from.related===lesson?.id?from:lesson;
     seed={version:1,id:api.newBookId(),round:1,mode:solo?"solo":origin?"guide":"create",
-      topic:"",level:0,prediction:origin?String(Academy.read(owner(),origin).prediction||"").slice(0,500):"",reflection:"",events:[]};
+      topic:"",level:0,prediction:origin?String(prediction||Academy.read(owner(),origin).prediction||"").slice(0,500):"",reflection:"",events:[]};
   }
   init();
   const stats=()=>memory(owner());
@@ -115,12 +117,12 @@ export function experimentTutor(api,ui,coach){
     return d;
   }
   const issue=d=>d.rows[0];
-  const topic=d=>issue(d)?.message.slice(0,300)||"";
+  const topic=d=>d.test&&issue(d)?.topic==="目标验证"?JSON.stringify(current().test).slice(0,300):issue(d)?.message.slice(0,300)||"";
   const shown=d=>current().topic===topic(d)?current().level:0;
   const grade=d=>d.rows.length?issue(d).topic:d.verified?d.test?"自定目标达标":"课程达标":d.ready?"正在运行":parts.size?"等待验证":"等待添加器件";
   const goal=d=>{
     const test=current().test;
-    if(course()?.trainer)return "目标读数 "+course().trainer.goal;
+    if(course()?.trainer)return "目标读数 "+(api.trial()?.goal||course().trainer.goal);
     if(test)return d.test?.msg||"目标 "+test.field+" "+test.op+" "+test.value;
     return course()?.task||"写下预期输出，运行后可选择观测量来核验。";
   };
@@ -248,8 +250,15 @@ export function experimentTutor(api,ui,coach){
     const evidence=brief((b.prediction?"预测 "+b.prediction.slice(0,125)+" / ":"")+(d.test?d.test.msg+" / ":"")+text);
     save({},"采样 · "+result,evidence);
     const valid=!!d.verified&&!d.rows.length;
-    remember(d,{sample:evidence,verified:valid,custom:!!d.test,independent:b.mode==="solo"&&!used&&valid&&!d.test&&attempted});
-    update(d);say(result+"　"+brief(text));
+    const independent=b.mode==="solo"&&!used&&valid&&!d.test&&attempted;
+    remember(d,{sample:evidence,verified:valid,custom:!!d.test,independent});
+    let note="";
+    if(api.trial()&&valid){
+      const actual=api.monitorSnapshot().fields.find(([name])=>name===course().trainer.signal)?.[1];
+      const done=String(actual)===String(api.trial().goal)&&observe(owner(),course(),api.trial(),{independent,actual:String(actual)});
+      note=done?"本轮验证已写回课程。":"未匹配当前浏览器的练习，请检查是否已换题或存储不可用。";
+    }
+    update(d);say(result+"　"+note+brief(text));
   }
   function sync(){
     const b=current();
@@ -365,23 +374,44 @@ export function experimentTutor(api,ui,coach){
     if(e.target.closest("[data-build],[data-route-build-code]"))assist("请求自动接线",5);
     else if(e.target.closest("[data-canvas-plan],[data-checkup],[data-teach],[data-route-code]"))assist("查看参考方案");
   },true);
+  // Follow-ups are scoped to the same circuit, program, account and round. No
+  // locally answered question, private note or previous project is sent later.
+  let threadKey,turns=[];
+  function localGuide(question,d,stage){
+    const lesson=course(),f=issue(d);
+    if(f?.priority===0)return f.message+"\n"+f.why;
+    if(/为什么|原理|解释|区别|是什么|如何计算|怎么算|怎么计算|含义|怎么理解|作用|是否/.test(question)){
+      if(lesson&&/读数|公式|怎么算|计算|输出|电平|亮|本课/.test(question))
+        return [lesson.title,lesson.principle,lesson.formula,"改变一个输入，观察哪个输出随之改变。"].filter(Boolean).join("\n");
+      if(f)return f.why+"\n"+f.place;
+      if(lesson)return [lesson.title,lesson.concept,lesson.principle].filter(Boolean).join("\n");
+    }
+    return guidance(d,stage).at(-1);
+  }
   // A teaching question never delegates actions or writes to the editor.
   async function teach(question,d,stage){
     const send=q("[data-assistant-send]");
     send.disabled=true;
-    const stamp=key(),epoch=answerEpoch;
-    const local=guidance(d,stage).at(-1);
+    const stamp=key(),epoch=answerEpoch,book=current(),lesson=course();
+    const scope=[stamp,book.id,book.round,owner()?.id,book.mode,lesson?.id].join("|");
+    if(scope!==threadKey){threadKey=scope;turns=[]}
+    const local=localGuide(question,d,stage);
     try{
       const material=issue(d)?.message||grade(d);
-      const prompt=["你是嵌入式实验助教。只用简体中文纯文本，不生成代码，不代操作。区分仿真与实机。当前实验 "+goal(d),
+      const prompt=["你是嵌入式实验助教。只用简体中文纯文本，不生成代码，不代操作。区分仿真与实机。先回应学生问题。当前实验 "+goal(d),
+        lesson?brief(lesson.title+" "+lesson.formula).slice(0,160):"",
         "提示级别 "+stage+"。"+(stage===1?"仅解释现象并提出一个引导问题，不给出具体接线和答案。":stage===2?"只指出检查位置。":stage===3?"解释原理，不给出最终代码。":"说明解决办法，要求学生自行验证。"),
         "已知检查结果 "+material.slice(0,300),"当前读数 "+api.monitorSnapshot().fields.slice(0,4).map(v=>v.join(" ")).join(" / ").slice(0,200),
-        "学生提问 "+question].join("\n").slice(0,1600);
-      const answer=await api.tutorReply(prompt);
+        "学生提问 "+question].join("\n");
+      if(prompt.length>1600)throw Error("too-long");
+      const answer=await api.tutorReply(prompt,turns);
       if(!answer)throw Error();
-      api.appendAssistantMessage("assistant",{text:stamp!==key()||epoch!==answerEpoch?"实验已变化，请按当前画布重新提问。":"助教 · "+stage+" 级\n"+answer});
-    }catch{
-      api.appendAssistantMessage("assistant",{text:"本机指导 · 在线回答暂不可用\n"+(stamp===key()?local:guidance(read(),1)[0])+"\n可以打开实验助教逐级检查，或在知识库检索相关资料。"});
+      const changed=stamp!==key()||epoch!==answerEpoch||book.id!==current().id;
+      if(!changed)turns=[...turns,{role:"user",content:question},{role:"assistant",content:answer.slice(0,1200)}].slice(-6);
+      api.appendAssistantMessage("assistant",{text:changed?"实验已变化，请按当前画布重新提问。":"助教 · "+stage+" 级\n"+answer});
+    }catch(e){
+      const reason=e.message==="too-long"?"请将长问题拆开提问。":e.message?.startsWith("内容可能")?e.message:"在线回答暂不可用";
+      api.appendAssistantMessage("assistant",{text:"本机指导 · "+reason+"\n"+(stamp===key()&&epoch===answerEpoch?local:guidance(read(),1)[0])+"\n可以打开实验助教逐级检查，或在知识库检索相关资料。"});
     }finally{send.disabled=false}
   }
   function intercept(question,auto){
@@ -395,12 +425,13 @@ export function experimentTutor(api,ui,coach){
     q("[data-assistant-question]").value="";
     api.appendAssistantMessage("user",{text:question});
     const d=read();
-    if(b.mode==="diagnose"){
+    const explanation=/为什么|为何|原理|解释|意思|区别|怎么理解|怎么算|如何计算|怎么计算|作用|能否|有什么|是什么|是否/.test(question);
+    if(b.mode==="diagnose"&&!explanation){
       assist("请求诊断",4);
       api.appendAssistantMessage("assistant",{text:[grade(d),...d.rows.map(r=>r.message),...d.manual].join("\n")});
       open("tutor");return true;
     }
-    if(/提示|接线|修复|改错|下一步|检查|错误|代码|程序|烧录|接错/.test(question)&&issue(d)){
+    if(!explanation&&/提示|修复|改错|下一步|检查|哪里.{0,5}(错|问题)|接错|怎么接线/.test(question)&&issue(d)){
       hint();api.appendAssistantMessage("assistant",{text:guidance(d,shown(d)).at(-1)+"\n可在实验助教中继续查看提示。"});
       open("tutor");return true;
     }

@@ -155,7 +155,7 @@
       points:p.model.custom?p.model.contacts.map(([n])=>{const pin=pins.get(portKey(p.id,n));return [pin.x,pin.y];}):undefined
     }));
     return {version:1,nextId,exercise:chipLab?.u.id,courseValue:chipLab?.v,ink:ink.length?ink:undefined,review:teamNotes.length?teamNotes:undefined,name:$("title").value.trim()||"未命名项目",type:projectType,example:presets[projectType].example,input:presets[projectType].input,output:presets[projectType].output,rules:presets[projectType].rules,
-      stage:stageSettings,experiment,labId,stimulus:chipLab?.getStimulus(),
+      stage:stageSettings,experiment,labId,stimulus:chipLab?.getStimulus(),trial:chipLab?.trial||undefined,
       parts:list,wires:wires.map(pair=>pair.map(p=>p.key)),
       assistantFile:lastAssistantCode?.project===currentKey?lastAssistantCode:undefined,
       custom:[...new Set(list.map(p=>p.key))].filter(k=>k.startsWith("custom-")).map(k=>{
@@ -237,7 +237,7 @@
     for (const [key,m] of extras) models.set(key,m);
     projectType=data.type;
     if(projectType==="create"&&!data.exercise&&!chipLab)presets.create=projectPresets().create;
-    selectCourse(data.exercise,data.courseValue);
+    selectCourse(data.exercise,data.courseValue,data.trial);
     chipLab?.setStimulus(data.stimulus);
     if(projectType==="create"&&Object.hasOwn(peripheralExamples,data.example))presets.create=peripheralExamples[data.example]();
     if (projectType==="create"&&data.input) presets.create=createCircuit(data.input,data.output);

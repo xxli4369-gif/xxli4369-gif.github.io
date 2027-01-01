@@ -876,11 +876,19 @@
   const esc=text=>String(text??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
   const ownerKey=user=>"xinchuang.learn.v1."+(user?.id||"visitor")+".";
   function read(user,u){
-    try{return JSON.parse(localStorage.getItem(ownerKey(user)+u.id))||{}}catch{return {}}
+    try{
+      const record=JSON.parse(localStorage.getItem(ownerKey(user)+u.id))||{};
+      // Preserve the main question result separately while follow-up errors are pending.
+      const main=record.mainCorrect??!!record.mastered;
+      const retry=!!record.wrong||!!record.quizWrong?.length;
+      return {...record,mainCorrect:main,mastered:main&&!retry,needsReview:retry};
+    }catch{return {}}
   }
   function write(user,u,patch){
     try{
       const data={...read(user,u),...patch,updated:Date.now()};
+      if(Object.hasOwn(patch,"mastered"))data.mainCorrect=patch.mastered;
+      delete data.needsReview;
       localStorage.setItem(ownerKey(user)+u.id,JSON.stringify(data));return true;
     }catch{return false}
   }

@@ -77,7 +77,7 @@ export function recommend(owner){
   for(const r of rows)for(const name of r.faults)counts.set(name,1+(counts.get(name)||0));
   const [name,n]=[...counts].sort((a,b)=>b[1]-a[1])[0]||[];
   const latest=rows.find(r=>r.verified&&r.help&&Academy.lookup(r.lesson));
-  const wrong=Academy.ordered.find(u=>Academy.read(owner,u).wrong);
+  const wrong=Academy.ordered.find(u=>Academy.read(owner,u).needsReview);
   if(n>=2&&Object.hasOwn(reviewTopics,name))return {reason:n+" 轮实验出现「"+name+"」问题",lesson:Academy.lookup(reviewTopics[name])};
   if(latest)return {reason:"上次使用了提示，换一道题独立验证",lesson:variation(Academy.lookup(latest.lesson))};
   if(wrong)return {reason:"上次自测仍需复习",lesson:wrong};

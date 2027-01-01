@@ -142,7 +142,7 @@
       const haystack=u=>[trackFor(u)?.name,trackFor(u)?.model,u.group,u.title,u.lab,u.concept,u.photo,u.principle,u.hint,u.route,u.formula,stageOf(u)?.title,core.includes(u)?"单片机 MCU":"",!u.trainer&&(u.experiment!==false||u.program)?"ESP32 Arduino":"",...(u.objectives||[]),...(u.terms||[]).flat(),...(u.deep||[]).flat()].join(" ").toLowerCase().replaceAll("²","2");
       const shown=pool.filter(u=>(selected?selected.lessons.includes(u):group==="全部"||group===u.group||group==="单片机主线"&&core.includes(u)||group==="系列课程"&&u.trainer||group==="拓展专题"&&!u.track&&!core.includes(u))
         &&(!subject.value||subject.value===u.group)
-        &&(f==="全部难度"||u.level===f||f==="未完成"&&!done(u,lab)||f==="已完成"&&done(u,lab)||f==="已收藏"&&state(u).star||f==="待复习"&&state(u).wrong&&!done(u,false))
+        &&(f==="全部难度"||u.level===f||f==="未完成"&&!done(u,lab)||f==="已完成"&&done(u,lab)||f==="已收藏"&&state(u).star||f==="待复习"&&state(u).needsReview)
         &&haystack(u).includes(term.replaceAll("²","2")));
       let previous;
       listing.innerHTML=shown.map(u=>{
@@ -247,7 +247,7 @@
      ${u.pitfalls?.length?`<section class="study-pitfalls"><h2>常见误区</h2><ul>${u.pitfalls.map(x=>'<li>'+x+'</li>').join("")}</ul></section>`:""}
      <h2>随堂自测</h2><p>${u.question}</p>
      <div class="answers">${u.options.map((o,i)=>'<button data-answer="'+i+'"><b>'+"ABC"[i]+'</b>'+o+'</button>').join("")}</div>
-     <p class="feedback" role="status">${record.mastered?"上次已通过。"+u.why:""}</p>
+     <p class="feedback" role="status">${record.mainCorrect?"本题上次已答对。"+u.why:""}</p>
      ${(u.quiz||[]).map((x,qi)=>`<section class="study-quiz"><p class="kicker">进阶自测　${qi+1}</p><p>${x.question}</p><div class="answers" data-quiz="${qi}">${x.options.map((o,i)=>'<button type="button" data-extra-answer="'+i+'" data-quiz="'+qi+'"><b>'+"ABC"[i]+'</b>'+o+'</button>').join("")}</div><p class="feedback" data-extra-feedback="${qi}" role="status"></p></section>`).join("")}
      <div class="tutor"><h2>课程资料检索</h2>
       <p data-tutor-mode>本机指引 · 按问题检索课程和接线提示</p>
@@ -343,7 +343,7 @@
 
   function profile(){
     const records=units.filter(u=>state(u).updated).sort((a,b)=>state(b).updated-state(a).updated);
-    const stats=[["自测通过","mastered"],["实验记录","passed"],["待复习","wrong"],["收藏","star"]];
+    const stats=[["自测通过","mastered"],["实验记录","passed"],["待复习","needsReview"],["收藏","star"]];
     area.innerHTML=intro("个人中心",pages?"公开预览 · 学习记录仅保存在当前浏览器，项目可通过 JSON 文件带走。":account?esc(account.name)+" · "+esc(account.contact)+" · 项目保存在账号中，学习记录保存在本机。":"访客 · 学习记录保存在本机，登录后可以保存项目。",
       pages?'<a class="secondary" href="/projects">打开项目文件</a>':'<button class="secondary" id="auth-link">'+(account?"管理账号":"登录 / 注册")+"</button>")+
       '<div class="study-stats">'+stats.map(([label,key])=>'<div><strong>'+records.filter(u=>state(u)[key]).length+'</strong>'+label+'</div>').join("")+'</div>'+
@@ -359,7 +359,7 @@
     const recordsBox=$(".study-records");
     if(!records.length)empty(recordsBox,"还没有学习记录，从第一个实验开始吧。","进入虚拟实验室","/lab");
     for(const u of records){
-      const d=state(u),tags=[d.boardChecked?"板级检查通过":d.handsOn?"自主实验达标":d.goalMet&&"达标练习通过",d.star&&"已收藏",d.wrong&&"待复习",d.mastered&&"自测通过",d.passed&&"实验已记录"].filter(Boolean);
+      const d=state(u),tags=[d.boardChecked?"板级检查通过":d.handsOn?"自主实验达标":d.goalMet&&"达标练习通过",d.star&&"已收藏",d.needsReview&&"待复习",d.mastered&&"自测通过",d.passed&&"实验已记录"].filter(Boolean);
       const item=el("section");item.innerHTML=`<div class="tile-line"><span class="number">${num(u)}</span><h3><a href="${course(u)}">${u.track?trackFor(u).name+" · ":""}${u.title}</a></h3><span>${date(d.updated)}</span></div>
       <p>${tags.join("　·　")||"已浏览"}</p>${d.note?"<p>笔记　"+esc(d.note)+"</p>":""}${d.observation?"<p>观察　"+esc(d.observation)+"</p>":""}
       ${d.sample?"<p>采样　"+esc(d.sample)+"</p>":""}<a href="${u.pcb?pcb.link(u,d.setting):u.trainer?practice(u,d.setting).exercise:u.scene||launch(u)}">${u.lab} →</a>`;

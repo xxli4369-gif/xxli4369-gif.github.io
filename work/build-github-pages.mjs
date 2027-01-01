@@ -18,6 +18,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const work = path.dirname(fileURLToPath(import.meta.url));
 const results = path.join(work, "project-results");
 const output = path.resolve(process.argv[2] || path.join(work, ".github-pages-build"));
+// Keep the classroom, assistant and their dynamic imports on the same release.
+const release=/^[0-9a-f]{40}$/i.test(process.env.GITHUB_SHA||"")?process.env.GITHUB_SHA.slice(0,12):"learn3";
+const versionLessons=source=>source.replace(/(["'])((?:\.\/|\/)(?:study-[a-z-]+|academy|workspace|studio-(?:kit|coach|tutor|diagnosis))\.(?:css|js))\1/g,
+  (_,quote,file)=>quote+file+"?v="+release+quote);
 
 if (output === work || output === results || output === path.dirname(work)) {
   throw new Error("Refusing to clean an unsafe output directory: " + output);
@@ -29,7 +33,9 @@ await mkdir(output, { recursive: true });
 async function copy(relative, destination = relative) {
   const target = path.join(output, destination);
   await mkdir(path.dirname(target), { recursive: true });
-  await copyFile(path.join(results, relative), target);
+  if(/^(?:study-[a-z-]+|studio-(?:kit|coach|tutor))\.js$/.test(relative)){
+    await writeFile(target,versionLessons(await readFile(path.join(results,relative),"utf8")));
+  }else await copyFile(path.join(results, relative), target);
 }
 
 async function write(relative, contents) {
@@ -56,11 +62,8 @@ const assistantTag='<script type="module" src="/assistant-provider.js"></script>
 async function page(name){
   const html=await readFile(path.join(results,name),"utf8");
   if(name.endsWith("-workbench.html")&&!html.includes(assistantTag))throw Error("Assistant entry missing in "+name);
-  return html.replace('<html lang="zh-CN">','<html lang="zh-CN" data-pages>')
-    .replace(assistantTag,()=>'<script type="module" async data-public-assistant>'+assistantSource+'</script>')
-    .replace('src="/study-pages.js"','src="/study-pages.js?v=learn2"')
-    .replace('src="/workspace.js"','src="/workspace.js?v=learn2"')
-    .replace('import("/studio-kit.js")','import("/studio-kit.js?v=learn2")');
+  return versionLessons(html.replace('<html lang="zh-CN">','<html lang="zh-CN" data-pages>')
+    .replace(assistantTag,()=>'<script type="module" async data-public-assistant>'+assistantSource+'</script>'));
 }
 const portal=await page("portal.html");
 await write("index.html",portal);

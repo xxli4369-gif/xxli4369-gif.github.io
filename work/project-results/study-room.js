@@ -1,4 +1,5 @@
 import {memory,consent,consentText,recommend,urlFor,variation} from "./study-data.js";
+import {mountTrial,trialStats,reviewList,exportTrials} from "./study-trial.js";
 
 const subjects=[
   ["单片机学院","mcu-first mcu-boards mcu-power mcu-blink mcu-register mcu-states mcu-port"],
@@ -37,7 +38,7 @@ function lessonFlow(area,user,u){
   const prompt="先预测 "+u.dial[0]+" 改变时的输出，再用实验解释差异。";
   const hand=task?(u.pcb?"开始设计":u.trainer?"自主接线编程":u.program?"练习程序":"进入配套实验"):"打开空白工作台";
   const topic=[trackFor(u)?.model,u.title].filter(Boolean).join(" ");
-  flow.innerHTML=`<div class="room-row"><strong>本课实验路径</strong><a href="/knowledge?q=${encodeURIComponent(topic)}" target="_blank" rel="noopener">查本课资料 ↗</a></div>
+  flow.innerHTML=`<div class="room-row"><strong>本课实验路径</strong><a href="#trial">预测练习 ↓</a><a href="/knowledge?q=${encodeURIComponent(topic)}" target="_blank" rel="noopener">查本课资料 ↗</a></div>
     <ol>${["学习知识","原理演示","预测结果",u.pcb?"绘制电路":"自己接线","编写程序","烧录运行","小芯检查","独立变式","报告复习"].map((title,i)=>'<li><b>'+(i+1)+'</b>'+title+'</li>').join("")}</ol>
     <details><summary>记录预测，开始实验</summary>
       <label>${esc(prompt)}<input data-forecast maxlength="500" placeholder="写下输入条件、预期输出和理由"></label>
@@ -64,7 +65,8 @@ function lessonFlow(area,user,u){
   };
   refresh();
   dial?.addEventListener("input",refresh);
-  area.querySelector(".study-crumb").after(flow);
+  area.querySelector(".lesson .lead").after(flow);
+  mountTrial(user,u);
 }
 function frequent(list){
   const counts=new Map();
@@ -76,8 +78,13 @@ export function mountRoom(area,user,u,track){
   const room=document.createElement("section");room.className="learning-room";
   const state=u=>read(user,u),history=ordered.filter(u=>state(u).updated).sort((a,b)=>state(b).updated-state(a).updated);
   const last=history.find(u=>state(u).visited||state(u).passed)||lookup("mcu-first");
-  const mistakes=history.filter(u=>state(u).wrong||state(u).quizWrong?.length);
+  const mistakes=history.filter(u=>state(u).needsReview);
   const cards=memory(user).read(),rec=recommend(user);
+  const stats=trialStats(user,ordered);
+  if(stats.due.length){
+    rec.lesson=stats.due[0].u;
+    rec.reason="上次预测有误或已到复习日，换个参数再试。";
+  }
   const nav=["今日学习","我的实验记录","我的错题本","学习能力分析","综合项目挑战"];
   room.innerHTML=`<div class="room-nav">${nav.map((t,i)=>'<button data-section="'+i+'">'+t+'</button>').join("")}<a href="/knowledge">我的知识库 ↗</a></div>
     <div data-room-view></div>`;
@@ -87,13 +94,14 @@ export function mountRoom(area,user,u,track){
     if(i===0){
       view.innerHTML=`<div class="today-grid">
         <article><small>${history.length?"继续上次学习":"推荐起点"}</small>${link(last)}<p>${esc(trackFor(last)?.name||last.group)}　${esc(last.level)}</p></article>
-        <article><small>小芯推荐任务</small>${link(rec.lesson)}<p>${esc(rec.reason)}</p></article>
-        <article><small>待复习知识 · ${mistakes.length} 课</small>${mistakes.length?link(mistakes[0]):'<button data-challenge>尝试独立挑战 →</button>'}<p>${mistakes.length?"重新作答，找出容易混淆的步骤":"完成随堂自测后可在这里复习"}</p></article>
+        <article><small>小芯推荐任务</small>${stats.due.length?'<a href="'+esc(course(rec.lesson))+'#trial">'+esc(rec.lesson.title)+' →</a>':link(rec.lesson)}<p>${esc(rec.reason)}</p></article>
+        <article><small>待复习知识 · ${new Set([...mistakes,...stats.due.map(t=>t.u)]).size} 课</small>${mistakes.length?link(mistakes[0]):stats.due.length?'<button data-review>查看到期练习 →</button>':'<button data-challenge>尝试独立挑战 →</button>'}<p>${mistakes.length||stats.due.length?"重新作答，找出容易混淆的步骤":"完成随堂自测后可在这里复习"}</p></article>
       </div>
       <div class="room-subjects">${subjects.map(([name],j)=>'<button data-subject="'+j+'">'+name+'</button>').join("")}</div>
       <div data-topics hidden></div>`;
       const topics=view.querySelector("[data-topics]");
       view.querySelector("[data-challenge]")?.addEventListener("click",()=>choose(4));
+      view.querySelector("[data-review]")?.addEventListener("click",()=>choose(2));
       for(const button of view.querySelectorAll("[data-subject]"))button.onclick=()=>{
         const index=+button.dataset.subject;
         const show=button.getAttribute("aria-pressed")!=="true";
@@ -124,6 +132,17 @@ export function mountRoom(area,user,u,track){
         <details><summary>各芯片学习进度</summary>${tracks.map(t=>'<div class="room-item"><a href="/learn?track='+t.id+'">'+esc(t.name)+'</a><span>自测 '+t.lessons.filter(u=>state(u).mastered).length+' · 实验 '+t.lessons.filter(u=>state(u).handsOn).length+' / '+t.lessons.length+'</span></div>').join("")}</details>`;
     }else{
       view.innerHTML='<h2>综合项目挑战</h2><div class="room-challenges">'+challenges.map(([title,goal,a,b])=>`<article><h3>${title}</h3><p>${goal}</p><div class="room-row"><a href="${esc(urlFor(lookup(a),user))}">第一轮 · 练习</a><a href="${esc(urlFor(lookup(b),user,true))}">第二轮 · 独立验证 →</a></div></article>`).join("")+"</div>";
+    }
+    if(i===2&&stats.due.length)view.insertAdjacentHTML("beforeend",'<h2>到期的预测练习</h2><div class="room-list">'+reviewList(stats.due)+'</div>');
+    if(i===3){
+      const panel=document.createElement("section");
+      panel.className="trial-summary";
+      panel.innerHTML=`<div class="room-row"><h2>预测与验证</h2><button data-trial-export ${stats.all.length?"":"disabled"}>导出练习记录</button></div>
+        <p>每课保留最近 24 轮。预测有误时立即复习，使用提示后答对隔一天复习，直接答对隔三天复习。</p>
+        <div class="trial-readings"><div>无提示答对<b>${stats.correct} / ${stats.all.length}</b></div><div>工作台独立验证<b>${stats.verified} 轮</b></div><div>今日待复习<b>${stats.due.length} 课</b></div></div>
+        <div class="room-list">${reviewList(stats.all.slice(0,5))||"打开任一课程，试试「换个条件，先预测」。"}</div>`;
+      panel.querySelector("[data-trial-export]").onclick=()=>exportTrials(stats.all);
+      view.append(panel);
     }
     if(i>0&&i<4){
       const label=document.createElement("label");label.className="room-consent";

@@ -148,14 +148,16 @@ function installCourseModels(){
     card("edu-"+t.id,t.model+" · 教学板",[...new Set(["VCC","GND",t.pin,t.input,...extra])],true);
   }
 }
-function selectCourse(id,value){
-  if(chipLab&&chipLab.u.id===id&&projectType==="create"&&chipLab.v===Academy.practice(chipLab.u,value).value)return;
+function selectCourse(id,value,trial=""){
+  trial=typeof trial==="string"&&/^[a-z0-9-]{8,64}$/.test(trial)?trial:"";
+  if(chipLab&&chipLab.u.id===id&&chipLab.trial===trial&&projectType==="create"&&chipLab.v===Academy.practice(chipLab.u,value).value)return;
   if(chipLab){chipLab.dispose();chipLab=null;presets.create=projectPresets().create}
   const u=window.Academy?.lookup(id);
   if(!hosted||!u?.trainer||projectType!=="create")return;
   const t=Academy.trackFor(u),v=Academy.practice(u,value).value,plan=lessonPlan(u,t,v);
   const {board,edges,devices,compile,starter,reference,meaning}=plan;
-  const {stimulus,goal,run}=u.trainer;
+  const {stimulus,run}=u.trainer;
+  const goal=trial?run(v).reading:u.trainer.goal;
   const native=supportedEnvironments[board]||[];
   environments.lesson={name:"课程实验 · C 子集",language:"C",file:"lesson.c",build:"课程 C 子集 · 外设行为仿真",source:starter};
   supportedEnvironments[board]=["lesson",...native];
@@ -163,7 +165,7 @@ function selectCourse(id,value){
   const strip=node("section","","course-strip"),guide=node("dialog","","course-guide");
   const el=s=>strip.querySelector(s),esc=Academy.esc;
   const condition=stimulus?stimulus[0]+" "+stimulus[4]+" "+stimulus[5]:"";
-  const goalText=(condition?condition+" 时，":"")+"目标 "+goal;
+  const goalText=(trial?u.dial[0]+" "+v+" "+u.dial[5]+" · ":"")+(condition?condition+" 时，":"")+"目标 "+goal;
   strip.innerHTML=`<div><a href="${Academy.course(u)}">‹ 返回本课</a><b>${esc(u.lab)}</b><span>${esc(goalText)}</span></div>
     <div><strong data-step></strong><output aria-live="polite"></output></div>
     <aside>${stimulus?`<label>${esc(stimulus[0])} <input type="range" min="${stimulus[1]}" max="${stimulus[2]}" step="${stimulus[3]}" value="${stimulus[4]}"><b></b></label>`:""}
@@ -271,7 +273,7 @@ function selectCourse(id,value){
           const pressed=plan.key&&part("button6").level;
           result=run(n,pressed?Math.max(x,stimulus[2]):x);
           const same=!pressed&&(!input||x===stimulus[4]);
-          done=same&&result.reading===goal;
+          done=same&&result.reading===goal&&(!trial||n===v);
           message=result.reading+" · "+result.detail+(plan.kind==="dma"?" · 输入 "+knob+"%":"");
           if(done){
             stage="实验达标";
@@ -279,7 +281,7 @@ function selectCourse(id,value){
               if(Academy.write(owner,u,{setting:n,passed:true,goalMet:true,handsOn:true,sample:message,sampledAt:Date.now()}))lastSaved=message;
               else message+=" · 本机未能保存进度";
             }
-          }else message+=same?"。请调整"+u.dial[0]+"，目标 "+goal:"。验证时请设为 "+condition;
+          }else message+=same?"。请调整"+u.dial[0]+(trial?"至 "+v+" "+u.dial[5]:"")+"，目标 "+goal:"。验证时请设为 "+condition;
         }
       }catch(e){message=e.message}
     }
@@ -322,7 +324,7 @@ function selectCourse(id,value){
     const sample=/参考程序|参考代码|生成代码|写代码/.test(question);
     const diagnostic=update();
     const feedback=strip.dataset.done==="true"?"已在规定条件下达标，可以回到课程继续学习。":strip.dataset.connected==="false"?"先完成高亮引脚之间的接线。":meaning;
-    return {text:diagnostic+"\n"+feedback+" "+u.formula+"。"+(sample?"参考程序使用课堂参数，达标请自己计算。":""),
+    return {text:diagnostic+"\n"+feedback+" "+u.formula+"。"+(sample?trial?"参考程序使用本次预测参数，使用后会记录为已求助。":"参考程序使用课堂参数，达标请自己计算。":""),
       items:wiringPlan().lines,matched:strip.dataset.connected==="true",code:sample&&active()?{label:u.lab,content:reference}:null};
   }
   const edit=()=>{if(active())updateDisplays()};
@@ -331,7 +333,11 @@ function selectCourse(id,value){
     preview.issue=wiring(preview);
     return preview;
   }
-  chipLab={u,v,starter,active,compile,flash,update,reply,wiringPlan,
+  chipLab={u,v,goal,trial,starter,active,compile,flash,update,reply,wiringPlan,
+    initializeInputs(){
+      const knob=part("pot10k");
+      if(trial&&plan.adc&&knob)knob.level=v;
+    },
     getStimulus:()=>input?Number(input.value):undefined,
     setStimulus:x=>{if(input)input.value=Number.isFinite(x)?x:stimulus[4]},
     dispose(){

@@ -106,6 +106,13 @@
   }
 
   function localHelp(question,{lesson:u,track,quiz,rows,next,setting,value},selected){
+    if(u&&question.startsWith("我在「")&&question.includes("模型结果是")){
+      const [label,min,max,,,unit,compute]=u.dial;
+      const other=[min,max].find(v=>String(compute(v))!==String(compute(value)));
+      return {text:setting+"。"+u.formula+"。"+u.principle+
+        (other!=null?"\n\n试把"+label+"改成 "+other+" "+unit+"，看看输出往哪个方向变。":""),
+        links:[],solution:other!=null?"对照读数 "+compute(other):u.task};
+    }
     const related=rows.length&&/对照实验|两盏灯|两个引脚|两块板/.test(question);
     if(related){
       const info=rows.map(r=>r.track.name+" · "+r.pin+" 写 "+r.bit+"，灯"+(r.on?"亮":"灭")+"。"+
@@ -250,18 +257,24 @@
     pet.onclick=e=>{if(!petUI.wasDrag(e))toggle(panel.hidden)};
     get("[data-close]").onclick=()=>toggle(false);
     document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!panel.hidden&&!e.isComposing)toggle(false)},{signal});
-    const ask=q=>{
+    let targetValue;
+    const ask=(q,override)=>{
       toggle(true);
       if(busy)return;
+      targetValue=override;
       const draft=input.value;
       input.value=q;input.setCustomValidity("");get("form").requestSubmit();
-      input.value=draft;
+      targetValue=undefined;input.value=draft;
+    };
+    window.studyCoach.explainTrial=(question,id,value)=>{
+      if(lesson?.id===id&&Number.isFinite(value))ask(question,value);
     };
     const pair=lesson||track?.pcb?null:comparison(track,ask);
-    function snapshot(){
-      const value=lesson?Number($("#learn .dial-box input").value):null;
-      const setting=lesson?lesson.dial[0]+" "+$("#setting").textContent+"，预测 "+$("#prediction").textContent:"";
-      return {lesson,track,quiz,next,value,setting,rows:pair?.()||[]};
+    function snapshot(override){
+      const value=lesson?(override??Number($("#learn .dial-box input").value)):null;
+      const setting=lesson?lesson.dial[0]+" "+(override!=null?value+" "+lesson.dial[5]+"，预测 "+lesson.dial[6](value):
+        $("#setting").textContent+"，预测 "+$("#prediction").textContent):"";
+      return {lesson,track,quiz:override==null?quiz:null,next,value,setting,rows:pair?.()||[]};
     }
     function showContext(){
       const main=track?.model||"嵌入式芯片";
@@ -360,7 +373,7 @@
           "可选芯片路线："+tracks.map(x=>x.name).join("、"),"推荐下一课："+s.next?.title];
       const materials=facts.filter(Boolean).flatMap(f=>String(f).match(/[\s\S]{1,350}/g)||[]).slice(0,18);
       const payload={question:q,study:{topic:scope,board,level:u?.level||"自主学习",materials},
-        history:history.filter(m=>!m.local).slice(-6).map(m=>({role:m.role,content:short(m.content,1600)}))};
+        history:history.filter(m=>!m.local&&m.scope===scope).slice(-6).map(m=>({role:m.role,content:short(m.content,1600)}))};
       const api=await import("/assistant-provider.js?v=chip3");
       return api.askOnline(payload);
     };
@@ -375,7 +388,7 @@
       if(/sk-[\w-]{16,}|-----BEGIN [\w ]*PRIVATE KEY/i.test(q)){
         input.setCustomValidity("请移除密钥后再提问");input.reportValidity();return;
       }
-      const id=++generation,s=snapshot(),user={role:"user",content:q},useOnline=online.checked;
+      const id=++generation,s=snapshot(targetValue),user={role:"user",content:q,scope},useOnline=online.checked;
       const ref=localHelp(q,s,account);
       loading(true);input.value="";
       message(user);
@@ -386,7 +399,8 @@
       }catch(err){failed=err.message||"暂时无法连接在线服务。"}
       if(generation!==id||signal.aborted)return;
       pending.remove();
-      const result={role:"assistant",content:data?.text||ref.text,by:data?"小芯 · 在线答疑":"本机课程参考",local:!data,
+      const result={role:"assistant",scope,content:data?.text||ref.text,
+        by:(data?"小芯 · 在线答疑":"本机课程参考")+(lesson?" · "+s.setting:""),local:!data,
         links:(data&&lesson?[]:ref.links).filter(u=>u!==lesson).map(u=>u.id),lab:lesson?.id,value:s.value,
         code:data?.code?.content,solution:data?null:ref.solution};
       const answer=message(result);

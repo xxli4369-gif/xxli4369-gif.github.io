@@ -38,11 +38,35 @@
 .room-list{max-height:440px;overflow:auto}
 .room-list article{margin:8px 0}
 .room-flow{margin:18px 0 24px}
-.room-flow ol{display:flex;flex-wrap:wrap;gap:8px 16px;list-style:none;margin:12px 0;padding:0;color:var(--ws-sub);font-size:13px}
+.room-flow ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 16px;list-style:none;margin:12px 0;padding:0;color:var(--ws-sub);font-size:13px}
 .room-flow li b{color:var(--ws-link);margin-right:4px;font-weight:500}
 .room-flow summary{color:var(--ws-link);width:fit-content}
 .room-flow p,.room-flow label{margin:12px 0;display:block}
 .room-flow details[open] summary{margin-bottom:10px}
+.trial-card{scroll-margin-top:78px;margin:24px 0;overflow-wrap:anywhere}
+.trial-card>p,.trial-card details{margin:10px 0}
+.trial-card summary{cursor:pointer;color:var(--ws-link)}
+.trial-card button{padding:9px 12px;color:var(--ws-text);border:1px solid var(--ws-edge);border-radius:10px;background:var(--ws-input);font:inherit;cursor:pointer}
+.trial-card button:hover{background:var(--ws-hover)}
+.trial-card .room-primary{border-radius:10px;background:var(--ws-button);color:var(--ws-bg);padding:10px 14px}
+.trial-card .room-row small{font-size:13px;color:var(--ws-dim)}
+.room-flow>.room-row a:first-of-type{margin-left:auto}
+.trial-options{justify-content:flex-start;gap:8px}
+.trial-options button{min-height:42px}
+.trial-card details{margin-top:12px}
+.trial-summary{margin-top:24px}
+.trial-readings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--ws-edge);border:1px solid var(--ws-edge);border-radius:12px;overflow:hidden;margin:12px 0}
+.trial-readings>div{background:var(--ws-input);padding:12px;color:var(--ws-dim);font-size:13px}
+.trial-readings:has(>div:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+.trial-readings b{display:block;color:var(--ws-text);font-size:16px;font-variant-numeric:tabular-nums}
+@media(max-width:540px){
+  .trial-readings>div{padding:8px 6px;font-size:12px}
+  .trial-readings b{font-size:14px}
+  .trial-card{scroll-margin-top:122px}
+  .trial-card .trial-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px}
+  .trial-card .trial-options button{padding:9px 4px;font-size:14px}
+  .trial-card .trial-options a{grid-column:1/-1;text-align:center}
+}
 .room-card [hidden],#knowledge [hidden],.learning-room [hidden],#learn .study-feature[hidden]{display:none!important}
 .kb-layout{display:grid;grid-template-columns:minmax(220px,.46fr) minmax(0,1fr);gap:30px}
 .kb-shelf{padding-right:20px;border-right:1px solid var(--ws-edge);min-width:0}

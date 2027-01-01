@@ -19,7 +19,26 @@ function store(owner,operation,write=false){
 }
 export async function putDocument(owner,doc){
   const record={...doc,id:doc.id||window.studioVault.key(),updated:Date.now()};
-  await store(owner,s=>s.put(record),true);return record;
+  await store(owner,s=>s.add(record),true);return record;
+}
+// Read and update in one transaction so a stale tab cannot overwrite a newer
+// correction or silently resurrect a deleted original.
+async function revise(owner,record,remove=false){
+  let changed=false;
+  await store(owner,s=>{
+    const req=s.get(record.id);
+    req.onsuccess=()=>{
+      if(!req.result||req.result.updated!==record.updated)return;
+      if(remove)s.delete(record.id);
+      else{
+        record.updated=Math.max(Date.now(),record.updated+1);
+        s.put(record);
+      }
+      changed=true;
+    };
+    return req;
+  },true);
+  return changed;
 }
 const documents=async owner=>(await store(owner,s=>s.getAll())).sort((a,b)=>b.updated-a.updated);
 // Search equivalents also help learners find the relevant English datasheet.
@@ -42,9 +61,23 @@ const termsIndex=[
   ["stall current","堵转电流","转子被阻止转动时的电流，注意驱动器和电源的承受能力。"],
   ["dropout voltage","压差","稳压器维持规定输出所需的最小输入输出电压差。"]
 ];
-const normalize=s=>s.toLowerCase().replaceAll("²","2").replace(/([\u3400-\u9fff])\s+(?=[\u3400-\u9fff])/g,"$1");
+const normalize=s=>s.toLowerCase().replaceAll("²","2").replace(/([\u3400-\u9fff])\s+(?=[\u3400-\u9fff])/g,"$1")
+  .replace(/\bgpio[ _]+(?=\d)/g,"gpio");
+// Treat pin labels, IC part numbers and bus addresses as identifiers, not prefixes.
+const specific=s=>/^(?:0x[\da-f]+|p\d+\.\d+|[a-z]+[a-z_\d-]*\d[a-z_\d-]*)$/.test(s)&&!["stm32","esp32","rp2040"].includes(s);
+function represents(body,term,before="",after=""){
+  if(!specific(term))return body.includes(term);
+  let i=-1;
+  while((i=body.indexOf(term,i+1))!==-1){
+    const end=i+term.length;
+    const next=body[end]||after[0]||"";
+    if(!/[a-z0-9]/i.test(body[i-1]||before)&&!/[a-z0-9]/i.test(next)&&
+      !(next==="."&&/\d/.test(body[end+1]||after[end===body.length?1:0]||"")))return true;
+  }
+  return false;
+}
 function tokens(text){
-  const words=new Set(normalize(text).match(/[a-z][a-z0-9_.+-]*|\d+[a-z]+|[\u3400-\u9fff]{2,}/g)||[]);
+  const words=new Set((normalize(text).match(/0x[\da-f]+|[a-z][a-z0-9_.+-]*|\d+[a-z]+|[\u3400-\u9fff]{2,}/g)||[]).map(t=>t.replace(/[.]+$/,"")));
   for(const w of [...words]){
     if(/^[\u3400-\u9fff]{3,}$/.test(w))for(let i=0;i<w.length-1;i++)words.add(w.slice(i,i+2));
     if(/^stm32./.test(w))words.add("stm32");
@@ -65,20 +98,29 @@ function related(owner){
 }
 export function rankSources(docs,question,context=""){
   const terms=tokens(question),extra=tokens(context).filter(k=>!terms.includes(k));
+  const terminals=terms.filter(t=>/^(?:0x[\da-f]+|gpio\d+|p[a-k]\d+|p\d+\.\d+|[ad]\d+)$/.test(t));
+  const exact=terminals.length?terminals:terms.filter(t=>specific(t)&&t!=="i2c");
   if(!terms.length)terms.push(...extra.splice(0,6));
   const list=[];
   for(const doc of docs){
-    const title=normalize(doc.name);
+    const title=normalize(doc.name),bonus=terms.filter(t=>represents(title,t)).length;
     for(const [index,page] of doc.pages.entries()){
       const raw=page.correction??page.text;
       if(!raw.trim())continue;
       let best=0,quote="";
+      const full=normalize(raw);
+      if(exact.length&&!exact.some(t=>represents(full,t)))continue;
       for(let offset=0;offset<raw.length;offset+=300){
-        const piece=raw.slice(offset,offset+420),body=normalize(piece);
-        const score=terms.reduce((n,t)=>n+(body.includes(t)?(/\d/.test(t)?9:t.length>2?5:2):0)+(title.includes(t)?1:0),0);
+        const piece=raw.slice(offset,offset+420),body=raw.length<=420?full:normalize(piece);
+        if(exact.length&&raw.length>420){
+          // Preserve identifier boundaries at both ends of overlapping excerpts.
+          if(!exact.some(t=>represents(body,t,raw[offset-1],raw.slice(offset+420,offset+422))))continue;
+        }
+        const score=terms.reduce((n,t)=>n+(represents(body,t)?(/\d/.test(t)?9:t.length>2?5:2):0),0);
         if(!score)continue;
-        const weight=score+Math.min(3,extra.filter(t=>body.includes(t)||title.includes(t)).length);
+        const weight=score+bonus+Math.min(3,extra.filter(t=>represents(body,t)||represents(title,t)).length);
         if(weight>best){best=weight;quote=piece}
+        if(offset+420>=raw.length)break;
       }
       if(best)list.push({doc,index,loc:page.loc,quote,score:best});
     }
@@ -152,6 +194,11 @@ export function searchPanel(host,owner,{context="",initial="",openSource,onUse}=
   }
   q("form").onsubmit=e=>{e.preventDefault();search()};
   input.oninput=clear;
+  quotes.onchange=()=>{
+    ticket++;
+    answer.textContent=groundedSummary(results);
+    q("[data-answer-sources]").disabled=false;
+  };
   q("[data-answer-sources]").onclick=async e=>{
     const checked=[...quotes.querySelectorAll("input:checked")];
     if(!checked.length||checked.length>4){answer.textContent="请勾选 1 到 4 条原文。";return}
@@ -177,12 +224,23 @@ export function searchPanel(host,owner,{context="",initial="",openSource,onUse}=
       const r=await api.askOnline({question:prompt,study:{topic:"个人资料答疑",board:"按引用型号",level:"实验学习",materials}});
       if(ticket!==req)return;
       if(captured!==summary().slice(0,600)){clear();answer.textContent="实验已变化，请重新检索。";return}
+      const now=await findSources(owner,question,captured);
+      if(ticket!==req||!host.isConnected)return;
+      if(selected.some(i=>!now.some(n=>n.doc.id===results[i].doc.id&&n.index===results[i].index&&asText(n,i)===asText(results[i],i)))){
+        clear();answer.textContent="资料在答复期间已变动，请重新检索。";return;
+      }
       const refs=[...r.text.matchAll(/\[(\d+)\]/g)];
-      answer.textContent=refs.some(m=>!selected.includes(+m[1]-1))?"小芯返回了未选中的编号，暂不采用。请核对原文再试。":
-        (refs.length?"小芯 · 请对照原文核实":"小芯没有逐项标引，请核对所选资料")+"\n"+r.text+"\n所选来源 "+selected.map(i=>"["+(i+1)+"]").join(" ");
+      if(!refs.length||refs.some(m=>!selected.includes(+m[1]-1))){
+        answer.textContent="回答缺少有效引用，暂不采用。请核对已选原文后重试。";return;
+      }
+      answer.textContent="小芯 · 请对照原文核实\n"+r.text+"\n";
+      for(const id of new Set(refs.map(m=>+m[1]-1))){
+        const b=document.createElement("button");b.type="button";b.textContent="["+ (id+1)+"] "+results[id].loc+" · 查看出处";
+        b.onclick=()=>quotes.querySelector('[data-see="'+id+'"]').click();answer.append(b);
+      }
       onUse?.();
     }catch{if(ticket===req)answer.textContent="在线问答暂不可用。\n"+groundedSummary(results)}
-    finally{button.disabled=false}
+    finally{if(ticket===req)button.disabled=false}
   };
   if(initial){input.value=initial.slice(0,400);search()}
   return {clear,search};
@@ -252,16 +310,27 @@ export async function libraryPage(area,owner){
   q("[data-remove]").onclick=async()=>{
     if(!confirm("从本浏览器删除原件、索引与校订内容？"))return;
     try{
-      await store(owner,s=>s.delete(current.id),true);
+      if(!await revise(owner,current,true)){
+        tip.textContent="资料已在其他页面更新或删除。请刷新页面核对后再删除。";return;
+      }
       search.clear();current=null;page.hidden=true;input.value="";q("pre").textContent="";q("img").removeAttribute("src");
       URL.revokeObjectURL(url);await reload();message.textContent="已删除资料";
     }catch{tip.textContent="删除未完成，请重试。"}
   };
   async function savePage(reset){
-    const doc=structuredClone(current);
-    if(reset)delete doc.pages[index].correction;
-    else doc.pages[index].correction=input.value;
-    try{const saved=await putDocument(owner,doc);search.clear();await reload();show(saved,index,false);tip.textContent="已保存，重新检索即可查看。"}
+    const doc=structuredClone(current),pos=index,value=input.value;
+    if(reset)delete doc.pages[pos].correction;
+    else doc.pages[pos].correction=value;
+    try{
+      if(!await revise(owner,doc)){
+        search.clear();tip.textContent="资料已在其他页面更新或删除，未覆盖。请复制本次修改后刷新。";return;
+      }
+      search.clear();await reload();
+      if(current?.id!==doc.id)return;
+      current=doc;
+      if(index!==pos||input.value!==value)return;
+      show(doc,pos,false);tip.textContent="已保存，重新检索即可查看。";
+    }
     catch(e){tip.textContent=e.message}
   }
   q("[data-save-page]").onclick=()=>savePage(false);

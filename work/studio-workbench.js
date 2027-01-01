@@ -1345,10 +1345,11 @@
   __CHIP_PRACTICE__
   if(hosted&&window.Academy?.tracks){
     installCourseModels();
-    if([...query.keys()].every(k=>["exercise","value","independent"].includes(k)))selectCourse(query.get("exercise"),query.get("value"));
+    if([...query.keys()].every(k=>["exercise","value","independent","trial"].includes(k)))selectCourse(query.get("exercise"),query.get("value"),query.get("trial"));
   }
   setupStudio();
   initializeProject();
+  if(!pendingFile)chipLab?.initializeInputs();
   setupHardwareGuide();
   setupWorkbenchAssistant();
   setCategories();
@@ -1368,13 +1369,14 @@
     root,query,editor,models,parts,wires,pins,serialize,checked,restore,refresh,fitView,monitorSnapshot,
     getBook:()=>experiment,saveExperiment,newBookId:projectKey,
     course:()=>chipLab?.u||window.Academy?.lookup(labId),
+    trial:()=>chipLab?.trial?{id:chipLab.trial,goal:chipLab.goal,value:chipLab.v}:null,
     registerTutor:service=>{labTutor=service},
     circuitActive:()=>instrumentsRunning,
     validate:code=>validateCandidate(code,null),
-    async tutorReply(question){
+    async tutorReply(question,history){
       if(!assistantProvider)throw Error("在线助教暂不可用。");
       const context=assistantProviderContext(assistantEditorContext());
-      const payload={question,context};
+      const payload={question,context,history};
       const body=JSON.stringify(payload);
       if(privateSource(question)||privateSource(body)||new TextEncoder().encode(body).length>384*1024)
         throw Error("内容可能含敏感信息或过长，已保留在本机。");
