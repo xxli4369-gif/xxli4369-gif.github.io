@@ -55,6 +55,10 @@
 .coach-answer small,.coach-pending{color:#627794;font-size:12px}
 .coach-answer a,.coach-answer button,.coach-answer summary{display:block;cursor:pointer;color:#0861ce;font-size:13px;margin-top:8px}
 .coach-answer pre{overflow:auto;max-height:215px;font-size:12px;padding:10px;background:#f5f8fd}
+.coach-contrast{margin-top:12px;padding:12px 14px;border-radius:12px;border:1px solid var(--ws-edge,#dce5f1);background:var(--ws-input,#f7f9fc);font-size:13px}
+.coach-contrast strong{font-size:12px;color:var(--ws-link,#0861ce)}
+.coach-log .coach-contrast p{font-variant-numeric:tabular-nums;color:var(--ws-text,#182a47);margin:5px 0}
+.coach-contrast button{text-align:left;padding:5px 0}
 .coach-warning{font-size:12px;background:#fff6e7;color:#8d490a;padding:7px;border-radius:9px;margin-bottom:8px}
 .coach-warning button{display:inline;margin:0 0 0 6px}
 .coach-tools{display:flex;flex-wrap:wrap;gap:7px;padding:10px 0;border-top:1px solid #e6eef9}

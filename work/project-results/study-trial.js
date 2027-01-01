@@ -3,12 +3,15 @@
 const day=86400000;
 const {read,write,esc,course,trackFor}=Academy;
 function reading(u,n){return String(u.trainer?u.trainer.run(n).reading:u.dial[6](n))}
-export function task(u,sequence=0){
+function conditions(u){
   const [,lo,hi,step,start]=u.dial;
   const count=Math.round((hi-lo)/step);
   const values=[hi,lo,start,...[1,3,2].map(k=>Number((lo+Math.round(count*k/4)*step).toPrecision(12)))];
   const rows=[...new Set(values)].map(value=>({value,answer:reading(u,value)}));
-  const choices=rows.filter((r,i)=>rows.findIndex(x=>x.answer===r.answer)===i);
+  return rows.filter((r,i)=>rows.findIndex(x=>x.answer===r.answer)===i);
+}
+export function task(u,sequence=0){
+  const choices=conditions(u);
   if(choices.length<2)return null;
   const pick=choices[sequence%choices.length];
   const answers=[pick,...choices.filter(r=>r!==pick)].slice(0,3).map(r=>r.answer);
@@ -38,6 +41,17 @@ function label(u,r){
   const fixed=stimulus?"，固定"+stimulus[0]+"为 "+stimulus[4]+" "+stimulus[5]:"";
   return (u.dial[0]+" = "+r.value+" "+u.dial[5]).trim()+fixed;
 }
+// A distractor is a real reading under a different condition. It does not tell us
+// which mistake, if any, the student made while reasoning about this question.
+export function contrast(u,r){
+  const goal=reading(u,r.value);
+  if(goal!==r.expected)return;
+  const alternatives=conditions(u).filter(row=>row.answer!==goal);
+  const other=alternatives.find(row=>row.answer===r.choice)||alternatives[0];
+  if(!other)return;
+  const line=value=>[u.dial[0],value,u.dial[5]].filter(n=>n!=="").join(" ")+" → "+reading(u,value);
+  return {base:line(r.value),comparison:line(other.value),value:other.value};
+}
 const recap=r=>r.measuredAt?(r.independent?"独立验证通过":"已完成验证")+" · "+r.actual:"待到工作台验证";
 const badge=r=>r.choice===r.expected?(r.hinted?"提示后答对":"首次答对"):"预测有误";
 export function trialStats(owner,units){
@@ -65,8 +79,8 @@ export function mountTrial(owner,u){
   let seq=rows.at(-1)?.seq??-1;
   const dial=document.querySelector("#learn .dial-box input");
   const explain=(r)=>{
-    const question="「"+u.title+"」固定题设为 "+label(u,r)+"。我在候选读数中选择了 "+r.choice+"，模型预期为 "+r.expected+"。请按题设推导读数，再给一个验证办法。";
-    window.studyCoach?.explainTrial?.(question,u.id,{value:r.value,id:r.id});
+    const question="「"+u.title+"」固定题设为 "+label(u,r)+"。我在候选读数中选择了 "+r.choice+"，模型预期为 "+r.expected+"。请按题设推导读数。";
+    window.studyCoach?.explainTrial?.(question,u.id,{value:r.value,id:r.id,check:contrast(u,r)});
   };
   function problem(){
     const item=task(u,++seq);

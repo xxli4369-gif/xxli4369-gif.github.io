@@ -8,17 +8,17 @@ try{
   const p=await context.newPage();
   const q=s=>p.locator(s),click=s=>q(s).click(),go=path=>p.goto(base+path);
   const errors=[],calls=[];
-  let ungrounded=false;
+  let ungrounded="";
   p.setDefaultTimeout(10000);
   p.on("pageerror",e=>errors.push(e.message));
   await p.route("**/api/assistant/status",r=>r.fulfill({json:{enabled:true}}));
   await p.route("**/api/assistant/chat",r=>{
-    calls.push(r.request().postDataJSON());return r.fulfill({json:{text:ungrounded?"你把输出位填成了 0。":"课堂引导 "+calls.length}});
+    calls.push(r.request().postDataJSON());return r.fulfill({json:{text:ungrounded||"课堂引导 "+calls.length}});
   });
   const lesson="/learn?lesson=stm32-gpio";
   await go(lesson);await q("#trial").waitFor();
   const coverage=await p.evaluate(async()=>{
-    const {task}=await import("/study-trial.js");
+    const {task,contrast}=await import("/study-trial.js");
     const count={lessons:0,problems:0,bench:0};
     for(const u of Academy.units){
       count.lessons++;if(u.trainer)count.bench++;
@@ -27,6 +27,11 @@ try{
         if(!t||!t.answers.includes(t.answer)||t.answers.length<2||new Set(t.answers).size!==t.answers.length||
           String(u.dial[6](t.value))!==t.answer||u.trainer&&Academy.practice(u,t.value).value!==t.value)
           throw Error("预测与课程设置不匹配 "+u.id+" "+i);
+        for(const choice of t.answers){
+          const test=contrast(u,{value:t.value,expected:t.answer,choice});
+          const result=String(u.dial[6](test.value));
+          if(result===t.answer||choice!==t.answer&&result!==choice)throw Error("无效对照 "+u.id);
+        }
         count.problems++;
       }
     }
@@ -49,6 +54,7 @@ try{
   assert.match(calls[0].study.materials.join(" "),/输出位 1.*1\.30 mA/);
   assert.match(calls[0].question,/固定题设.*候选读数.*禁止推断/);
   assert.match(await q(".coach-context").innerText(),/本轮题设.*输出位 1/);
+  assert.match(await q(".coach-contrast").innerText(),/输出位 1 → 1\.30 mA[\s\S]*输出位 0 → 0\.00 mA/);
   const answerLink=q(".coach-answer").last().locator("a").last();
   assert.equal(await answerLink.getAttribute("href"),await q("#trial a").getAttribute("href"));
   await q("#learning-chat textarea").fill("为什么要减去 2 伏？");
@@ -56,13 +62,19 @@ try{
   assert.equal(calls.at(-1).history.length,2);
   assert.match(calls.at(-1).study.materials.join(" "),/输出位 1.*1\.30 mA/);
   await click("#learning-chat [data-close]");
-  ungrounded=true;await click("[data-trial-explain]");
+  ungrounded="你把输出位填成了 0。";await click("[data-trial-explain]");
   await q("#learning-chat form button:enabled").waitFor();
   const reply=await q(".coach-answer").last().innerText();
   assert.doesNotMatch(reply,/你把输出位填成/);
   assert.match(reply,/本机课程参考/);assert.match(reply,/1\.30 mA/);
-  ungrounded=false;
   await click("#learning-chat [data-close]");
+  ungrounded="验证办法：再串入 100 Ω 采样电阻，电流不变。";
+  await click("[data-trial-explain]");await q("#learning-chat form button:enabled").waitFor();
+  assert.doesNotMatch(await q(".coach-answer").last().innerText(),/采样电阻/);
+  await q(".coach-contrast button").last().click();
+  assert.equal(await q("#learn .dial-box input").inputValue(),"0");
+  assert.equal((await data()).trials.at(-1).value,1);
+  ungrounded="";
   await click("[data-trial-next]");await q("[data-pick]").filter({hasText:"0.00 mA"}).click();
   assert.match(await answerLink.getAttribute("href"),/#trial$/);
   await click("[data-trial-explain]");await q("#learning-chat form button:enabled").waitFor();

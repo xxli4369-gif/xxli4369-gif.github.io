@@ -107,11 +107,7 @@
 
   function localHelp(question,{lesson:u,track,quiz,rows,next,setting,value,trial},selected){
     if(u&&trial&&(question===trial.prompt||/读数|这题|预测|为什么|怎么算/.test(question))){
-      const [label,min,max,,,unit,compute]=u.dial;
-      const other=[min,max].find(v=>String(compute(v))!==String(compute(value)));
-      return {text:setting+"。"+u.formula+"。"+u.principle+
-        (other!=null?"\n\n试把"+label+"改成 "+other+" "+unit+"，看看输出往哪个方向变。":""),
-        links:[],solution:other!=null?"对照读数 "+compute(other):u.task};
+      return {text:setting+"。"+u.formula+"。"+u.principle,links:[]};
     }
     const related=rows.length&&/对照实验|两盏灯|两个引脚|两块板/.test(question);
     if(related){
@@ -352,6 +348,24 @@
       }
       if(m.lab){
         const u=lookup(m.lab),url=u&&taskUrl(u,m.value);
+        if(m.trialId&&u&&Number.isFinite(m.check?.value)){
+          const card=el("div","","coach-contrast");
+          card.append(el("strong","课程模型 · 单变量对照"),
+            el("p","题设　"+m.check.base+"\n对照　"+m.check.comparison),
+            el("small","只调整「"+u.dial[0]+"」，其余条件不变。"));
+          if(lesson?.id===u.id){
+            card.append(button("在课程曲线上查看对照值 →",()=>{
+              const dial=$("#learn .dial-box input");
+              toggle(false);
+              dial.value=m.check.value;
+              dial.dispatchEvent(new Event("input",{bubbles:true}));
+              dial.dispatchEvent(new Event("change",{bubbles:true}));
+              dial.closest(".dial-box").scrollIntoView({block:"center"});
+              dial.focus({preventScroll:true});
+            }));
+          }
+          item.append(card);
+        }
         if(m.trialId&&u){
           const a=el("a");
           const refresh=()=>{
@@ -400,7 +414,7 @@
       // The student's choice describes a prediction, never a measured input or a performed action.
       const explain=s.trial?.prompt===q;
       const constraint="预测题中学生只选择输出读数，输入由系统指定。禁止推断学生填错了输入、如何操作或为什么选错。对照情况只能表述为假设。";
-      const question=explain?q+" 只讲题设条件下的物理机制与推导。"+constraint:q;
+      const question=explain?q+" 只讲已知条件、原理和读数推导。平台自动给出验证步骤，不要提供操作步骤、实测建议、改动接线、额外元件或代码。"+constraint:q;
       if(s.trial&&!explain)materials.unshift("若追问涉及上一题，请区分题设和学生操作。"+constraint+"原题："+s.trial.prompt);
       const payload={question,study:{topic:scope,board,level:u?.level||"自主学习",materials},
         history:explain?[]:history.filter(m=>!m.local&&m.scopeId===scopeId&&m.trialId===s.trial?.id).slice(-6).map(m=>({role:m.role,content:short(m.content,1600)}))};
@@ -432,10 +446,12 @@
       if(s.trial&&data?.text&&/(你|您|学生|同学).{0,18}(填成|填了|设成|设为|接错|弄反|写成|误以为|误把|误将|忽略了|忘记了|混淆了|之所以)|错误原因是|选错是因为/.test(data.text)){
         data=null;
       }
+      const explain=s.trial?.prompt===q;
+      if(explain&&data?.text&&/验证(?:办法|方法|步骤)|万用表|示波器|采样电阻|(?:额外|再|另|加|增加|临时).{0,6}(?:串入|并入|串联|并联|接入)/.test(data.text))data=null;
       const result={role:"assistant",scope,scopeId,trialId:s.trial?.id,content:data?.text||ref.text,
         by:(data?"小芯 · 在线答疑":"本机课程参考")+(lesson?" · "+s.setting:""),local:!data,
         links:(data&&lesson?[]:ref.links).filter(u=>u!==lesson).map(u=>u.id),lab:lesson?.id,value:s.value,
-        code:data?.code?.content,solution:data?null:ref.solution};
+        check:explain?s.trial.check:null,code:explain?null:data?.code?.content,solution:data?null:ref.solution};
       const answer=message(result);
       if(failed){
         const warn=el("div","","coach-warning");
